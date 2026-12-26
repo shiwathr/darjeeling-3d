@@ -22,6 +22,8 @@ func _ready() -> void:
 	_engine_player = AudioStreamPlayer.new()
 	_engine_player.stream = gen
 	_engine_player.volume_db = -12.0
+	# Generated audio cannot be sampled; ask for streaming so web builds do not log a warning.
+	_engine_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(_engine_player)
 	_engine_player.play()
 	_engine_pb = _engine_player.get_stream_playback() as AudioStreamGeneratorPlayback

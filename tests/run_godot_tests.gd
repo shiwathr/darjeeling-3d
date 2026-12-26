@@ -263,6 +263,33 @@ func _run_all() -> void:
 			"Leaderboard updated with claimed chest points (%d pts)" % int(lb[0]["points"]))
 		_assert(FileAccess.file_exists("res://web/darjeeling_shell.html"), "Custom Firebase Web HTML shell present")
 
+		# 18b. Online claims only count once the server accepts them, and can be retried
+		var claim_events: Array = []
+		var on_claimed := func(cname: String, _pts: int): claim_events.append(cname)
+		om.chest_claimed.connect(on_claimed)
+		var second_chest: Dictionary = om.active_chests[1]
+		var cid2 := String(second_chest["id"])
+		om.bridge_available = true
+		om.is_signed_in = true
+		_assert(not om.claim_chest(second_chest, "Eagle"), "Online claim waits until server chests have loaded")
+		om._remote_ready = true
+		om._has_remote_chests = true
+		_assert(om.claim_chest(second_chest, "Eagle") and not om.has_found_chest(cid2), "Online claim is not marked found before the server answers")
+		om._apply_claim_results({cid2: "failed"})
+		_assert(not om.has_found_chest(cid2) and claim_events.is_empty(), "Rejected claim leaves the chest unfound")
+		_assert(not om.claim_chest(second_chest, "Eagle"), "Rejected claim waits before retrying")
+		om._claim_retry_at_ms = 0
+		_assert(om.claim_chest(second_chest, "Eagle"), "Rejected claim can be retried")
+		om._apply_claim_results({cid2: "ok"})
+		_assert(om.has_found_chest(cid2) and claim_events.size() == 1, "Accepted claim marks the chest found once")
+		om.chest_claimed.disconnect(on_claimed)
+		om.bridge_available = false
+		om.sign_out()
+
+		# 18c. Every symbol used by the UI has a glyph
+		for sym in ["₹", "→", "▲", "▼", "◀", "▶", "◄", "►", "−", "द"]:
+			_assert(ThemeDB.fallback_font.has_char(sym.unicode_at(0)), "UI font can draw %s" % sym)
+
 		# 19. Roads cut-and-fill / shoulders / open guardrails, contrast/HD, 325 OSM places, snowline & controller actions
 		var has_shoulders: bool = world.streamer.find_children("RoadShoulders", "MeshInstance3D", true, false).size() > 0
 		var has_edge_lines: bool = world.streamer.find_children("EdgeMarkings", "MeshInstance3D", true, false).size() > 0

@@ -116,7 +116,25 @@ const TAXI_PAINTS := [
 ]
 
 
+## Glyphs missing from Godot's built-in font (web builds have no system fonts to fall back on).
+const FALLBACK_FONT_PATHS: Array[String] = [
+	"res://assets/fonts/symbols_dejavu_subset.ttf",
+	"res://assets/fonts/noto_sans_devanagari.woff2",
+]
+
+
+func _install_fallback_fonts() -> void:
+	var fallbacks: Array[Font] = ThemeDB.fallback_font.fallbacks.duplicate()
+	for path in FALLBACK_FONT_PATHS:
+		var f := load(path) as Font
+		if f != null and not fallbacks.has(f):
+			fallbacks.append(f)
+	ThemeDB.fallback_font.fallbacks = fallbacks
+
+
 func _ready() -> void:
+	_install_fallback_fonts()
+
 	# Enable touch controls automatically on Android/iOS devices.
 	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
 		show_touch_controls = true

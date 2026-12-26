@@ -19,4 +19,5 @@ unauthorized scraping of proprietary imagery or 3D assets.
   - GMTED2010 data courtesy of the U.S. Geological Survey.
   - Terrain Tiles hosted on Amazon Web Services (`https://registry.opendata.aws/terrain-tiles/`).
 - **Engine**: Built with [Godot Engine 4](https://godotengine.org/) (MIT License).
+- **Fonts**: a symbol subset of [DejaVu Sans](https://dejavu-fonts.github.io/) (Bitstream Vera / DejaVu licence) and [Noto Sans Devanagari](https://github.com/notofonts/devanagari) (SIL OFL 1.1). Licence texts are in `game/assets/fonts/`.
 - **3D Vehicle & Architecture**: Original procedural models inspired by locally recognizable Himalayan hill-town architecture and Indian hatchback taxis. No manufacturer logos, trademarks, or proprietary 3D models are included.

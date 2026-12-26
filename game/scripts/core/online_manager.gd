@@ -5,9 +5,13 @@ extends Node
 
 signal auth_changed(signed_in: bool, display_name: String, is_owner: bool)
 signal world_synced
+## Emitted once a chest find is final (accepted by the server, or recorded locally when offline).
+signal chest_claimed(chest_name: String, points: int)
 signal error_reported(message: String)
 
 const OWNER_EMAIL := "shiwathr@gmail.com"
+const CLAIM_RETRY_MS := 2500
+const CLAIM_FAILURES_BEFORE_NOTICE := 3
 
 var bridge_available: bool = false
 var is_signed_in: bool = false
@@ -25,6 +29,11 @@ var last_error: String = ""
 var _poll_timer: float = 0.0
 var _sync_timer: float = 0.0
 var _has_seeded_local: bool = false
+var _remote_ready: bool = false       # Server chests and finds have both loaded
+var _has_remote_chests: bool = false
+var _pending_claim: Dictionary = {}   # Chest awaiting the server's answer
+var _claim_retry_at_ms: int = 0
+var _claim_failures: int = 0
 
 
 func _ready() -> void:
@@ -107,14 +116,18 @@ func _poll_bridge() -> void:
 		emit_signal("error_reported", last_error)
 
 	if was_signed_in != is_signed_in or old_uid != uid:
+		_reset_claims()
 		emit_signal("auth_changed", is_signed_in, display_name, is_owner)
 
 	if is_signed_in:
 		online_players = d.get("players", [])
 		var remote_chests: Array = d.get("chests", [])
+		_remote_ready = bool(d.get("chestsLoaded", false)) and bool(d.get("findsLoaded", false))
+		_has_remote_chests = not remote_chests.is_empty()
 		if not remote_chests.is_empty():
 			active_chests = remote_chests
 		chest_finds = d.get("finds", [])
+		_apply_claim_results(d.get("claims", {}))
 		emit_signal("world_synced")
 
 
@@ -133,6 +146,7 @@ func sign_out() -> void:
 	email = ""
 	is_owner = false
 	display_name = "Local Explorer"
+	_reset_claims()
 	emit_signal("auth_changed", false, display_name, false)
 
 
@@ -163,22 +177,41 @@ func has_found_chest(chest_id: String) -> bool:
 	return false
 
 
-func claim_chest(chest: Dictionary, avatar_label: String) -> bool:
+func _reset_claims() -> void:
+	local_found_ids.clear()
+	_pending_claim = {}
+	_claim_retry_at_ms = 0
+	_claim_failures = 0
+	_remote_ready = false
+	_has_remote_chests = false
+
+
+## Claims a chest. Offline the find is final immediately; online it only counts once the server
+## accepts it, so a rejected claim can be retried. `chest_claimed` fires when the find is final.
+## Returns true if the find was recorded or a claim was sent.
+func claim_chest(chest: Dictionary, avatar_label: String, pos: Vector3 = Vector3.ZERO, yaw_deg: float = 0.0) -> bool:
 	var cid := String(chest.get("id", ""))
 	if cid == "" or has_found_chest(cid):
 		return false
-	local_found_ids[cid] = true
+	var online := bridge_available and is_signed_in
+	if online and (not _remote_ready or not _pending_claim.is_empty() or Time.get_ticks_msec() < _claim_retry_at_ms):
+		return false
 	var pts := int(chest.get("rewardPoints", 100))
 	var av := avatar_label.to_lower()
 	if av not in ["car", "man", "dog", "cat", "eagle"]:
 		av = "car"
 
-	if bridge_available and is_signed_in:
-		var js := "window.DarjeelingBridge && window.DarjeelingBridge.claimChest(%s,%s,%s,%d);" % [
-			JSON.stringify(cid), JSON.stringify(display_name), JSON.stringify(av), pts
+	if online and _has_remote_chests:
+		_pending_claim = chest.duplicate()
+		var js := "window.DarjeelingBridge && window.DarjeelingBridge.claimChest(%s,%s,%s,%d,%f,%f,%f,%f);" % [
+			JSON.stringify(cid), JSON.stringify(display_name), JSON.stringify(av), pts,
+			pos.x, pos.y, pos.z, clampf(yaw_deg, -359.0, 359.0)
 		]
 		JavaScriptBridge.eval(js)
-	else:
+		return true
+
+	local_found_ids[cid] = true
+	if not online:
 		chest_finds.append({
 			"chestId": cid,
 			"uid": "local",
@@ -186,8 +219,28 @@ func claim_chest(chest: Dictionary, avatar_label: String) -> bool:
 			"avatarType": av,
 			"points": pts,
 		})
+	emit_signal("chest_claimed", String(chest.get("name", "Chest")), pts)
 	emit_signal("world_synced")
 	return true
+
+
+func _apply_claim_results(claims: Dictionary) -> void:
+	if _pending_claim.is_empty():
+		return
+	var chest := _pending_claim
+	var cid := String(chest.get("id", ""))
+	var result := String(claims.get(cid, ""))
+	if result == "ok":
+		_pending_claim = {}
+		_claim_failures = 0
+		local_found_ids[cid] = true
+		emit_signal("chest_claimed", String(chest.get("name", "Chest")), int(chest.get("rewardPoints", 100)))
+	elif result == "failed":
+		_pending_claim = {}
+		_claim_failures += 1
+		_claim_retry_at_ms = Time.get_ticks_msec() + CLAIM_RETRY_MS
+		if _claim_failures == CLAIM_FAILURES_BEFORE_NOTICE:
+			emit_signal("error_reported", "Chest not saved yet. Stay close to it and we'll keep trying.")
 
 
 func owner_spawn_chest(chest_name: String, hint: String, pos: Vector3, reward_points: int = 150) -> Dictionary:

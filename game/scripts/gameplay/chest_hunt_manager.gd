@@ -43,6 +43,7 @@ func _ready() -> void:
 	_found_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 	OnlineManager.world_synced.connect(_sync_visuals)
+	OnlineManager.chest_claimed.connect(_on_chest_claimed)
 	_sync_visuals()
 
 
@@ -89,9 +90,12 @@ func _process(delta: float) -> void:
 			var dy := absf(pos.y - float(chest.get("y", 0.0)))
 			var dz := absf(pos.z - float(chest.get("z", 0.0)))
 			if dx <= 16.0 and dy <= 10.0 and dz <= 16.0:
-				if OnlineManager.claim_chest(chest, _avatar_label):
-					GameConfig.trigger_rumble(0.45, 0.72, 0.24)
-					emit_signal("chest_found", String(chest.get("name", "Chest")), int(chest.get("rewardPoints", 100)))
+				OnlineManager.claim_chest(chest, _avatar_label, pos, yaw)
+
+
+func _on_chest_claimed(chest_name: String, points: int) -> void:
+	GameConfig.trigger_rumble(0.45, 0.72, 0.24)
+	emit_signal("chest_found", chest_name, points)
 
 
 func _sync_visuals() -> void:
