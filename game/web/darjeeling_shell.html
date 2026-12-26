@@ -986,8 +986,9 @@ window.DarjeelingBridge = {
       activeMode = "audio";
       let url = String(sourceRef || "");
       if (sourceType === "gdrive") {
-        url = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(url);
-        driveFallbackUrl = "https://docs.google.com/uc?export=open&id=" + encodeURIComponent(String(sourceRef || ""));
+        const enc = encodeURIComponent(url);
+        url = "https://drive.usercontent.google.com/download?id=" + enc + "&export=download";
+        driveFallbackUrl = "https://drive.google.com/uc?export=download&id=" + enc;
       }
       audio.src = url;
       audio.currentTime = 0;

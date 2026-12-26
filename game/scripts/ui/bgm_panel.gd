@@ -455,7 +455,7 @@ func _rebuild_playlist() -> void:
 		)
 		row.add_child(btn)
 
-		var can_delete: bool = (src == "web_custom" or src == "native_custom") or (src == "shared" and is_admin)
+		var can_delete: bool = (src == "web_custom" or src == "native_custom") or (src == "shared" and is_admin and not bool(tr.get("featured", false)))
 		if can_delete:
 			var del_b := Button.new()
 			del_b.text = "✕"

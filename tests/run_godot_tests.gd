@@ -466,12 +466,22 @@ func _run_all() -> void:
 		var non_adm_res: Dictionary = bgm.publish_shared_track("Test Song", "Artist", "https://youtu.be/AbCdEf12345")
 		_assert(not bool(non_adm_res.get("ok", false)), "Non-admin blocked from publishing shared BGM")
 
+		var p_gd_folder: Dictionary = bgm.parse_song_source("https://drive.google.com/drive/folders/1N-rg38xK1xxw6ZSi_jZrg3guZnVErQvN")
+		_assert(not bool(p_gd_folder.get("ok")) and "folder" in String(p_gd_folder.get("error", "")).to_lower(),
+			"Google Drive folder link returns clear file-link instruction")
+		var has_mist: bool = false
+		for bt in bgm.get_tracks():
+			if String(bt.get("sourceRef", "")) == "19VSUuIW8JrMkmZ8_yQI_Va5mBLK129Xr":
+				has_mist = true
+				break
+		_assert(has_mist, "Featured Google Drive track 'Darjeeling Mist' is loaded for everyone")
+
 		om_node.is_owner = true
 		bgm_embedded._refresh_state()
 		_assert(bgm_embedded._admin_box.visible, "Admin (shiwathr@gmail.com) sees YouTube/Drive publish box")
 		var adm_yt: Dictionary = bgm.publish_shared_track("Resham Firiri", "Darjeeling Folk", "https://youtu.be/AbCdEf12345")
 		var adm_gd: Dictionary = bgm.publish_shared_track("Himalayan Flute", "Studio", "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz12345/view")
-		_assert(bool(adm_yt.get("ok")) and bool(adm_gd.get("ok")) and bgm.get_tracks().size() >= 6,
+		_assert(bool(adm_yt.get("ok")) and bool(adm_gd.get("ok")) and bgm.get_tracks().size() >= 7,
 			"Admin published YouTube & Google Drive songs to shared playlist (%d tracks)" % bgm.get_tracks().size())
 		_assert(bgm.remove_shared_track(String(adm_yt["id"])) and bgm.remove_shared_track(String(adm_gd["id"])),
 			"Admin removed shared BGM tracks cleanly")

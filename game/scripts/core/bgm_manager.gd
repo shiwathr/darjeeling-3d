@@ -51,6 +51,16 @@ const BUILTIN_TRACKS := [
 	},
 ]
 
+const FEATURED_DRIVE_TRACKS := [
+	{
+		"id": "gdrive_19VSUuIW8JrMkmZ8_yQI_Va5mBLK129Xr",
+		"title": "Darjeeling Mist",
+		"artist": "Darjeeling Music",
+		"sourceType": "gdrive",
+		"sourceRef": "19VSUuIW8JrMkmZ8_yQI_Va5mBLK129Xr",
+	},
+]
+
 var volume: float = 0.45
 var muted: bool = false
 var shuffle: bool = false
@@ -258,17 +268,19 @@ func play_track(index: int, announce: bool = true) -> void:
 	elif src == "shared":
 		if _player != null:
 			_player.stop()
+		var stype: String = String(tr.get("sourceType", "youtube"))
+		var sref: String = String(tr.get("sourceRef", ""))
 		if OS.has_feature("web"):
-			var stype: String = String(tr.get("sourceType", "youtube"))
-			var sref: String = String(tr.get("sourceRef", ""))
 			JavaScriptBridge.eval("window.DarjeelingBGM && window.DarjeelingBGM.playShared(%s,%s,%s);" % [
 				JSON.stringify(_last_track_id), JSON.stringify(stype), JSON.stringify(sref)
 			])
 			_sync_web_state()
 			_is_playing = true
 			_is_paused = false
+		elif stype == "gdrive" or stype == "url":
+			_play_native_remote_track(_last_track_id, stype, sref, announce)
 		else:
-			last_error = "Admin YouTube/Drive shared tracks play in the hosted Web version."
+			last_error = "YouTube tracks play in the hosted Web version. Use a Google Drive MP3 link for PC/Android."
 			_is_playing = false
 			_is_paused = false
 	else:
@@ -457,16 +469,63 @@ func _apply_player_volume() -> void:
 	_player.volume_db = -80.0 if eff <= 0.001 else linear_to_db(eff * 0.65)
 
 
+func _play_native_remote_track(track_id: String, stype: String, sref: String, _announce: bool) -> void:
+	DirAccess.make_dir_recursive_absolute(CUSTOM_DIR)
+	var safe_id: String = track_id.replace("/", "_").replace(":", "_")
+	var cache_path: String = "%s/cache_%s.mp3" % [CUSTOM_DIR, safe_id]
+	if FileAccess.file_exists(cache_path):
+		var cached_stream := _load_native_audio(cache_path)
+		if cached_stream != null and _player != null:
+			_player.stream = cached_stream
+			_apply_player_volume()
+			_player.play(0.0)
+			_is_playing = true
+			_is_paused = false
+			return
+	var url: String = sref if stype == "url" else ("https://drive.usercontent.google.com/download?id=%s&export=download" % sref.uri_encode())
+	var http := HTTPRequest.new()
+	http.download_file = cache_path
+	add_child(http)
+	var err_req: Error = http.request(url)
+	if err_req != OK:
+		http.queue_free()
+		last_error = "Could not download Drive audio (%d)." % int(err_req)
+		_is_playing = false
+		emit_signal("state_changed")
+		return
+	_is_playing = false
+	_is_paused = false
+	http.request_completed.connect(func(res: int, code: int, _hdrs: PackedStringArray, _body: PackedByteArray):
+		http.queue_free()
+		if res == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 400 and FileAccess.file_exists(cache_path):
+			if _last_track_id == track_id:
+				var st_stream := _load_native_audio(cache_path)
+				if st_stream != null and _player != null:
+					_player.stream = st_stream
+					_apply_player_volume()
+					_player.play(0.0)
+					_is_playing = true
+					_is_paused = false
+					emit_signal("state_changed")
+					return
+		last_error = "Google Drive song could not load (HTTP %d). Ensure sharing is 'Anyone with the link'." % code
+		emit_signal("state_changed")
+	)
+
+
 func _rebuild_track_list() -> void:
 	_tracks.clear()
 	for t in BUILTIN_TRACKS:
 		_tracks.append((t as Dictionary).duplicate())
+	var seen_refs: Dictionary = {}
 	for st in _shared_tracks:
 		if st is Dictionary:
 			var sd: Dictionary = st
 			if not bool(sd.get("active", true)):
 				continue
 			var stype: String = String(sd.get("sourceType", "youtube"))
+			var sref: String = String(sd.get("sourceRef", ""))
+			seen_refs[sref] = true
 			var badge: String = "YouTube" if stype == "youtube" else ("Google Drive" if stype == "gdrive" else "Audio URL")
 			var artist: String = String(sd.get("artist", "")).strip_edges()
 			var sub: String = ("Shared by Admin · %s · %s" % [artist, badge]) if artist != "" else ("Shared by Admin · %s" % badge)
@@ -476,9 +535,26 @@ func _rebuild_track_list() -> void:
 				"subtitle": sub,
 				"source": "shared",
 				"sourceType": stype,
-				"sourceRef": String(sd.get("sourceRef", "")),
+				"sourceRef": sref,
 				"artist": artist,
+				"featured": false,
 			})
+	for ft in FEATURED_DRIVE_TRACKS:
+		var fd: Dictionary = ft
+		var fref: String = String(fd.get("sourceRef", ""))
+		if seen_refs.has(fref):
+			continue
+		var fart: String = String(fd.get("artist", "")).strip_edges()
+		_tracks.append({
+			"id": String(fd.get("id", "")),
+			"title": String(fd.get("title", "Darjeeling Music")),
+			"subtitle": "Google Drive · %s" % (fart if fart != "" else "Darjeeling"),
+			"source": "shared",
+			"sourceType": String(fd.get("sourceType", "gdrive")),
+			"sourceRef": fref,
+			"artist": fart,
+			"featured": true,
+		})
 	for wt in _web_tracks_cache:
 		if wt is Dictionary:
 			var d: Dictionary = wt
@@ -536,6 +612,8 @@ static func parse_song_source(raw_input: String, hint_type: String = "") -> Dict
 
 	# Auto-detect Google Drive
 	if effective_type == "gdrive" or (effective_type == "" and ("drive.google.com" in low or "docs.google.com" in low)):
+		if "/folders/" in low:
+			return {"ok": false, "error": "That's a Drive folder link. Open the folder, right-click the MP3 file -> Share -> Copy link."}
 		var gd_id: String = ""
 		var re_gd := RegEx.new()
 		re_gd.compile("(?:/d/|id=)([a-zA-Z0-9_-]{10,80})")
