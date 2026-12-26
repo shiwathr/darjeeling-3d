@@ -64,6 +64,8 @@ var _custom_extra_root: Control
 var _customize_mode: bool = false
 var _customize_bar: PanelContainer
 var _remap_panel: ControlsRemapPanel
+var _bgm_panel: BgmPanel
+var _bgm_btn: Button
 var _custom_btn_registry: Dictionary = {}
 var _selected_btn_id: String = ""
 var _cust_id_lbl: Label
@@ -407,7 +409,7 @@ func set_touch_visible(vis: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	TouchStick.locked = _pause_panel.visible or _result_panel.visible or _customize_mode or (_remap_panel != null and _remap_panel.visible)
+	TouchStick.locked = _pause_panel.visible or _result_panel.visible or _customize_mode or (_remap_panel != null and _remap_panel.visible) or (_bgm_panel != null and _bgm_panel.visible)
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_lbl != null:
@@ -494,7 +496,7 @@ func _build_ui() -> void:
 	top_center.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.12, 0.80)))
 	top_center.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_center.offset_left = 236
-	top_center.offset_right = -278
+	top_center.offset_right = -300
 	top_center.offset_top = 14
 	top_center.offset_bottom = 90
 	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -519,7 +521,7 @@ func _build_ui() -> void:
 	# --- TOP RIGHT: Quick Utility Bar ---
 	var tr_panel := VBoxContainer.new()
 	tr_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	tr_panel.offset_left = -266; tr_panel.offset_right = -14; tr_panel.offset_top = 14
+	tr_panel.offset_left = -288; tr_panel.offset_right = -14; tr_panel.offset_top = 14
 	root.add_child(tr_panel)
 
 	var row1 := HBoxContainer.new()
@@ -562,9 +564,11 @@ func _build_ui() -> void:
 	var row4 := HBoxContainer.new()
 	var cust_btn := Button.new(); cust_btn.text = "Customize Btns"; cust_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cust_btn.pressed.connect(func(): set_customize_mode(not _customize_mode))
-	var bind_btn := Button.new(); bind_btn.text = "Keys / Joy"; bind_btn.custom_minimum_size = Vector2(88, 0)
+	var bind_btn := Button.new(); bind_btn.text = "Keys/Joy"; bind_btn.custom_minimum_size = Vector2(72, 0)
 	bind_btn.pressed.connect(func(): if _remap_panel: _remap_panel.open_panel())
-	row4.add_child(cust_btn); row4.add_child(bind_btn)
+	_bgm_btn = Button.new(); _bgm_btn.text = "♪ BGM"; _bgm_btn.custom_minimum_size = Vector2(62, 0)
+	_bgm_btn.pressed.connect(func(): toggle_bgm_panel())
+	row4.add_child(cust_btn); row4.add_child(bind_btn); row4.add_child(_bgm_btn)
 	tr_panel.add_child(row4)
 
 	# --- BOTTOM CENTER: Avatar Switcher & Skill Bar ---
@@ -1029,11 +1033,26 @@ func _build_ui() -> void:
 	_remap_panel = ControlsRemapPanel.new()
 	root.add_child(_remap_panel)
 
+	# --- NEPALI BGM PLAYER MODAL ---
+	_bgm_panel = BgmPanel.new(false)
+	root.add_child(_bgm_panel)
+	var bgm_node := get_node_or_null("/root/BgmManager")
+	if bgm_node != null:
+		var on_track := func(t_title: String, _t_sub: String):
+			if _bgm_btn != null:
+				_bgm_btn.modulate = Color(1.0, 0.88, 0.40) if bool(bgm_node.call("is_playing")) else Color(1, 1, 1)
+			show_toast("♪ %s" % t_title)
+		bgm_node.track_changed.connect(on_track)
+		tree_exiting.connect(func():
+			if bgm_node.track_changed.is_connected(on_track):
+				bgm_node.track_changed.disconnect(on_track)
+		)
+
 	# --- PAUSE MENU OVERLAY ---
 	_pause_panel = PanelContainer.new()
 	_pause_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.11, 0.94)))
 	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_pause_panel.offset_left = -182; _pause_panel.offset_right = 182; _pause_panel.offset_top = -224; _pause_panel.offset_bottom = 224
+	_pause_panel.offset_left = -182; _pause_panel.offset_right = 182; _pause_panel.offset_top = -244; _pause_panel.offset_bottom = 244
 	_pause_panel.visible = false
 	root.add_child(_pause_panel)
 
@@ -1046,6 +1065,8 @@ func _build_ui() -> void:
 
 	_btn_resume = Button.new(); _btn_resume.text = "Resume"; _btn_resume.pressed.connect(func(): emit_signal("resume_pressed"))
 	var btn_save := Button.new(); btn_save.text = "Save Position & Edits"; btn_save.pressed.connect(func(): emit_signal("save_pressed"))
+	var btn_bgm := Button.new(); btn_bgm.text = "♪ Nepali BGM Player"
+	btn_bgm.pressed.connect(func(): if _bgm_panel: _bgm_panel.open_panel())
 	var btn_cust := Button.new(); btn_cust.text = "Customize On-Screen Buttons"
 	btn_cust.pressed.connect(func():
 		emit_signal("resume_pressed")
@@ -1061,7 +1082,7 @@ func _build_ui() -> void:
 	var btn_menu := Button.new(); btn_menu.text = "Return to Main Menu"; btn_menu.pressed.connect(func(): emit_signal("main_menu_pressed"))
 	_btn_restart_trip = Button.new(); _btn_restart_trip.text = "Restart Trip"; _btn_restart_trip.visible = false
 	_btn_restart_trip.pressed.connect(func(): emit_signal("restart_trip_pressed"))
-	pv.add_child(_btn_resume); pv.add_child(_btn_restart_trip); pv.add_child(btn_save); pv.add_child(btn_cust); pv.add_child(btn_remap); pv.add_child(btn_touch); pv.add_child(btn_menu)
+	pv.add_child(_btn_resume); pv.add_child(_btn_restart_trip); pv.add_child(btn_save); pv.add_child(btn_bgm); pv.add_child(btn_cust); pv.add_child(btn_remap); pv.add_child(btn_touch); pv.add_child(btn_menu)
 
 	var pad_legend := Label.new()
 	pad_legend.text = "Custom buttons & Key/Joy bindings save automatically!\nDefaults: WASD Move · Shift Sprint · Space Jump · E Climb · Z Sit · J Fire"
@@ -1346,10 +1367,21 @@ func _dispatch_custom_action(action_id: String, pressed: bool) -> void:
 			if pressed: emit_signal("weather_pressed")
 		"taxi_mission":
 			if pressed: emit_signal("taxi_pressed")
+		"toggle_bgm":
+			if pressed: toggle_bgm_panel()
 		"pause":
 			if pressed: emit_signal("resume_pressed")
 		_:
 			emit_signal("custom_action_triggered", action_id, pressed)
+
+
+func toggle_bgm_panel() -> void:
+	if _bgm_panel == null:
+		return
+	if _bgm_panel.visible:
+		_bgm_panel.close_panel()
+	else:
+		_bgm_panel.open_panel()
 
 
 func _style_pad_btn(b: Button, bg: Color, edit_mode: bool, selected: bool) -> void:

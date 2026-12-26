@@ -40,6 +40,7 @@ const ACTION_CATALOG := [
 	{"id": "cycle_time",      "label": "Cycle Time",        "short": "TIME",    "hold": false, "rebind": true,  "group": "World"},
 	{"id": "cycle_weather",   "label": "Cycle Weather",     "short": "FOG",     "hold": false, "rebind": true,  "group": "World"},
 	{"id": "taxi_mission",    "label": "Taxi Mission",      "short": "TAXI",    "hold": false, "rebind": true,  "group": "World"},
+	{"id": "toggle_bgm",      "label": "Nepali BGM Player", "short": "BGM",     "hold": false, "rebind": true,  "group": "World"},
 	{"id": "pause",           "label": "Pause Menu",        "short": "PAUSE",   "hold": false, "rebind": true,  "group": "World"},
 	{"id": "none",            "label": "(Unassigned)",      "short": "EMPTY",   "hold": false, "rebind": false, "group": "Other"},
 ]
@@ -58,6 +59,7 @@ const EXTRA_DEFAULT_KEYS := {
 	"bird_eye":      KEY_G,
 	"toggle_labels": KEY_L,
 	"toggle_build":  KEY_B,
+	"toggle_bgm":    KEY_U,
 }
 
 const EXTRA_DEFAULT_JOY_BTN := {

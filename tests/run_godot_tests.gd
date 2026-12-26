@@ -386,6 +386,59 @@ func _run_all() -> void:
 		cm.reset_bindings_defaults()
 		_assert(cm.button_layouts.is_empty() and cm.custom_buttons.is_empty(), "Reset button layout & bindings cleanly")
 
+		# Nepali BGM section & procedural folk synthesis check
+		var bgm = root.get_node_or_null("BgmManager")
+		_assert(bgm != null, "BgmManager autoload active")
+		var bgm_tracks: Array = bgm.get_tracks()
+		_assert(bgm_tracks.size() >= 4, "BgmManager provides >=4 built-in Nepali folk instrumentals (%d)" % bgm_tracks.size())
+		var wav_sample: AudioStreamWAV = bgm.synthesize_track_wav("darjeeling_dawn")
+		_assert(wav_sample != null and wav_sample.data.size() > 200000 and wav_sample.loop_mode == AudioStreamWAV.LOOP_FORWARD,
+			"Synthesized seamless looping Nepali Bansuri & Madal WAV (%d bytes)" % (wav_sample.data.size() if wav_sample else 0))
+		var wav_jhyaure: AudioStreamWAV = bgm.synthesize_track_wav("hill_cart_jhyaure")
+		_assert(wav_jhyaure != null and wav_jhyaure.data.size() > 200000,
+			"Synthesized Nepali 6/8 Jhyaure folk WAV (%d bytes)" % (wav_jhyaure.data.size() if wav_jhyaure else 0))
+		var orig_vol: float = float(bgm.volume)
+		var orig_rep: int = int(bgm.repeat_mode)
+		var orig_shuf: bool = bool(bgm.shuffle)
+		bgm.set_volume(1.4)
+		_assert(is_equal_approx(float(bgm.volume), 1.0), "BgmManager clamps volume <= 1.0")
+		bgm.set_volume(-0.3)
+		_assert(is_equal_approx(float(bgm.volume), 0.0), "BgmManager clamps volume >= 0.0")
+		bgm.set_muted(true)
+		_assert(bool(bgm.muted), "BgmManager mute toggles cleanly")
+		bgm.set_muted(false)
+		bgm.toggle_shuffle()
+		_assert(bool(bgm.shuffle) != orig_shuf, "BgmManager shuffle toggles cleanly")
+		bgm.toggle_shuffle()
+		bgm.cycle_repeat()
+		_assert(int(bgm.repeat_mode) == (orig_rep + 1) % 3, "BgmManager cycles repeat mode cleanly")
+		bgm.repeat_mode = orig_rep
+		bgm.shuffle = orig_shuf
+		bgm.set_volume(orig_vol)
+		bgm.play_track(0, false)
+		var idx0: int = int(bgm.get_current_index())
+		bgm.next_track()
+		var idx1: int = int(bgm.get_current_index())
+		bgm.prev_track()
+		_assert(idx0 == 0 and idx1 == 1 and int(bgm.get_current_index()) == 0 and bool(bgm.is_playing()),
+			"BgmManager next/prev track navigation works")
+		bgm.toggle_play_pause()
+		_assert(bool(bgm.is_paused()) and not bool(bgm.is_playing()), "BgmManager pauses cleanly")
+		bgm.toggle_play_pause()
+		_assert(bool(bgm.is_playing()), "BgmManager resumes cleanly")
+		bgm.stop()
+		_assert(FileAccess.file_exists(String(bgm.SAVE_PATH)), "BgmManager persisted settings to user://darjeeling_bgm.json")
+		world.hud.toggle_bgm_panel()
+		_assert(world.hud._bgm_panel != null and world.hud._bgm_panel.visible, "HUD Nepali BGM panel opens cleanly")
+		world.hud.toggle_bgm_panel()
+		_assert(not world.hud._bgm_panel.visible, "HUD Nepali BGM panel closes cleanly")
+		var bgm_embedded = load("res://scripts/ui/bgm_panel.gd").new(true)
+		root.add_child(bgm_embedded)
+		await process_frame
+		_assert(bgm_embedded.is_inside_tree() and bgm_embedded.visible, "Embedded MainMenu BgmPanel mounts cleanly")
+		bgm_embedded.queue_free()
+		await process_frame
+
 	await _check_taxi_game(world)
 	world.queue_free()
 	await process_frame

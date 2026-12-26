@@ -76,7 +76,14 @@ func _build_menu() -> void:
 		var lb := _button(String(spec[0]), 42, func(): _show_panel(String(spec[1])))
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lists.add_child(lb)
-	v.add_child(_button("Garage", 42, func(): _show_panel("garage")))
+	var menu_mid := HBoxContainer.new()
+	v.add_child(menu_mid)
+	var b_gar := _button("Garage", 42, func(): _show_panel("garage"))
+	b_gar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var b_bgm := _button("♪ Nepali BGM", 42, func(): _show_panel("bgm"))
+	b_bgm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_mid.add_child(b_gar)
+	menu_mid.add_child(b_bgm)
 	v.add_child(_button("Leaderboard", 42, func():
 		_show_panel("board")
 		OnlineManager.load_taxi_board()
@@ -148,6 +155,7 @@ func _build_menu() -> void:
 	_make_panel("board", "LEADERBOARD").add_child(_board_lbl)
 	_refresh_board()
 	_build_settings_panel()
+	_make_panel("bgm", "NEPALI BGM").add_child(BgmPanel.new(true))
 
 
 func _label(text: String, font_size: int, color: Color = Color(1, 1, 1)) -> Label:

@@ -509,6 +509,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		env_ctrl.cycle_weather()
 	elif event.is_action_pressed("taxi_mission"):
 		_start_taxi()
+	elif event.is_action_pressed("toggle_bgm"):
+		hud.toggle_bgm_panel()
 
 
 func _trigger_car_flare() -> void:

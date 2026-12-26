@@ -626,5 +626,159 @@ window.DarjeelingBridge = {
 };
 </script>
 
+<script>
+// Independent Nepali BGM HTML5 Audio bridge (zero WASM RAM overhead on mobile/web).
+// Lets players pick & play their own locally owned MP3/OGG/WAV/M4A Nepali songs.
+(function () {
+  const audio = new Audio();
+  audio.preload = "auto";
+  audio.crossOrigin = "anonymous";
+
+  const tracks = []; // { id, title, fileName, url }
+  let activeIndex = -1;
+  let endedFlag = false;
+  let volume = 0.45;
+  let muted = false;
+  let seq = 0;
+
+  audio.addEventListener("ended", () => {
+    endedFlag = true;
+  });
+
+  function ensureInput() {
+    let inp = document.getElementById("dj-bgm-file-input");
+    if (!inp) {
+      inp = document.createElement("input");
+      inp.id = "dj-bgm-file-input";
+      inp.type = "file";
+      inp.accept = "audio/*,.mp3,.ogg,.wav,.m4a,.aac,.flac";
+      inp.multiple = true;
+      inp.style.display = "none";
+      inp.addEventListener("change", (ev) => {
+        const files = ev.target && ev.target.files ? ev.target.files : [];
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          const url = URL.createObjectURL(f);
+          const cleanName = (f.name || "Nepali Song")
+            .replace(/\.[^/.]+$/, "")
+            .replace(/[_-]+/g, " ")
+            .trim();
+          seq += 1;
+          tracks.push({
+            id: "web_" + seq + "_" + Date.now(),
+            title: cleanName || "Nepali Song",
+            fileName: f.name || cleanName,
+            url,
+          });
+        }
+        inp.value = "";
+      });
+      document.body.appendChild(inp);
+    }
+    return inp;
+  }
+
+  function applyVol() {
+    audio.volume = Math.max(0, Math.min(1, volume));
+    audio.muted = !!muted;
+  }
+
+  window.DarjeelingBGM = {
+    pickFiles() {
+      try {
+        ensureInput().click();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    },
+    getTracksJson() {
+      return JSON.stringify(
+        tracks.map((t, index) => ({
+          id: t.id,
+          title: t.title,
+          fileName: t.fileName,
+          index,
+        }))
+      );
+    },
+    playIndex(idx) {
+      if (idx < 0 || idx >= tracks.length) return false;
+      activeIndex = idx;
+      endedFlag = false;
+      const t = tracks[idx];
+      if (audio.src !== t.url) {
+        audio.src = t.url;
+      }
+      audio.currentTime = 0;
+      applyVol();
+      const p = audio.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {});
+      }
+      return true;
+    },
+    pause() {
+      try {
+        audio.pause();
+      } catch (e) {}
+    },
+    resume() {
+      applyVol();
+      const p = audio.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {});
+      }
+    },
+    stop() {
+      endedFlag = false;
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+      } catch (e) {}
+    },
+    setVolume(v) {
+      volume = Number(v);
+      if (!Number.isFinite(volume)) volume = 0.45;
+      applyVol();
+    },
+    setMuted(m) {
+      muted = !!m;
+      applyVol();
+    },
+    removeIndex(idx) {
+      if (idx < 0 || idx >= tracks.length) return false;
+      const removed = tracks.splice(idx, 1)[0];
+      if (activeIndex === idx) {
+        this.stop();
+        audio.removeAttribute("src");
+        activeIndex = -1;
+      } else if (activeIndex > idx) {
+        activeIndex -= 1;
+      }
+      if (removed && removed.url) {
+        try {
+          URL.revokeObjectURL(removed.url);
+        } catch (e) {}
+      }
+      return true;
+    },
+    getStatusJson() {
+      return JSON.stringify({
+        count: tracks.length,
+        activeIndex,
+        paused: audio.paused,
+        ended: endedFlag,
+        currentTime: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
+        duration: Number.isFinite(audio.duration) ? audio.duration : 0,
+      });
+    },
+    clearEndedFlag() {
+      endedFlag = false;
+    },
+  };
+})();
+</script>
+
 </body>
 </html>
