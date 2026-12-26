@@ -97,6 +97,10 @@ func _process(delta: float) -> void:
 			camera.look_at(eye_pos + fwd * 25.0 - up * 0.6, up)
 		Mode.CHASE:
 			camera.fov = 66.0
+			if GameConfig.gamepad_connected and GameConfig.gamepad_device_id >= 0:
+				var rs_y := Input.get_joy_axis(GameConfig.gamepad_device_id, JOY_AXIS_RIGHT_Y)
+				if absf(rs_y) > GameConfig.gamepad_deadzone:
+					adjust_distance(rs_y * delta * 6.5)
 			var pivot := target.global_position + Vector3(0.0, 1.5, 0.0)
 			var desired := pivot - fwd * chase_distance + Vector3(0.0, chase_height, 0.0)
 			# Collision avoidance raycast so hillside walls/buildings never block chase view

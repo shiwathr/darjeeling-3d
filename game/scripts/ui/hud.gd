@@ -34,6 +34,8 @@ var _weather_btn: Button
 var _lights_btn: Button
 var _ind_l_btn: Button
 var _ind_r_btn: Button
+var _pad_lbl: Label
+var _btn_resume: Button
 var _hb_active: bool = false
 
 
@@ -47,6 +49,13 @@ func setup(vehicle: VehicleBase) -> void:
 	if _vehicle != null:
 		_vehicle.telemetry_updated.connect(_on_telemetry)
 	_touch_root.visible = GameConfig.show_touch_controls
+	set_controller_status(GameConfig.gamepad_connected, GameConfig.gamepad_name)
+
+
+func set_controller_status(connected: bool, pad_name: String) -> void:
+	if _pad_lbl != null:
+		_pad_lbl.visible = connected
+		_pad_lbl.text = "PAD: %s" % (pad_name.left(20) if pad_name != "" else "Connected")
 
 
 func set_camera_label(label_txt: String) -> void:
@@ -85,6 +94,8 @@ func show_toast(msg: String) -> void:
 func set_paused(paused: bool) -> void:
 	if _pause_panel != null:
 		_pause_panel.visible = paused
+		if paused and _btn_resume != null:
+			_btn_resume.grab_focus()
 
 
 func set_touch_visible(vis: bool) -> void:
@@ -143,6 +154,13 @@ func _build_ui() -> void:
 	taxi_btn.pressed.connect(func(): emit_signal("taxi_pressed"))
 	zoom_row.add_child(z_in); zoom_row.add_child(z_out); zoom_row.add_child(taxi_btn)
 	map_box.add_child(zoom_row)
+
+	_pad_lbl = Label.new()
+	_pad_lbl.text = "PAD: Connected"
+	_pad_lbl.add_theme_font_size_override("font_size", 11)
+	_pad_lbl.modulate = Color(0.58, 0.94, 0.66)
+	_pad_lbl.visible = false
+	map_box.add_child(_pad_lbl)
 
 	# --- TOP CENTER: Location & Mission Banner ---
 	var top_center := PanelContainer.new()
@@ -309,7 +327,7 @@ func _build_ui() -> void:
 	ptitle.add_theme_font_size_override("font_size", 18)
 	pv.add_child(ptitle)
 
-	var btn_res := Button.new(); btn_res.text = "Resume Drive"; btn_res.pressed.connect(func(): emit_signal("resume_pressed"))
+	_btn_resume = Button.new(); _btn_resume.text = "Resume Drive"; _btn_resume.pressed.connect(func(): emit_signal("resume_pressed"))
 	var btn_save := Button.new(); btn_save.text = "Save Position"; btn_save.pressed.connect(func(): emit_signal("save_pressed"))
 	var btn_touch := Button.new(); btn_touch.text = "Toggle Touch Controls"
 	btn_touch.pressed.connect(func():
@@ -317,7 +335,14 @@ func _build_ui() -> void:
 		set_touch_visible(GameConfig.show_touch_controls)
 	)
 	var btn_menu := Button.new(); btn_menu.text = "Return to Main Menu"; btn_menu.pressed.connect(func(): emit_signal("main_menu_pressed"))
-	pv.add_child(btn_res); pv.add_child(btn_save); pv.add_child(btn_touch); pv.add_child(btn_menu)
+	pv.add_child(_btn_resume); pv.add_child(btn_save); pv.add_child(btn_touch); pv.add_child(btn_menu)
+
+	var pad_legend := Label.new()
+	pad_legend.text = "Gamepad: RT/LT Gas & Brake · L-Stick Steer\nB Handbrake · Y Cam · X Reset · Start Pause"
+	pad_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pad_legend.add_theme_font_size_override("font_size", 10)
+	pad_legend.modulate = Color(0.76, 0.84, 0.86)
+	pv.add_child(pad_legend)
 
 	var attr := Label.new()
 	attr.text = "© OpenStreetMap contributors (ODbL)"

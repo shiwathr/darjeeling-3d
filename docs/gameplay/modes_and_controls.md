@@ -8,6 +8,13 @@
 
 ## Controls
 - **PC**: `WASD`/Arrows drive, `Space` handbrake, `C` camera switch, `F` headlights, `Q`/`E` indicators, `H` horn, `R` reset onto nearest road, `N` cycle time of day, `M` cycle weather (Clear / Misty Fog / Heavy Fog / Rain), `T` Taxi pickup, `Esc` pause, Mouse Wheel chase camera distance.
+- **Game Controller (Xbox / PlayStation / Bluetooth)**:
+  - `RT` / `R2`: Analog Accelerate · `LT` / `L2`: Analog Brake / Reverse
+  - `Left Stick`: Analog Steering (precision curved response) · `Right Stick Y`: Chase Camera Zoom
+  - `B` / `Circle`: Handbrake · `Y` / `Triangle`: Switch Camera · `X` / `Square`: Reset to Road
+  - `LB` / `RB` (`L1` / `R1`): Left / Right Indicators · `L3` / `D-Pad Down`: Horn
+  - `D-Pad Up`: Headlights · `D-Pad Left`: Weather · `D-Pad Right`: Time of Day
+  - `Back` / `Share`: Taxi Mission · `Start` / `Options`: Pause Menu
 - **Android**: Adaptive on-screen steer (`◀`/`▶`), `GAS`, `BRK`, `REV`, `P-BRK` handbrake toggle, plus utility buttons for camera, lights, indicators, weather, time, Taxi mode, zoom, and pause.
 
 ## Camera Modes

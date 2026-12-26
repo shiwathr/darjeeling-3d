@@ -112,6 +112,10 @@ func _ready() -> void:
 		get_tree().paused = false
 		get_tree().change_scene_to_file("res://scenes/main/main_menu.tscn")
 	)
+	GameConfig.controller_changed.connect(func(connected: bool, pad_name: String):
+		hud.set_controller_status(connected, pad_name)
+		hud.show_toast("Controller connected: %s" % pad_name if connected else "Controller disconnected")
+	)
 
 	missions.setup(vehicle)
 	hud.show_toast("Welcome to Darjeeling (%s)" % vehicle.current_road_name)

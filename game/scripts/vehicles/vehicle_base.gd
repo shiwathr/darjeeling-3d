@@ -77,11 +77,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	var throttle_in := maxf(Input.get_action_strength("throttle"), touch_throttle)
 	var brake_in := maxf(Input.get_action_strength("brake"), touch_brake)
-	var steer_in := clampf(
-		Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right") + touch_steer,
-		-1.0,
-		1.0
-	) * GameConfig.steering_sensitivity
+	var raw_steer := Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right") + touch_steer
+	var shaped_steer := apply_steering_curve(clampf(raw_steer, -1.0, 1.0))
+	var steer_in := clampf(shaped_steer * GameConfig.steering_sensitivity, -1.0, 1.0)
 	var hb_in := Input.is_action_pressed("handbrake") or touch_handbrake
 
 	# Compute forward speed along vehicle +Z axis (Godot VehicleBody3D forward)
@@ -102,6 +100,8 @@ func _physics_process(delta: float) -> void:
 	if hb_in:
 		brake_val = handbrake_force
 		drive_force = 0.0
+		if speed_kmh > 10.0:
+			GameConfig.trigger_rumble(0.25, 0.45, 0.08)
 	elif touch_reverse:
 		is_reversing = true
 		drive_force = -max_engine_force * 0.68 * maxf(0.4, throttle_in if throttle_in > 0.05 else 1.0)
@@ -180,6 +180,13 @@ func _update_gear(spd_kmh: float) -> void:
 		gear = 4
 	else:
 		gear = 5
+
+
+static func apply_steering_curve(raw_val: float) -> float:
+	var mag := absf(raw_val)
+	if mag <= 0.001:
+		return 0.0
+	return signf(raw_val) * pow(minf(mag, 1.0), 1.35)
 
 
 func apply_wet_grip(is_rain: bool) -> void:

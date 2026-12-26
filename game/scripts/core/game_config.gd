@@ -2,6 +2,7 @@ extends Node
 ## Global runtime configuration and game session state for DARJEELING 3D.
 
 signal settings_changed
+signal controller_changed(connected: bool, controller_name: String)
 
 enum GameMode {
 	FREE_DRIVE,
@@ -43,6 +44,13 @@ var traffic_density: int = 6
 var steering_sensitivity: float = 1.0
 var master_volume: float = 0.75
 var active_challenge_index: int = 0
+
+## Gamepad / Controller runtime state
+var gamepad_connected: bool = false
+var gamepad_device_id: int = -1
+var gamepad_name: String = ""
+var gamepad_vibration: bool = true
+var gamepad_deadzone: float = 0.14
 
 ## Extensible vehicle catalogue (Wagon R-inspired hatchback active in V1; future hill vehicles ready).
 const VEHICLE_CATALOG := [
@@ -93,6 +101,44 @@ func _ready() -> void:
 		graphics_preset = GraphicsPreset.MEDIUM
 	else:
 		graphics_preset = GraphicsPreset.HIGH
+
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	refresh_controllers()
+
+
+func refresh_controllers() -> void:
+	var pads := Input.get_connected_joypads()
+	if pads.size() > 0:
+		gamepad_device_id = int(pads[0])
+		gamepad_connected = true
+		gamepad_name = Input.get_joy_name(gamepad_device_id)
+		if gamepad_name == "":
+			gamepad_name = "Game Controller"
+	else:
+		gamepad_device_id = -1
+		gamepad_connected = false
+		gamepad_name = ""
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	refresh_controllers()
+	var nm := Input.get_joy_name(device)
+	if nm == "":
+		nm = "Game Controller"
+	emit_signal("controller_changed", connected, nm)
+
+
+func trigger_rumble(weak_magnitude: float, strong_magnitude: float, duration_sec: float = 0.12) -> void:
+	if not gamepad_connected or not gamepad_vibration or gamepad_device_id < 0:
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	Input.start_joy_vibration(
+		gamepad_device_id,
+		clampf(weak_magnitude, 0.0, 1.0),
+		clampf(strong_magnitude, 0.0, 1.0),
+		clampf(duration_sec, 0.02, 1.5)
+	)
 
 
 func get_vehicle_info(vid: String) -> Dictionary:

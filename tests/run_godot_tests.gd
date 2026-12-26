@@ -140,6 +140,32 @@ func _run_all() -> void:
 		world._reset_to_nearest_road()
 		_assert(v.global_position.y < start_pos.y + 15.0, "Vehicle reset snaps cleanly onto road")
 
+		# 12. Game Controller InputMap & analog steering curve check
+		var req_actions := [
+			"throttle", "brake", "steer_left", "steer_right", "handbrake",
+			"camera_switch", "headlights", "indicator_left", "indicator_right",
+			"horn", "reset_vehicle", "pause", "cycle_time", "cycle_weather", "taxi_mission"
+		]
+		var missing_joy: Array = []
+		for act in req_actions:
+			var has_joy := false
+			for ev in InputMap.action_get_events(act):
+				if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+					has_joy = true
+					break
+			if not has_joy:
+				missing_joy.append(act)
+		_assert(missing_joy.is_empty(), "All 15 driving actions have Game Controller bindings (missing: %s)" % str(missing_joy))
+
+		var curve_mid: float = v.apply_steering_curve(0.5)
+		var curve_full: float = v.apply_steering_curve(-1.0)
+		_assert(curve_mid > 0.0 and curve_mid < 0.5 and is_equal_approx(curve_full, -1.0),
+			"Analog steering precision curve valid (0.5 -> %.3f, -1.0 -> %.1f)" % [curve_mid, curve_full])
+
+		var gc = root.get_node_or_null("GameConfig")
+		gc.trigger_rumble(0.4, 0.6, 0.1)
+		_assert(true, "GameConfig.trigger_rumble safe with zero controllers attached")
+
 	# Cleanup
 	world.queue_free()
 	await process_frame

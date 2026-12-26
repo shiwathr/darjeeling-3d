@@ -106,6 +106,11 @@ func _build_menu() -> void:
 		b.custom_minimum_size = Vector2(0, 38)
 		v.add_child(b)
 
+	if not btn_cont.disabled:
+		btn_cont.grab_focus()
+	else:
+		btn_new.grab_focus()
+
 	# Right Info Card (real loaded GIS stats!)
 	var info := PanelContainer.new()
 	info.add_theme_stylebox_override("panel", _style_panel(Color(0.06, 0.09, 0.13, 0.78)))
@@ -174,12 +179,12 @@ func _build_menu() -> void:
 	_settings_panel = PanelContainer.new()
 	_settings_panel.add_theme_stylebox_override("panel", _style_panel(Color(0.06, 0.10, 0.14, 0.92)))
 	_settings_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_settings_panel.offset_left = -430; _settings_panel.offset_right = -54; _settings_panel.offset_top = -350; _settings_panel.offset_bottom = -48
+	_settings_panel.offset_left = -430; _settings_panel.offset_right = -54; _settings_panel.offset_top = -390; _settings_panel.offset_bottom = -48
 	_settings_panel.visible = false
 	add_child(_settings_panel)
 
 	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 10)
+	sv.add_theme_constant_override("separation", 8)
 	_settings_panel.add_child(sv)
 	var st := Label.new(); st.text = "SETTINGS"; st.add_theme_font_size_override("font_size", 18); st.modulate = Color(0.98, 0.84, 0.42)
 	sv.add_child(st)
@@ -200,6 +205,27 @@ func _build_menu() -> void:
 	traffic_chk.button_pressed = GameConfig.traffic_enabled
 	traffic_chk.toggled.connect(func(v_on: bool): GameConfig.traffic_enabled = v_on)
 	sv.add_child(traffic_chk)
+	var vib_chk := CheckButton.new()
+	vib_chk.text = "Controller Vibration (Rumble)"
+	vib_chk.button_pressed = GameConfig.gamepad_vibration
+	vib_chk.toggled.connect(func(v_on: bool): GameConfig.gamepad_vibration = v_on)
+	sv.add_child(vib_chk)
+
+	var pad_status := Label.new()
+	pad_status.add_theme_font_size_override("font_size", 12)
+	pad_status.modulate = Color(0.76, 0.90, 0.78) if GameConfig.gamepad_connected else Color(0.74, 0.78, 0.82)
+	pad_status.text = "Controller: %s" % (GameConfig.gamepad_name if GameConfig.gamepad_connected else "None detected (plug in or pair Bluetooth)")
+	GameConfig.controller_changed.connect(func(conn: bool, nm: String):
+		pad_status.modulate = Color(0.76, 0.90, 0.78) if conn else Color(0.74, 0.78, 0.82)
+		pad_status.text = "Controller: %s" % (nm if conn else "Disconnected")
+	)
+	sv.add_child(pad_status)
+
+	var pad_help := Label.new()
+	pad_help.add_theme_font_size_override("font_size", 11)
+	pad_help.modulate = Color(0.80, 0.85, 0.88)
+	pad_help.text = "RT/LT: Gas & Brake · L-Stick: Steer · R-Stick: Zoom\nB: Handbrake · Y: Cam · X: Reset · LB/RB: Signals\nD-Pad: Lights / Fog / Time / Horn · Back: Taxi · Start: Pause"
+	sv.add_child(pad_help)
 
 
 func _launch(mode: GameConfig.GameMode, resume: bool) -> void:

@@ -83,7 +83,7 @@ func _maintain_traffic() -> void:
 		var next_id := String(nbs[randi() % nbs.size()]["to"])
 		var next_pos := RoutePlanner.get_node_pos(next_id) + Vector3(0.0, 0.72, 0.0)
 		var mesh_node := _create_traffic_mesh(randi() % _car_colors.size())
-		mesh_node.global_position = pos
+		mesh_node.position = pos
 		add_child(mesh_node)
 		_agents.append({
 			"node": mesh_node,
