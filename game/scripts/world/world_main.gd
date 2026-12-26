@@ -228,6 +228,10 @@ func _ready() -> void:
 	hud.avatar_selected.connect(func(kind: int): avatar_mgr.switch_to(kind))
 	hud.skill_pressed.connect(func(): avatar_mgr.trigger_active_skill())
 	hud.car_fire_pressed.connect(_trigger_car_flare)
+	hud.custom_action_triggered.connect(func(aid: String, pressed: bool):
+		if pressed and aid == "avatar_cycle":
+			avatar_mgr.cycle_avatar()
+	)
 	hud.headlights_pressed.connect(func():
 		vehicle.toggle_headlights()
 		hud.show_toast("Headlights ON" if vehicle.headlights_on else "Headlights OFF")
@@ -464,22 +468,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
 			story.switch_lead()
 			return
-	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_G: _toggle_bird_eye()
-			KEY_L: _toggle_labels()
-			KEY_B: _toggle_build_mode()
-			KEY_K: _toggle_chests_panel()
-			KEY_V: avatar_mgr.cycle_avatar()
-			KEY_X: avatar_mgr.trigger_active_skill()
-			KEY_Z:
-				if avatar_mgr.current_type != AvatarManager.AvatarType.CAR:
-					avatar_mgr.avatar.toggle_sit()
-			KEY_J:
-				if avatar_mgr.current_type == AvatarManager.AvatarType.CAR:
-					_trigger_car_flare()
-				else:
-					avatar_mgr.avatar.trigger_fire()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_K:
+		_toggle_chests_panel()
+	elif not _is_story():
+		if event.is_action_pressed("bird_eye"):
+			_toggle_bird_eye()
+		elif event.is_action_pressed("toggle_labels"):
+			_toggle_labels()
+		elif event.is_action_pressed("toggle_build"):
+			_toggle_build_mode()
+		elif event.is_action_pressed("avatar_cycle"):
+			avatar_mgr.cycle_avatar()
+		elif event.is_action_pressed("avatar_skill"):
+			avatar_mgr.trigger_active_skill()
+		elif event.is_action_pressed("avatar_sit"):
+			if avatar_mgr.current_type != AvatarManager.AvatarType.CAR:
+				avatar_mgr.avatar.toggle_sit()
+		elif event.is_action_pressed("avatar_fire"):
+			if avatar_mgr.current_type == AvatarManager.AvatarType.CAR:
+				_trigger_car_flare()
+			else:
+				avatar_mgr.avatar.trigger_fire()
 
 	if event.is_action_pressed("pause"):
 		_toggle_pause()

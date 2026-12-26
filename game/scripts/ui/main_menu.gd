@@ -339,8 +339,16 @@ func _build_settings_panel() -> void:
 	var pad_help := Label.new()
 	pad_help.add_theme_font_size_override("font_size", 11)
 	pad_help.modulate = Color(0.80, 0.85, 0.88)
-	pad_help.text = "RT/LT: Gas & Brake · L-Stick: Steer · R-Stick: Zoom\nB: Handbrake · Y: Cam · X: Reset · LB/RB: Signals\nD-Pad: Lights / Fog / Time / Horn · Back: Taxi · Start: Pause"
+	pad_help.text = "Assign any PC key, Mobile/USB Joystick, or Gamepad button.\nIn-game tap 'Customize Btns' to drag, resize & assign HUD buttons."
 	sv.add_child(pad_help)
+
+	var remap_modal := ControlsRemapPanel.new()
+	add_child(remap_modal)
+	var btn_open_remap := Button.new()
+	btn_open_remap.text = "Customize Key / Joy Bindings"
+	btn_open_remap.custom_minimum_size = Vector2(0, 34)
+	btn_open_remap.pressed.connect(func(): remap_modal.open_panel())
+	sv.add_child(btn_open_remap)
 
 
 func _launch_trip(index: int) -> void:

@@ -324,16 +324,16 @@ func _physics_process(delta: float) -> void:
 	fwd_in = clampf(fwd_in, -1.0, 1.0)
 	turn_in = clampf(turn_in, -1.0, 1.0)
 
-	var is_sprinting := touch_sprint or Input.is_key_pressed(KEY_SHIFT)
-	var is_climbing := (touch_climb or Input.is_key_pressed(KEY_E)) and not is_ordinary
+	var is_sprinting := touch_sprint or (InputMap.has_action("avatar_sprint") and Input.is_action_pressed("avatar_sprint"))
+	var is_climbing := (touch_climb or (InputMap.has_action("avatar_climb") and Input.is_action_pressed("avatar_climb"))) and not is_ordinary
 
 	if absf(fwd_in) > 0.15 or is_climbing or is_sprinting:
 		is_sitting = false
 
-	if touch_jump_pressed:
+	if touch_jump_pressed or (InputMap.has_action("avatar_jump") and Input.is_action_just_pressed("avatar_jump")):
 		touch_jump_pressed = false
 		trigger_jump()
-	if Input.is_action_just_pressed("handbrake") or touch_skill_pressed:
+	if (InputMap.has_action("avatar_skill") and Input.is_action_just_pressed("avatar_skill")) or touch_skill_pressed:
 		touch_skill_pressed = false
 		if is_ordinary:
 			trigger_jump()
@@ -364,10 +364,10 @@ func _physics_process(delta: float) -> void:
 		var climb := touch_ascend
 		if is_climbing:
 			climb = maxf(climb, 1.0)
-		if Input.is_action_pressed("headlights"):
-			climb += 0.65
-		if Input.is_action_pressed("indicator_left"):
-			climb -= 0.65
+		if InputMap.has_action("avatar_up") and Input.is_action_pressed("avatar_up"):
+			climb += 0.75
+		if InputMap.has_action("avatar_down") and Input.is_action_pressed("avatar_down"):
+			climb -= 0.75
 		if _skill_boost_timer > 0.0:
 			climb = maxf(climb, 0.78)
 		if is_sitting:

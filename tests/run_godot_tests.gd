@@ -360,6 +360,32 @@ func _run_all() -> void:
 		_assert(am.get_label() == "Eagle" and av.toggle_sit(), "Eagle Perch/Sit mode toggles cleanly")
 		av.toggle_sit()
 
+		# Customizable on-screen buttons & Key/Joystick remapping persistence (keeping PR #3 TouchStick!)
+		var cm = root.get_node_or_null("ControlsManager")
+		_assert(cm != null, "ControlsManager autoload active")
+		cm.set_button_config("av_fire", {"dx": 42.0, "dy": -18.0, "scale": 1.35, "opacity": 0.70, "visible": true, "action_id": "avatar_jump", "label": "HOP"})
+		var bcfg: Dictionary = cm.get_button_config("av_fire", "avatar_fire", "FIRE")
+		_assert(is_equal_approx(float(bcfg["dx"]), 42.0) and is_equal_approx(float(bcfg["scale"]), 1.35) and String(bcfg["action_id"]) == "avatar_jump" and String(bcfg["label"]) == "HOP",
+			"Custom HUD button stores drag offset, size, opacity, action & label")
+		var added_c: Dictionary = cm.add_custom_button("bird_eye")
+		_assert(not added_c.is_empty() and cm.custom_buttons.size() >= 1, "Added extra customizable floating button")
+		world.hud.set_customize_mode(true)
+		_assert(world.hud._customize_bar.visible and world.hud._custom_btn_registry.size() >= 16,
+			"HUD Customize Mode displays inspector & %d editable buttons" % world.hud._custom_btn_registry.size())
+		world.hud.set_customize_mode(false)
+		var test_key := InputEventKey.new()
+		test_key.keycode = KEY_P
+		var test_joy := InputEventJoypadButton.new()
+		test_joy.button_index = JOY_BUTTON_Y
+		_assert(cm.set_action_binding("avatar_fire", "key", test_key) and cm.get_binding_label("avatar_fire", "key") == "P",
+			"Rebound PC keyboard key for avatar_fire to P")
+		_assert(cm.set_action_binding("avatar_fire", "joy", test_joy) and cm.get_binding_label("avatar_fire", "joy").find("Y") >= 0,
+			"Rebound Joystick/Gamepad button for avatar_fire to Y")
+		_assert(FileAccess.file_exists(String(cm.SAVE_PATH)), "ControlsManager persisted layout & bindings to user://darjeeling_controls.json")
+		cm.reset_layout_defaults()
+		cm.reset_bindings_defaults()
+		_assert(cm.button_layouts.is_empty() and cm.custom_buttons.is_empty(), "Reset button layout & bindings cleanly")
+
 	await _check_taxi_game(world)
 	world.queue_free()
 	await process_frame

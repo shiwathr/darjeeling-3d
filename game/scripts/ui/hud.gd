@@ -37,6 +37,7 @@ signal switch_pressed
 signal free_roam_pressed
 signal next_mission_pressed
 signal restart_mission_pressed
+signal custom_action_triggered(action_id: String, pressed: bool)
 
 var _vehicle: VehicleBase
 var _avatar: AvatarController
@@ -59,6 +60,19 @@ var _editor_panel: PanelContainer
 var _touch_car_root: Control
 var _touch_avatar_root: Control
 var _touch_eagle_alt: Control
+var _custom_extra_root: Control
+var _customize_mode: bool = false
+var _customize_bar: PanelContainer
+var _remap_panel: ControlsRemapPanel
+var _custom_btn_registry: Dictionary = {}
+var _selected_btn_id: String = ""
+var _cust_id_lbl: Label
+var _cust_action_opt: OptionButton
+var _cust_label_edit: LineEdit
+var _cust_scale_slider: HSlider
+var _cust_alpha_slider: HSlider
+var _cust_vis_chk: CheckButton
+var _cust_ignore_ui: bool = false
 var _btn_jump: Button
 var _btn_sit: Button
 var _btn_fire: Button
@@ -180,11 +194,11 @@ func set_active_avatar(kind: int, label: String, skill_name: String, active_node
 		_avatar_btns[i].modulate = Color(1.0, 0.88, 0.36) if i == kind else Color(0.84, 0.88, 0.90)
 	if _ctrl_badge_lbl != null:
 		_ctrl_badge_lbl.text = "%s CONTROLS" % label.to_upper()
-	if _btn_jump != null:
+	if _btn_jump != null and not ControlsManager.button_layouts.has("av_jump"):
 		_btn_jump.text = "FLAP" if _is_eagle_mode else "JUMP"
-	if _btn_sit != null:
+	if _btn_sit != null and not ControlsManager.button_layouts.has("av_sit"):
 		_btn_sit.text = "PERCH" if _is_eagle_mode else "SIT"
-	if _btn_fire != null:
+	if _btn_fire != null and not ControlsManager.button_layouts.has("av_fire"):
 		match kind:
 			1: _btn_fire.text = "FIRE\nFLARE"
 			2: _btn_fire.text = "FIRE\nBARK"
@@ -197,6 +211,8 @@ func set_active_avatar(kind: int, label: String, skill_name: String, active_node
 		_touch_avatar_root.visible = GameConfig.show_touch_controls and not _is_car_mode
 	if _touch_eagle_alt != null:
 		_touch_eagle_alt.visible = GameConfig.show_touch_controls and _is_eagle_mode
+	if _custom_extra_root != null:
+		_custom_extra_root.visible = GameConfig.show_touch_controls
 
 
 func set_controller_status(connected: bool, pad_name: String) -> void:
@@ -386,10 +402,12 @@ func set_touch_visible(vis: bool) -> void:
 		_touch_avatar_root.visible = vis and not _is_car_mode
 	if _touch_eagle_alt != null:
 		_touch_eagle_alt.visible = vis and _is_eagle_mode
+	if _custom_extra_root != null:
+		_custom_extra_root.visible = vis
 
 
 func _process(delta: float) -> void:
-	TouchStick.locked = _pause_panel.visible or _result_panel.visible
+	TouchStick.locked = _pause_panel.visible or _result_panel.visible or _customize_mode or (_remap_panel != null and _remap_panel.visible)
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_lbl != null:
@@ -540,6 +558,14 @@ func _build_ui() -> void:
 	var rst_btn := Button.new(); rst_btn.text = "Reset [R]"; rst_btn.pressed.connect(func(): emit_signal("reset_pressed"))
 	row3.add_child(_ind_l_btn); row3.add_child(_lights_btn); row3.add_child(_ind_r_btn); row3.add_child(rst_btn)
 	tr_panel.add_child(row3)
+
+	var row4 := HBoxContainer.new()
+	var cust_btn := Button.new(); cust_btn.text = "Customize Btns"; cust_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cust_btn.pressed.connect(func(): set_customize_mode(not _customize_mode))
+	var bind_btn := Button.new(); bind_btn.text = "Keys / Joy"; bind_btn.custom_minimum_size = Vector2(88, 0)
+	bind_btn.pressed.connect(func(): if _remap_panel: _remap_panel.open_panel())
+	row4.add_child(cust_btn); row4.add_child(bind_btn)
+	tr_panel.add_child(row4)
 
 	# --- BOTTOM CENTER: Avatar Switcher & Skill Bar ---
 	var av_bar := PanelContainer.new()
@@ -848,7 +874,7 @@ func _build_ui() -> void:
 	_toast_lbl.visible = false
 	root.add_child(_toast_lbl)
 
-	# --- ALWAYS-PRESENT AVATAR-SPECIFIC CONTROLLER: CAR ---
+	# --- ALWAYS-PRESENT CUSTOMIZABLE CONTROLLER: CAR (keeps PR #3 TouchStick!) ---
 	_touch_car_root = Control.new()
 	_touch_car_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_touch_car_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -858,43 +884,18 @@ func _build_ui() -> void:
 	var steer_stick := _make_stick(_touch_car_root, "STEER", Color(0.95, 0.78, 0.30))
 	steer_stick.moved.connect(func(v: Vector2): if _vehicle: _vehicle.touch_steer = -v.x)
 
-	var car_right := PanelContainer.new()
-	car_right.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.95, 0.78, 0.30, 0.55)))
-	car_right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	car_right.offset_left = -526; car_right.offset_right = -182; car_right.offset_top = -170; car_right.offset_bottom = -16
-	_touch_car_root.add_child(car_right)
-	var crg := GridContainer.new(); crg.columns = 4; crg.add_theme_constant_override("h_separation", 6); crg.add_theme_constant_override("v_separation", 6); car_right.add_child(crg)
-
-	var gas_btn := _make_pad_btn("GAS", Color(0.14, 0.44, 0.24), Vector2(76, 58))
-	gas_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_throttle = 1.0)
-	gas_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_throttle = 0.0)
-	var brk_btn := _make_pad_btn("BRK", Color(0.52, 0.16, 0.16), Vector2(76, 58))
-	brk_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_brake = 1.0)
-	brk_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_brake = 0.0)
-	var rev_btn := _make_pad_btn("REV", Color(0.32, 0.26, 0.14), Vector2(76, 58))
-	rev_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_reverse = true)
-	rev_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_reverse = false)
-	var hb_btn := _make_pad_btn("P-BRK", Color(0.38, 0.18, 0.22), Vector2(76, 58))
-	hb_btn.pressed.connect(func():
-		_hb_active = not _hb_active
-		if _vehicle: _vehicle.touch_handbrake = _hb_active
-		hb_btn.text = "P-ON" if _hb_active else "P-BRK"
-	)
-	var c_lights := _make_pad_btn("LIGHTS", Color(0.24, 0.30, 0.40), Vector2(76, 50))
-	c_lights.pressed.connect(func(): emit_signal("headlights_pressed"))
-	var c_horn := _make_pad_btn("HORN", Color(0.42, 0.34, 0.12), Vector2(76, 50))
-	c_horn.button_down.connect(func(): AudioManager.set_horn(true))
-	c_horn.button_up.connect(func(): AudioManager.set_horn(false))
-	var c_fire := _make_pad_btn("FIRE", Color(0.68, 0.22, 0.12), Vector2(76, 50))
-	c_fire.pressed.connect(func(): emit_signal("car_fire_pressed"))
-	var c_skill := _make_pad_btn("TURBO", Color(0.62, 0.46, 0.10), Vector2(76, 50))
-	c_skill.pressed.connect(func(): emit_signal("skill_pressed"))
+	_create_custom_btn("car_gas",    _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-520, -90, 78, 66),  "throttle",     "GAS",    Color(0.14, 0.44, 0.24))
+	_create_custom_btn("car_brk",    _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-434, -90, 78, 66),  "brake",        "BRK",    Color(0.52, 0.16, 0.16))
+	_create_custom_btn("car_rev",    _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-348, -90, 78, 66),  "reverse",      "REV",    Color(0.32, 0.26, 0.14))
+	_create_custom_btn("car_hbrk",   _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-262, -90, 78, 66),  "handbrake",    "P-BRK",  Color(0.38, 0.18, 0.22))
+	_create_custom_btn("car_lights", _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-520, -156, 78, 56), "headlights",   "LIGHTS", Color(0.24, 0.30, 0.40))
+	_create_custom_btn("car_horn",   _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-434, -156, 78, 56), "horn",         "HORN",   Color(0.42, 0.34, 0.12))
+	var c_fire  := _create_custom_btn("car_fire",  _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-348, -156, 78, 56), "avatar_fire",  "FIRE",  Color(0.68, 0.22, 0.12))
+	var c_skill := _create_custom_btn("car_skill", _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-262, -156, 78, 56), "avatar_skill", "TURBO", Color(0.62, 0.46, 0.10))
 	_explore_only.append(c_fire)
 	_story_hidden.append(c_skill)
-	for b in [gas_btn, brk_btn, rev_btn, hb_btn, c_lights, c_horn, c_fire, c_skill]:
-		crg.add_child(b)
 
-	# --- ALWAYS-PRESENT AVATAR-SPECIFIC CONTROLLER: MAN / DOG / CAT / EAGLE ---
+	# --- ALWAYS-PRESENT CUSTOMIZABLE CONTROLLER: MAN / DOG / CAT / EAGLE (keeps PR #3 TouchStick!) ---
 	_touch_avatar_root = Control.new()
 	_touch_avatar_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_touch_avatar_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -905,68 +906,134 @@ func _build_ui() -> void:
 	walk_stick.moved.connect(func(v: Vector2): if _avatar: _avatar.touch_move = TouchStick.to_walk(v))
 	_ctrl_badge_lbl = walk_stick.get_node("Caption")
 
-	# Bottom-Right Avatar Action Pad: SPRINT, JUMP/FLAP, CLIMB, SIT/PERCH, FIRE, SKILL
-	var av_right := PanelContainer.new()
-	av_right.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.95, 0.78, 0.30, 0.55)))
-	av_right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	av_right.offset_left = -454; av_right.offset_right = -182; av_right.offset_top = -170; av_right.offset_bottom = -16
-	_touch_avatar_root.add_child(av_right)
-	var arg := GridContainer.new(); arg.columns = 3; arg.add_theme_constant_override("h_separation", 6); arg.add_theme_constant_override("v_separation", 6); av_right.add_child(arg)
-
-	_btn_sprint = _make_pad_btn("SPRINT\n[SHIFT]", Color(0.62, 0.42, 0.08), Vector2(80, 62))
-	_btn_sprint.button_down.connect(func(): if _avatar: _avatar.touch_sprint = true)
-	_btn_sprint.button_up.connect(func(): if _avatar: _avatar.touch_sprint = false)
-
-	_btn_jump = _make_pad_btn("FLAP" if _is_eagle_mode else "JUMP", Color(0.14, 0.38, 0.68), Vector2(80, 62))
-	_btn_jump.pressed.connect(func(): if _avatar: _avatar.touch_jump_pressed = true)
-
-	_btn_climb = _make_pad_btn("CLIMB\n[E]", Color(0.14, 0.48, 0.28), Vector2(80, 62))
-	_btn_climb.button_down.connect(func(): if _avatar: _avatar.touch_climb = true)
-	_btn_climb.button_up.connect(func(): if _avatar: _avatar.touch_climb = false)
-
-	_btn_sit = _make_pad_btn("PERCH" if _is_eagle_mode else "SIT", Color(0.42, 0.22, 0.56), Vector2(80, 62))
-	_btn_sit.pressed.connect(func():
-		if _avatar:
-			var s := _avatar.toggle_sit()
-			_btn_sit.modulate = Color(1.0, 0.90, 0.42) if s else Color(1, 1, 1)
-	)
-
-	_btn_fire = _make_pad_btn("FIRE\nBOLT", Color(0.72, 0.18, 0.14), Vector2(80, 62))
-	_btn_fire.pressed.connect(func(): if _avatar: _avatar.trigger_fire())
-
-	var av_skill_btn := _make_pad_btn("SKILL\n[X]", Color(0.58, 0.46, 0.10), Vector2(80, 62))
-	av_skill_btn.pressed.connect(func(): emit_signal("skill_pressed"))
-
-	for b in [_btn_sprint, _btn_jump, _btn_climb, _btn_sit, _btn_fire, av_skill_btn]:
-		arg.add_child(b)
+	_btn_sprint = _create_custom_btn("av_sprint", _touch_avatar_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-452, -164, 84, 66), "avatar_sprint", "SPRINT", Color(0.62, 0.42, 0.08))
+	_btn_jump   = _create_custom_btn("av_jump",   _touch_avatar_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-360, -164, 84, 66), "avatar_jump",   "FLAP" if _is_eagle_mode else "JUMP", Color(0.14, 0.38, 0.68))
+	_btn_climb  = _create_custom_btn("av_climb",  _touch_avatar_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-268, -164, 84, 66), "avatar_climb",  "CLIMB",  Color(0.14, 0.48, 0.28))
+	_btn_sit    = _create_custom_btn("av_sit",    _touch_avatar_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-452, -90, 84, 66),  "avatar_sit",    "PERCH" if _is_eagle_mode else "SIT", Color(0.42, 0.22, 0.56))
+	_btn_fire   = _create_custom_btn("av_fire",   _touch_avatar_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-360, -90, 84, 66),  "avatar_fire",   "FIRE",   Color(0.72, 0.18, 0.14))
+	var av_skill_btn := _create_custom_btn("av_skill", _touch_avatar_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-268, -90, 84, 66), "avatar_skill", "SKILL", Color(0.58, 0.46, 0.10))
 	_story_hidden.append_array([_btn_climb, _btn_sit, _btn_fire, av_skill_btn])
 
-	# Extra Eagle Altitude Pad right above the Avatar Action Pad
+	# Extra Eagle Altitude Pad right above Avatar Action Pad
 	_touch_eagle_alt = Control.new()
 	_touch_eagle_alt.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_touch_eagle_alt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_touch_eagle_alt.visible = GameConfig.show_touch_controls and _is_eagle_mode
 	root.add_child(_touch_eagle_alt)
-	var alt_box := HBoxContainer.new()
-	alt_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	alt_box.offset_left = -454; alt_box.offset_right = -182; alt_box.offset_top = -222; alt_box.offset_bottom = -176
-	alt_box.add_theme_constant_override("separation", 8)
-	_touch_eagle_alt.add_child(alt_box)
-	var e_up := _make_pad_btn("▲ UP [F]", Color(0.12, 0.42, 0.56), Vector2(128, 42))
-	e_up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	e_up.button_down.connect(func(): if _avatar: _avatar.touch_ascend = 1.0)
-	e_up.button_up.connect(func(): if _avatar: _avatar.touch_ascend = 0.0)
-	var e_dn := _make_pad_btn("▼ DIVE [Q]", Color(0.32, 0.28, 0.46), Vector2(128, 42))
-	e_dn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	e_dn.button_down.connect(func(): if _avatar: _avatar.touch_ascend = -1.0)
-	e_dn.button_up.connect(func(): if _avatar: _avatar.touch_ascend = 0.0)
-	alt_box.add_child(e_up); alt_box.add_child(e_dn)
+	_create_custom_btn("eagle_up", _touch_eagle_alt, Control.PRESET_BOTTOM_RIGHT, Rect2(-452, -218, 130, 46), "avatar_up",   "▲ UP",   Color(0.12, 0.42, 0.56))
+	_create_custom_btn("eagle_dn", _touch_eagle_alt, Control.PRESET_BOTTOM_RIGHT, Rect2(-314, -218, 130, 46), "avatar_down", "▼ DIVE", Color(0.32, 0.28, 0.46))
+
+	# Extra User-Added Custom Assignable Floating Buttons (up to 4)
+	_custom_extra_root = Control.new()
+	_custom_extra_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_custom_extra_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_custom_extra_root.visible = GameConfig.show_touch_controls
+	root.add_child(_custom_extra_root)
+	_rebuild_extra_custom_buttons()
+
+	# --- CUSTOMIZE BUTTONS INSPECTOR BAR (top-center when editing layout) ---
+	_customize_bar = PanelContainer.new()
+	_customize_bar.add_theme_stylebox_override("panel", _make_card_style(Color(0.03, 0.06, 0.10, 0.96), Color(0.30, 0.92, 1.0, 0.88)))
+	_customize_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_customize_bar.offset_left = -380; _customize_bar.offset_right = 380; _customize_bar.offset_top = 132; _customize_bar.offset_bottom = 248
+	_customize_bar.visible = false
+	root.add_child(_customize_bar)
+
+	var cbv := VBoxContainer.new(); cbv.add_theme_constant_override("separation", 6); _customize_bar.add_child(cbv)
+	var cb_top := HBoxContainer.new(); cb_top.add_theme_constant_override("separation", 8); cbv.add_child(cb_top)
+	_cust_id_lbl = Label.new()
+	_cust_id_lbl.text = "CUSTOMIZE: Tap & Drag any button!"
+	_cust_id_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cust_id_lbl.add_theme_font_size_override("font_size", 13)
+	_cust_id_lbl.modulate = Color(0.45, 0.95, 1.0)
+	cb_top.add_child(_cust_id_lbl)
+	var b_add_c := Button.new(); b_add_c.text = "+ Add Btn"
+	b_add_c.pressed.connect(func():
+		var created := ControlsManager.add_custom_button("camera_switch")
+		if not created.is_empty():
+			_rebuild_extra_custom_buttons()
+			_select_custom_btn(String(created["id"]))
+			show_toast("Added custom button! Drag & assign an action.")
+		else:
+			show_toast("Max 4 extra custom buttons reached")
+	)
+	var b_keys := Button.new(); b_keys.text = "Keys / Joy"
+	b_keys.pressed.connect(func(): if _remap_panel: _remap_panel.open_panel())
+	var b_rst_l := Button.new(); b_rst_l.text = "Reset"
+	b_rst_l.pressed.connect(func():
+		ControlsManager.reset_layout_defaults()
+		_rebuild_extra_custom_buttons()
+		_reapply_all_btn_layouts()
+		show_toast("Button layout reset to defaults")
+	)
+	var b_done := Button.new(); b_done.text = "Save & Done"; b_done.modulate = Color(0.55, 1.0, 0.65)
+	b_done.pressed.connect(func():
+		ControlsManager.save_controls()
+		set_customize_mode(false)
+		show_toast("Custom button layout saved!")
+	)
+	for hb in [b_add_c, b_keys, b_rst_l, b_done]:
+		cb_top.add_child(hb)
+
+	var cb_row := HBoxContainer.new(); cb_row.add_theme_constant_override("separation", 8); cbv.add_child(cb_row)
+	var act_lbl := Label.new(); act_lbl.text = "Action:"; act_lbl.add_theme_font_size_override("font_size", 11); cb_row.add_child(act_lbl)
+	_cust_action_opt = OptionButton.new(); _cust_action_opt.custom_minimum_size = Vector2(150, 26)
+	for entry in ControlsManager.ACTION_CATALOG:
+		_cust_action_opt.add_item(String(entry["label"]))
+		_cust_action_opt.set_item_metadata(_cust_action_opt.item_count - 1, String(entry["id"]))
+	_cust_action_opt.item_selected.connect(func(idx: int):
+		if _cust_ignore_ui or _selected_btn_id == "": return
+		var aid := String(_cust_action_opt.get_item_metadata(idx))
+		var meta := ControlsManager.get_action_meta(aid)
+		_cust_label_edit.text = String(meta["short"])
+		_save_selected_btn_edit(aid, String(meta["short"]), _cust_scale_slider.value, _cust_alpha_slider.value, _cust_vis_chk.button_pressed)
+	)
+	cb_row.add_child(_cust_action_opt)
+
+	var l_lbl := Label.new(); l_lbl.text = "Label:"; l_lbl.add_theme_font_size_override("font_size", 11); cb_row.add_child(l_lbl)
+	_cust_label_edit = LineEdit.new(); _cust_label_edit.custom_minimum_size = Vector2(96, 26); _cust_label_edit.max_length = 16
+	_cust_label_edit.text_submitted.connect(func(nt: String):
+		if _selected_btn_id == "": return
+		var aid := String(_cust_action_opt.get_item_metadata(_cust_action_opt.selected))
+		_save_selected_btn_edit(aid, nt, _cust_scale_slider.value, _cust_alpha_slider.value, _cust_vis_chk.button_pressed)
+	)
+	cb_row.add_child(_cust_label_edit)
+
+	var s_lbl := Label.new(); s_lbl.text = "Size:"; s_lbl.add_theme_font_size_override("font_size", 11); cb_row.add_child(s_lbl)
+	_cust_scale_slider = HSlider.new(); _cust_scale_slider.min_value = 0.65; _cust_scale_slider.max_value = 1.80; _cust_scale_slider.step = 0.05; _cust_scale_slider.value = 1.0; _cust_scale_slider.custom_minimum_size = Vector2(88, 22)
+	_cust_scale_slider.value_changed.connect(func(val: float):
+		if _cust_ignore_ui or _selected_btn_id == "": return
+		var aid := String(_cust_action_opt.get_item_metadata(_cust_action_opt.selected))
+		_save_selected_btn_edit(aid, _cust_label_edit.text, val, _cust_alpha_slider.value, _cust_vis_chk.button_pressed)
+	)
+	cb_row.add_child(_cust_scale_slider)
+
+	var o_lbl2 := Label.new(); o_lbl2.text = "Alpha:"; o_lbl2.add_theme_font_size_override("font_size", 11); cb_row.add_child(o_lbl2)
+	_cust_alpha_slider = HSlider.new(); _cust_alpha_slider.min_value = 0.25; _cust_alpha_slider.max_value = 1.0; _cust_alpha_slider.step = 0.05; _cust_alpha_slider.value = 0.88; _cust_alpha_slider.custom_minimum_size = Vector2(78, 22)
+	_cust_alpha_slider.value_changed.connect(func(val: float):
+		if _cust_ignore_ui or _selected_btn_id == "": return
+		var aid := String(_cust_action_opt.get_item_metadata(_cust_action_opt.selected))
+		_save_selected_btn_edit(aid, _cust_label_edit.text, _cust_scale_slider.value, val, _cust_vis_chk.button_pressed)
+	)
+	cb_row.add_child(_cust_alpha_slider)
+
+	_cust_vis_chk = CheckButton.new(); _cust_vis_chk.text = "Show"
+	_cust_vis_chk.toggled.connect(func(v_on: bool):
+		if _cust_ignore_ui or _selected_btn_id == "": return
+		var aid := String(_cust_action_opt.get_item_metadata(_cust_action_opt.selected))
+		_save_selected_btn_edit(aid, _cust_label_edit.text, _cust_scale_slider.value, _cust_alpha_slider.value, v_on)
+	)
+	cb_row.add_child(_cust_vis_chk)
+
+	# --- LIVE KEY & JOYSTICK REMAPPER MODAL ---
+	_remap_panel = ControlsRemapPanel.new()
+	root.add_child(_remap_panel)
 
 	# --- PAUSE MENU OVERLAY ---
 	_pause_panel = PanelContainer.new()
 	_pause_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.11, 0.94)))
 	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_pause_panel.offset_left = -178; _pause_panel.offset_right = 178; _pause_panel.offset_top = -178; _pause_panel.offset_bottom = 178
+	_pause_panel.offset_left = -182; _pause_panel.offset_right = 182; _pause_panel.offset_top = -224; _pause_panel.offset_bottom = 224
 	_pause_panel.visible = false
 	root.add_child(_pause_panel)
 
@@ -979,6 +1046,13 @@ func _build_ui() -> void:
 
 	_btn_resume = Button.new(); _btn_resume.text = "Resume"; _btn_resume.pressed.connect(func(): emit_signal("resume_pressed"))
 	var btn_save := Button.new(); btn_save.text = "Save Position & Edits"; btn_save.pressed.connect(func(): emit_signal("save_pressed"))
+	var btn_cust := Button.new(); btn_cust.text = "Customize On-Screen Buttons"
+	btn_cust.pressed.connect(func():
+		emit_signal("resume_pressed")
+		set_customize_mode(true)
+	)
+	var btn_remap := Button.new(); btn_remap.text = "Key & Joystick Assignments"
+	btn_remap.pressed.connect(func(): if _remap_panel: _remap_panel.open_panel())
 	var btn_touch := Button.new(); btn_touch.text = "Show / Hide On-Screen Controller"
 	btn_touch.pressed.connect(func():
 		GameConfig.show_touch_controls = not GameConfig.show_touch_controls
@@ -987,10 +1061,10 @@ func _build_ui() -> void:
 	var btn_menu := Button.new(); btn_menu.text = "Return to Main Menu"; btn_menu.pressed.connect(func(): emit_signal("main_menu_pressed"))
 	_btn_restart_trip = Button.new(); _btn_restart_trip.text = "Restart Trip"; _btn_restart_trip.visible = false
 	_btn_restart_trip.pressed.connect(func(): emit_signal("restart_trip_pressed"))
-	pv.add_child(_btn_resume); pv.add_child(_btn_restart_trip); pv.add_child(btn_save); pv.add_child(btn_touch); pv.add_child(btn_menu)
+	pv.add_child(_btn_resume); pv.add_child(_btn_restart_trip); pv.add_child(btn_save); pv.add_child(btn_cust); pv.add_child(btn_remap); pv.add_child(btn_touch); pv.add_child(btn_menu)
 
 	var pad_legend := Label.new()
-	pad_legend.text = "Keys: WASD Move · Shift Sprint · Space Jump · E Climb\nZ Sit/Perch · J Fire · X Skill · V Avatar · C Cam · G Bird-Eye"
+	pad_legend.text = "Custom buttons & Key/Joy bindings save automatically!\nDefaults: WASD Move · Shift Sprint · Space Jump · E Climb · Z Sit · J Fire"
 	pad_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pad_legend.add_theme_font_size_override("font_size", 10)
 	pad_legend.modulate = Color(0.76, 0.84, 0.86)
@@ -1023,15 +1097,266 @@ func _make_stick(parent: Control, caption: String, accent: Color) -> TouchStick:
 	return stick
 
 
-func _make_pad_btn(lbl: String, bg: Color, min_sz: Vector2) -> Button:
-	var b := Button.new()
-	b.text = lbl
-	b.custom_minimum_size = min_sz
-	b.add_theme_font_size_override("font_size", 12)
+func set_customize_mode(on: bool) -> void:
+	_customize_mode = on
+	if _customize_bar != null:
+		_customize_bar.visible = on
+	if on:
+		GameConfig.show_touch_controls = true
+		set_touch_visible(true)
+	_reapply_all_btn_layouts()
+	if not on:
+		_selected_btn_id = ""
+	else:
+		show_toast("Drag buttons to move · Tap a button to resize, rename, or assign action")
+
+
+func _create_custom_btn(btn_id: String, parent: Control, anchor_preset: int, base_rect: Rect2, default_action: String, default_label: String, bg: Color) -> Button:
+	var cfg := ControlsManager.get_button_config(btn_id, default_action, default_label)
+	var b := _make_pad_btn(String(cfg["label"]), bg, Vector2(36, 32))
+	b.name = "Btn_" + btn_id
+	b.set_anchors_preset(anchor_preset)
+	parent.add_child(b)
+
+	var entry := {
+		"id": btn_id,
+		"btn": b,
+		"base_rect": base_rect,
+		"bg": bg,
+		"default_action": default_action,
+		"default_label": default_label,
+		"action_id": String(cfg["action_id"]),
+		"dx": float(cfg["dx"]),
+		"dy": float(cfg["dy"]),
+		"scale": float(cfg["scale"]),
+		"opacity": float(cfg["opacity"]),
+		"visible": bool(cfg["visible"]),
+		"dragging": false,
+	}
+	_custom_btn_registry[btn_id] = entry
+	_apply_single_btn_layout(btn_id)
+
+	b.button_down.connect(func():
+		if _customize_mode:
+			return
+		var aid := String(_custom_btn_registry[btn_id]["action_id"])
+		_dispatch_custom_action(aid, true)
+	)
+	b.button_up.connect(func():
+		if _customize_mode:
+			return
+		var aid := String(_custom_btn_registry[btn_id]["action_id"])
+		_dispatch_custom_action(aid, false)
+	)
+	b.gui_input.connect(func(ev: InputEvent):
+		if not _customize_mode:
+			return
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed:
+				_select_custom_btn(btn_id)
+				_custom_btn_registry[btn_id]["dragging"] = true
+			else:
+				if bool(_custom_btn_registry[btn_id]["dragging"]):
+					_custom_btn_registry[btn_id]["dragging"] = false
+					_commit_btn_config(btn_id)
+			b.accept_event()
+		elif ev is InputEventMouseMotion and bool(_custom_btn_registry[btn_id]["dragging"]):
+			_custom_btn_registry[btn_id]["dx"] = float(_custom_btn_registry[btn_id]["dx"]) + ev.relative.x
+			_custom_btn_registry[btn_id]["dy"] = float(_custom_btn_registry[btn_id]["dy"]) + ev.relative.y
+			_apply_single_btn_layout(btn_id)
+			b.accept_event()
+		elif ev is InputEventScreenTouch:
+			if ev.pressed:
+				_select_custom_btn(btn_id)
+				_custom_btn_registry[btn_id]["dragging"] = true
+			else:
+				if bool(_custom_btn_registry[btn_id]["dragging"]):
+					_custom_btn_registry[btn_id]["dragging"] = false
+					_commit_btn_config(btn_id)
+			b.accept_event()
+		elif ev is InputEventScreenDrag and bool(_custom_btn_registry[btn_id]["dragging"]):
+			_custom_btn_registry[btn_id]["dx"] = float(_custom_btn_registry[btn_id]["dx"]) + ev.relative.x
+			_custom_btn_registry[btn_id]["dy"] = float(_custom_btn_registry[btn_id]["dy"]) + ev.relative.y
+			_apply_single_btn_layout(btn_id)
+			b.accept_event()
+	)
+	return b
+
+
+func _rebuild_extra_custom_buttons() -> void:
+	if _custom_extra_root == null:
+		return
+	for c in _custom_extra_root.get_children():
+		c.queue_free()
+	for k in _custom_btn_registry.keys().duplicate():
+		if String(k).begins_with("custom_"):
+			_custom_btn_registry.erase(k)
+	for rec in ControlsManager.custom_buttons:
+		var cid := String(rec.get("id", ""))
+		if cid == "":
+			continue
+		var aid := String(rec.get("action_id", "camera_switch"))
+		var lbl := String(rec.get("label", "BTN"))
+		_create_custom_btn(cid, _custom_extra_root, Control.PRESET_CENTER, Rect2(-44, -28, 88, 56), aid, lbl, Color(0.18, 0.34, 0.54))
+
+
+func _select_custom_btn(btn_id: String) -> void:
+	_selected_btn_id = btn_id
+	_reapply_all_btn_layouts()
+	if not _custom_btn_registry.has(btn_id) or _cust_id_lbl == null:
+		return
+	var e: Dictionary = _custom_btn_registry[btn_id]
+	_cust_ignore_ui = true
+	_cust_id_lbl.text = "EDITING: %s" % btn_id.to_upper()
+	_cust_label_edit.text = String((e["btn"] as Button).text)
+	_cust_scale_slider.value = float(e["scale"])
+	_cust_alpha_slider.value = float(e["opacity"])
+	_cust_vis_chk.button_pressed = bool(e["visible"])
+	for i in range(_cust_action_opt.item_count):
+		if String(_cust_action_opt.get_item_metadata(i)) == String(e["action_id"]):
+			_cust_action_opt.select(i)
+			break
+	_cust_ignore_ui = false
+
+
+func _save_selected_btn_edit(aid: String, lbl: String, sc: float, op: float, vis: bool) -> void:
+	if _selected_btn_id == "" or not _custom_btn_registry.has(_selected_btn_id):
+		return
+	var e: Dictionary = _custom_btn_registry[_selected_btn_id]
+	e["action_id"] = aid
+	e["scale"] = sc
+	e["opacity"] = op
+	e["visible"] = vis
+	(e["btn"] as Button).text = lbl
+	_apply_single_btn_layout(_selected_btn_id)
+	_commit_btn_config(_selected_btn_id)
+
+
+func _commit_btn_config(btn_id: String) -> void:
+	if not _custom_btn_registry.has(btn_id):
+		return
+	var e: Dictionary = _custom_btn_registry[btn_id]
+	ControlsManager.set_button_config(btn_id, {
+		"dx": e["dx"],
+		"dy": e["dy"],
+		"scale": e["scale"],
+		"opacity": e["opacity"],
+		"visible": e["visible"],
+		"action_id": e["action_id"],
+		"label": (e["btn"] as Button).text,
+	})
+
+
+func _reapply_all_btn_layouts() -> void:
+	for btn_id in _custom_btn_registry.keys():
+		var e: Dictionary = _custom_btn_registry[btn_id]
+		var cfg := ControlsManager.get_button_config(String(btn_id), String(e["default_action"]), String(e["default_label"]))
+		e["dx"] = float(cfg["dx"])
+		e["dy"] = float(cfg["dy"])
+		e["scale"] = float(cfg["scale"])
+		e["opacity"] = float(cfg["opacity"])
+		e["visible"] = bool(cfg["visible"])
+		e["action_id"] = String(cfg["action_id"])
+		(e["btn"] as Button).text = String(cfg["label"])
+		_apply_single_btn_layout(String(btn_id))
+
+
+func _apply_single_btn_layout(btn_id: String) -> void:
+	var e: Dictionary = _custom_btn_registry[btn_id]
+	var b: Button = e["btn"]
+	var br: Rect2 = e["base_rect"]
+	var sc := float(e["scale"])
+	var cx := br.position.x + br.size.x * 0.5 + float(e["dx"])
+	var cy := br.position.y + br.size.y * 0.5 + float(e["dy"])
+	var hw := br.size.x * 0.5 * sc
+	var hh := br.size.y * 0.5 * sc
+	b.offset_left = cx - hw
+	b.offset_right = cx + hw
+	b.offset_top = cy - hh
+	b.offset_bottom = cy + hh
+	b.visible = bool(e["visible"]) or _customize_mode
+	b.modulate.a = float(e["opacity"]) if bool(e["visible"]) else 0.30
+	_style_pad_btn(b, e["bg"], _customize_mode, btn_id == _selected_btn_id)
+
+
+func _dispatch_custom_action(action_id: String, pressed: bool) -> void:
+	if action_id == "none" or action_id == "":
+		return
+	match action_id:
+		"throttle":
+			if _is_car_mode and _vehicle: _vehicle.touch_throttle = 1.0 if pressed else 0.0
+			elif _avatar: _avatar.touch_move.y = 1.0 if pressed else 0.0
+		"brake":
+			if _is_car_mode and _vehicle: _vehicle.touch_brake = 1.0 if pressed else 0.0
+			elif _avatar: _avatar.touch_move.y = -1.0 if pressed else 0.0
+		"steer_left":
+			if _is_car_mode and _vehicle: _vehicle.touch_steer = 1.0 if pressed else 0.0
+			elif _avatar: _avatar.touch_move.x = -1.0 if pressed else 0.0
+		"steer_right":
+			if _is_car_mode and _vehicle: _vehicle.touch_steer = -1.0 if pressed else 0.0
+			elif _avatar: _avatar.touch_move.x = 1.0 if pressed else 0.0
+		"reverse":
+			if _vehicle: _vehicle.touch_reverse = pressed
+		"handbrake":
+			if pressed and _is_car_mode and _vehicle:
+				_hb_active = not _hb_active
+				_vehicle.touch_handbrake = _hb_active
+				show_toast("Handbrake ON" if _hb_active else "Handbrake OFF")
+		"avatar_sprint":
+			if _avatar: _avatar.touch_sprint = pressed
+		"avatar_jump":
+			if pressed and _avatar: _avatar.touch_jump_pressed = true
+		"avatar_climb":
+			if _avatar: _avatar.touch_climb = pressed
+		"avatar_sit":
+			if pressed and _avatar: _avatar.toggle_sit()
+		"avatar_fire":
+			if pressed:
+				if _is_car_mode: emit_signal("car_fire_pressed")
+				elif _avatar: _avatar.trigger_fire()
+		"avatar_skill":
+			if pressed: emit_signal("skill_pressed")
+		"avatar_up":
+			if _avatar: _avatar.touch_ascend = 1.0 if pressed else 0.0
+		"avatar_down":
+			if _avatar: _avatar.touch_ascend = -1.0 if pressed else 0.0
+		"horn":
+			AudioManager.set_horn(pressed)
+		"headlights":
+			if pressed: emit_signal("headlights_pressed")
+		"indicator_left":
+			if pressed: emit_signal("ind_left_pressed")
+		"indicator_right":
+			if pressed: emit_signal("ind_right_pressed")
+		"camera_switch":
+			if pressed: emit_signal("camera_pressed")
+		"bird_eye":
+			if pressed: emit_signal("bird_eye_pressed")
+		"toggle_labels":
+			if pressed: emit_signal("labels_pressed")
+		"toggle_build":
+			if pressed: emit_signal("build_mode_pressed")
+		"toggle_chests":
+			if pressed: emit_signal("chests_pressed")
+		"reset_vehicle":
+			if pressed: emit_signal("reset_pressed")
+		"cycle_time":
+			if pressed: emit_signal("time_pressed")
+		"cycle_weather":
+			if pressed: emit_signal("weather_pressed")
+		"taxi_mission":
+			if pressed: emit_signal("taxi_pressed")
+		"pause":
+			if pressed: emit_signal("resume_pressed")
+		_:
+			emit_signal("custom_action_triggered", action_id, pressed)
+
+
+func _style_pad_btn(b: Button, bg: Color, edit_mode: bool, selected: bool) -> void:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(bg.r, bg.g, bg.b, 0.86)
-	sb.border_color = Color(0.95, 0.88, 0.62, 0.62)
-	sb.set_border_width_all(1)
+	sb.bg_color = Color(bg.r, bg.g, bg.b, 0.88)
+	sb.border_color = Color(1.0, 0.90, 0.25, 1.0) if selected else (Color(0.32, 0.92, 1.0, 0.92) if edit_mode else Color(0.95, 0.88, 0.62, 0.62))
+	sb.set_border_width_all(3 if selected else (2 if edit_mode else 1))
 	sb.set_corner_radius_all(8)
 	var sb_h := sb.duplicate() as StyleBoxFlat
 	sb_h.bg_color = Color(minf(1.0, bg.r + 0.14), minf(1.0, bg.g + 0.14), minf(1.0, bg.b + 0.14), 0.96)
@@ -1039,4 +1364,12 @@ func _make_pad_btn(lbl: String, bg: Color, min_sz: Vector2) -> Button:
 	b.add_theme_stylebox_override("hover", sb_h)
 	b.add_theme_stylebox_override("pressed", sb_h)
 	b.add_theme_color_override("font_color", Color(0.98, 0.98, 0.98))
+
+
+func _make_pad_btn(lbl: String, bg: Color, min_sz: Vector2) -> Button:
+	var b := Button.new()
+	b.text = lbl
+	b.custom_minimum_size = min_sz
+	b.add_theme_font_size_override("font_size", 12)
+	_style_pad_btn(b, bg, false, false)
 	return b

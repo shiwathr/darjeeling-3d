@@ -15,6 +15,7 @@ config/features=PackedStringArray("4.4", "Mobile")
 
 GameConfig="*res://scripts/core/game_config.gd"
 SaveManager="*res://scripts/core/save_manager.gd"
+ControlsManager="*res://scripts/core/controls_manager.gd"
 GraphicsManager="*res://scripts/core/graphics_manager.gd"
 AudioManager="*res://scripts/core/audio_manager.gd"
 WorldDatabase="*res://scripts/geography/world_database.gd"
