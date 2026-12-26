@@ -56,8 +56,11 @@ var muted: bool = false
 var shuffle: bool = false
 var repeat_mode: int = RepeatMode.ALL
 var auto_play: bool = true
+var last_error: String = ""
 
 var _tracks: Array[Dictionary] = []
+var _shared_tracks: Array[Dictionary] = []
+var _web_tracks_cache: Array = []
 var _custom_native_paths: Array[String] = []
 var _wav_cache: Dictionary = {}
 var _current_index: int = 0
@@ -65,6 +68,7 @@ var _is_playing: bool = false
 var _is_paused: bool = false
 var _web_poll_timer: float = 0.0
 var _web_known_count: int = 0
+var _shared_known_sig: String = ""
 var _web_pos: float = 0.0
 var _web_dur: float = 0.0
 var _pending_autoplay: bool = false
@@ -157,7 +161,8 @@ func get_progress_ratio() -> float:
 	var tr := get_current_track()
 	if tr.is_empty():
 		return 0.0
-	if String(tr.get("source", "")) == "web_custom":
+	var src: String = String(tr.get("source", ""))
+	if src == "web_custom" or (src == "shared" and OS.has_feature("web")):
 		return clampf(_web_pos / maxf(0.1, _web_dur), 0.0, 1.0) if _web_dur > 0.1 else 0.0
 	if _player != null and _player.stream != null:
 		var len_s: float = _player.stream.get_length()
@@ -170,7 +175,8 @@ func get_time_readout() -> String:
 	var tr := get_current_track()
 	if tr.is_empty():
 		return ""
-	if String(tr.get("source", "")) == "web_custom" and _web_dur > 0.1:
+	var src: String = String(tr.get("source", ""))
+	if (src == "web_custom" or (src == "shared" and OS.has_feature("web"))) and _web_dur > 0.1:
 		return "%s / %s" % [_fmt_sec(_web_pos), _fmt_sec(_web_dur)]
 	if _player != null and _player.stream != null:
 		var len_s: float = _player.stream.get_length()
@@ -228,6 +234,7 @@ func play_track(index: int, announce: bool = true) -> void:
 	if _tracks.is_empty():
 		return
 	_pending_autoplay = false
+	last_error = ""
 	_current_index = posmod(index, _tracks.size())
 	var tr: Dictionary = _tracks[_current_index]
 	_last_track_id = String(tr.get("id", "darjeeling_dawn"))
@@ -248,6 +255,22 @@ func play_track(index: int, announce: bool = true) -> void:
 		_web_play_index(int(tr.get("web_index", 0)))
 		_is_playing = true
 		_is_paused = false
+	elif src == "shared":
+		if _player != null:
+			_player.stop()
+		if OS.has_feature("web"):
+			var stype: String = String(tr.get("sourceType", "youtube"))
+			var sref: String = String(tr.get("sourceRef", ""))
+			JavaScriptBridge.eval("window.DarjeelingBGM && window.DarjeelingBGM.playShared(%s,%s,%s);" % [
+				JSON.stringify(_last_track_id), JSON.stringify(stype), JSON.stringify(sref)
+			])
+			_sync_web_state()
+			_is_playing = true
+			_is_paused = false
+		else:
+			last_error = "Admin YouTube/Drive shared tracks play in the hosted Web version."
+			_is_playing = false
+			_is_paused = false
 	else:
 		_web_stop()
 		var stream: AudioStream = null
@@ -279,7 +302,8 @@ func toggle_play_pause() -> void:
 	if _tracks.is_empty():
 		return
 	var tr := get_current_track()
-	var is_web_track: bool = String(tr.get("source", "")) == "web_custom"
+	var src: String = String(tr.get("source", ""))
+	var is_web_track: bool = src == "web_custom" or (src == "shared" and OS.has_feature("web"))
 
 	if _is_playing:
 		if DisplayServer.get_name() != "headless":
@@ -433,11 +457,29 @@ func _apply_player_volume() -> void:
 	_player.volume_db = -80.0 if eff <= 0.001 else linear_to_db(eff * 0.65)
 
 
-func _rebuild_track_list(web_tracks: Array = []) -> void:
+func _rebuild_track_list() -> void:
 	_tracks.clear()
 	for t in BUILTIN_TRACKS:
 		_tracks.append((t as Dictionary).duplicate())
-	for wt in web_tracks:
+	for st in _shared_tracks:
+		if st is Dictionary:
+			var sd: Dictionary = st
+			if not bool(sd.get("active", true)):
+				continue
+			var stype: String = String(sd.get("sourceType", "youtube"))
+			var badge: String = "YouTube" if stype == "youtube" else ("Google Drive" if stype == "gdrive" else "Audio URL")
+			var artist: String = String(sd.get("artist", "")).strip_edges()
+			var sub: String = ("Shared by Admin · %s · %s" % [artist, badge]) if artist != "" else ("Shared by Admin · %s" % badge)
+			_tracks.append({
+				"id": String(sd.get("id", "")),
+				"title": String(sd.get("title", "Nepali Song")),
+				"subtitle": sub,
+				"source": "shared",
+				"sourceType": stype,
+				"sourceRef": String(sd.get("sourceRef", "")),
+				"artist": artist,
+			})
+	for wt in _web_tracks_cache:
 		if wt is Dictionary:
 			var d: Dictionary = wt
 			_tracks.append({
@@ -466,6 +508,109 @@ func _rebuild_track_list(web_tracks: Array = []) -> void:
 		_current_index = matched
 	else:
 		_current_index = clampi(_current_index, 0, max(0, _tracks.size() - 1))
+
+
+static func parse_song_source(raw_input: String, hint_type: String = "") -> Dictionary:
+	var txt: String = raw_input.strip_edges()
+	if txt == "":
+		return {"ok": false, "error": "Please paste a YouTube or Google Drive link."}
+	var low: String = txt.to_lower()
+	var effective_type: String = hint_type.strip_edges().to_lower()
+
+	# Auto-detect YouTube
+	if effective_type == "youtube" or (effective_type == "" and ("youtube.com" in low or "youtu.be" in low or "music.youtube.com" in low)):
+		var yt_id: String = ""
+		var re_v := RegEx.new()
+		re_v.compile("(?:v=|youtu\\.be/|shorts/|embed/|live/)([a-zA-Z0-9_-]{6,20})")
+		var m := re_v.search(txt)
+		if m != null:
+			yt_id = m.get_string(1)
+		elif txt.length() >= 6 and txt.length() <= 20 and not ("/" in txt) and not ("." in txt):
+			var re_raw := RegEx.new()
+			re_raw.compile("^[a-zA-Z0-9_-]{6,20}$")
+			if re_raw.search(txt) != null:
+				yt_id = txt
+		if yt_id != "":
+			return {"ok": true, "sourceType": "youtube", "sourceRef": yt_id}
+		return {"ok": false, "error": "Could not extract YouTube video ID from link."}
+
+	# Auto-detect Google Drive
+	if effective_type == "gdrive" or (effective_type == "" and ("drive.google.com" in low or "docs.google.com" in low)):
+		var gd_id: String = ""
+		var re_gd := RegEx.new()
+		re_gd.compile("(?:/d/|id=)([a-zA-Z0-9_-]{10,80})")
+		var m2 := re_gd.search(txt)
+		if m2 != null:
+			gd_id = m2.get_string(1)
+		elif txt.length() >= 10 and txt.length() <= 80 and not ("/" in txt) and not ("." in txt):
+			var re_graw := RegEx.new()
+			re_graw.compile("^[a-zA-Z0-9_-]{10,80}$")
+			if re_graw.search(txt) != null:
+				gd_id = txt
+		if gd_id != "":
+			return {"ok": true, "sourceType": "gdrive", "sourceRef": gd_id}
+		return {"ok": false, "error": "Could not extract Google Drive file ID from link."}
+
+	# Direct HTTPS audio URL
+	if txt.begins_with("https://") and txt.length() >= 13 and txt.length() <= 500:
+		return {"ok": true, "sourceType": "url", "sourceRef": txt}
+
+	return {"ok": false, "error": "Enter a YouTube link, Google Drive link, or https:// audio URL."}
+
+
+func publish_shared_track(title: String, artist: String, raw_url_or_id: String, hint_type: String = "") -> Dictionary:
+	var online := get_node_or_null("/root/OnlineManager")
+	if online == null or not bool(online.get("is_owner")):
+		return {"ok": false, "error": "Only Admin (shiwathr@gmail.com) can publish shared songs."}
+	var clean_title: String = title.strip_edges()
+	if clean_title == "":
+		return {"ok": false, "error": "Please enter a song title."}
+	var parsed: Dictionary = parse_song_source(raw_url_or_id, hint_type)
+	if not bool(parsed.get("ok", false)):
+		return parsed
+	var stype: String = String(parsed["sourceType"])
+	var sref: String = String(parsed["sourceRef"])
+	var clean_artist: String = artist.strip_edges()
+	var tid: String = "bgm_%d" % int(Time.get_unix_time_from_system() * 1000.0)
+
+	if OS.has_feature("web") and DisplayServer.get_name() != "headless":
+		JavaScriptBridge.eval("window.DarjeelingBridge && window.DarjeelingBridge.publishBgmTrack(%s,%s,%s,%s,%s);" % [
+			JSON.stringify(tid), JSON.stringify(clean_title), JSON.stringify(clean_artist), JSON.stringify(stype), JSON.stringify(sref)
+		])
+	else:
+		# Local/headless preview list update
+		_shared_tracks.append({
+			"id": tid,
+			"title": clean_title,
+			"artist": clean_artist,
+			"sourceType": stype,
+			"sourceRef": sref,
+			"active": true,
+		})
+		_rebuild_track_list()
+		emit_signal("tracks_changed")
+	return {"ok": true, "id": tid, "sourceType": stype, "sourceRef": sref}
+
+
+func remove_shared_track(track_id: String) -> bool:
+	var online := get_node_or_null("/root/OnlineManager")
+	if online == null or not bool(online.get("is_owner")):
+		return false
+	if OS.has_feature("web") and DisplayServer.get_name() != "headless":
+		JavaScriptBridge.eval("window.DarjeelingBridge && window.DarjeelingBridge.deleteBgmTrack(%s);" % JSON.stringify(track_id))
+	var removed := false
+	var next_shared: Array[Dictionary] = []
+	for st in _shared_tracks:
+		if String(st.get("id", "")) == track_id:
+			removed = true
+		else:
+			next_shared.append(st)
+	if removed:
+		_shared_tracks = next_shared
+		_rebuild_track_list()
+		emit_signal("tracks_changed")
+		emit_signal("state_changed")
+	return true
 
 
 func _scan_custom_dir() -> void:
@@ -533,18 +678,29 @@ func _sync_web_state() -> void:
 func _sync_web_tracks() -> void:
 	if not OS.has_feature("web") or DisplayServer.get_name() == "headless":
 		return
+	var raw_shared: Variant = _web_call("getSharedTracksJson()")
+	if raw_shared != null:
+		var ps: Variant = JSON.parse_string(String(raw_shared))
+		if ps is Array:
+			_shared_tracks.clear()
+			for item in (ps as Array):
+				if item is Dictionary:
+					_shared_tracks.append(item as Dictionary)
+			_shared_known_sig = String(raw_shared)
 	var raw: Variant = _web_call("getTracksJson()")
-	if raw == null:
-		return
-	var parsed: Variant = JSON.parse_string(String(raw))
-	if parsed is Array:
-		var arr: Array = parsed
-		_web_known_count = arr.size()
-		_rebuild_track_list(arr)
-		emit_signal("tracks_changed")
+	if raw != null:
+		var parsed: Variant = JSON.parse_string(String(raw))
+		if parsed is Array:
+			_web_tracks_cache = parsed as Array
+			_web_known_count = _web_tracks_cache.size()
+	_rebuild_track_list()
+	emit_signal("tracks_changed")
 
 
 func _poll_web_bridge() -> void:
+	var raw_shared: Variant = _web_call("getSharedTracksJson()")
+	if raw_shared != null and String(raw_shared) != _shared_known_sig:
+		_sync_web_tracks()
 	var raw: Variant = _web_call("getStatusJson()")
 	if raw == null:
 		return
@@ -558,16 +714,21 @@ func _poll_web_bridge() -> void:
 		_sync_web_tracks()
 		# Auto-play the newly added Nepali song when the user adds files in the browser.
 		if cnt > prev_cnt:
-			var first_new_idx: int = BUILTIN_TRACKS.size() + prev_cnt
+			var first_new_idx: int = BUILTIN_TRACKS.size() + _shared_tracks.size() + prev_cnt
 			if first_new_idx < _tracks.size():
 				play_track(first_new_idx, true)
 			return
 	_web_pos = float(st.get("currentTime", 0.0))
 	_web_dur = float(st.get("duration", 0.0))
+	var werr: String = String(st.get("lastError", ""))
+	if werr != last_error:
+		last_error = werr
+		emit_signal("state_changed")
 	if bool(st.get("ended", false)):
 		_web_call("clearEndedFlag()")
 		var tr := get_current_track()
-		if String(tr.get("source", "")) == "web_custom":
+		var tsrc: String = String(tr.get("source", ""))
+		if tsrc == "web_custom" or tsrc == "shared":
 			if repeat_mode == RepeatMode.ONE:
 				play_track(_current_index, false)
 			elif repeat_mode == RepeatMode.OFF and _current_index >= _tracks.size() - 1:

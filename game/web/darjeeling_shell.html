@@ -368,9 +368,38 @@ const state = {
   taxiBoardStatus: "",
   chestsLoaded: false,
   findsLoaded: false,
+  bgmTracks: [],
   claims: {},   // chestId -> "pending" | "ok" | "failed"
   lastError: ""
 };
+
+let unsubBgm = null;
+function startPublicBgmListener(isOwner) {
+  if (unsubBgm) { try { unsubBgm(); } catch (_) {} unsubBgm = null; }
+  const bgmQ = isOwner
+    ? query(collection(db, "bgm_tracks"), limit(100))
+    : query(collection(db, "bgm_tracks"), where("active", "==", true), limit(100));
+  unsubBgm = onSnapshot(bgmQ, (snap) => {
+    const list = snap.docs.map(d => {
+      const x = d.data();
+      return {
+        id: String(x.id || d.id),
+        title: String(x.title || "Nepali Song"),
+        artist: String(x.artist || ""),
+        sourceType: String(x.sourceType || "youtube"),
+        sourceRef: String(x.sourceRef || ""),
+        active: x.active !== false,
+        createdMs: x.createdAt?.toMillis?.() ?? 0
+      };
+    });
+    list.sort((a, b) => a.createdMs - b.createdMs);
+    state.bgmTracks = list;
+    if (window.DarjeelingBGM && typeof window.DarjeelingBGM.setSharedTracks === "function") {
+      window.DarjeelingBGM.setSharedTracks(list);
+    }
+  }, (err) => recordError(err, "list", "bgm_tracks"));
+}
+startPublicBgmListener(false);
 
 function recordError(err, operationType, path) {
   const user = auth.currentUser;
@@ -399,6 +428,7 @@ function stopListeners() {
 
 function startListeners(user, isOwner) {
   stopListeners();
+  startPublicBgmListener(isOwner);
   // Active chests only for non-admins (matches Firestore rules)
   const chestsQ = isOwner
     ? collection(db, "chests")
@@ -487,6 +517,7 @@ getRedirectResult(auth).catch((err) => {
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
     stopListeners();
+    startPublicBgmListener(false);
     state.signedIn = false;
     state.uid = "";
     state.displayName = "";
@@ -675,27 +706,196 @@ window.DarjeelingBridge = {
       recordError(err, "seed", "chests");
       return false;
     }
+  },
+  async publishBgmTrack(trackId, title, artist, sourceType, sourceRef) {
+    const user = auth.currentUser;
+    if (!user || !state.isOwner) return false;
+    const cleanId = String(trackId || ("bgm_" + Date.now())).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+    const cleanTitle = String(title || "").trim().slice(0, 120);
+    const cleanArtist = String(artist || "").trim().slice(0, 100);
+    const cleanType = String(sourceType || "").trim();
+    const cleanRef = String(sourceRef || "").trim().slice(0, 500);
+    if (!cleanId || !cleanTitle || !cleanRef) return false;
+    if (!["youtube", "gdrive", "url"].includes(cleanType)) return false;
+    try {
+      await setDoc(doc(db, "bgm_tracks", cleanId), {
+        id: cleanId,
+        title: cleanTitle,
+        artist: cleanArtist,
+        sourceType: cleanType,
+        sourceRef: cleanRef,
+        active: true,
+        createdByUid: user.uid,
+        createdAt: serverTimestamp()
+      });
+      return true;
+    } catch (err) {
+      recordError(err, "create", `bgm_tracks/${cleanId}`);
+      return false;
+    }
+  },
+  async deleteBgmTrack(trackId) {
+    const user = auth.currentUser;
+    if (!user || !state.isOwner) return false;
+    const cleanId = String(trackId || "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+    if (!cleanId) return false;
+    try {
+      await deleteDoc(doc(db, "bgm_tracks", cleanId));
+      return true;
+    } catch (err) {
+      recordError(err, "delete", `bgm_tracks/${cleanId}`);
+      return false;
+    }
   }
 };
 </script>
 
 <script>
-// Independent Nepali BGM HTML5 Audio bridge (zero WASM RAM overhead on mobile/web).
-// Lets players pick & play their own locally owned MP3/OGG/WAV/M4A Nepali songs.
+// Independent Nepali BGM Bridge (HTML5 <audio> + YouTube IFrame API + Google Drive).
+// Zero WASM RAM overhead on mobile/web. Supports local files + Admin-shared YouTube/Drive/URL tracks.
 (function () {
   const audio = new Audio();
   audio.preload = "auto";
-  audio.crossOrigin = "anonymous";
+  // Do NOT set crossOrigin="anonymous" so Google Drive uc?export=download redirects play cleanly.
 
-  const tracks = []; // { id, title, fileName, url }
+  const tracks = []; // Local browser-picked files: { id, title, fileName, url }
+  let sharedTracks = []; // Admin-published Firestore tracks: { id, title, artist, sourceType, sourceRef, active }
+  let activeMode = "none"; // "none" | "audio" | "yt"
   let activeIndex = -1;
+  let activeSharedId = "";
   let endedFlag = false;
   let volume = 0.45;
   let muted = false;
   let seq = 0;
+  let lastError = "";
+  let driveFallbackUrl = "";
+
+  // YouTube IFrame API state
+  let ytApiLoading = false;
+  let ytReady = false;
+  let ytPlayer = null;
+  let pendingYtId = "";
+
+  function ensureYtHost() {
+    let host = document.getElementById("dj-yt-host");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "dj-yt-host";
+      host.style.cssText = "position:fixed;left:-9999px;bottom:0;width:220px;height:220px;pointer-events:none;opacity:0.01;";
+      const inner = document.createElement("div");
+      inner.id = "dj-yt-player";
+      host.appendChild(inner);
+      document.body.appendChild(host);
+    }
+    return host;
+  }
+
+  function applyVol() {
+    const v = Math.max(0, Math.min(1, volume));
+    audio.volume = v;
+    audio.muted = !!muted;
+    if (ytPlayer && ytReady) {
+      try {
+        ytPlayer.setVolume(Math.round(v * 100));
+        if (muted) ytPlayer.mute();
+        else ytPlayer.unMute();
+      } catch (e) {}
+    }
+  }
+
+  function createYtPlayer(videoId) {
+    ensureYtHost();
+    if (!window.YT || typeof window.YT.Player !== "function") return;
+    if (ytPlayer) {
+      try {
+        ytPlayer.loadVideoById(videoId);
+        applyVol();
+        ytPlayer.playVideo();
+      } catch (e) {}
+      return;
+    }
+    ytPlayer = new window.YT.Player("dj-yt-player", {
+      height: "200",
+      width: "200",
+      videoId,
+      playerVars: {
+        autoplay: 1,
+        playsinline: 1,
+        controls: 0,
+        rel: 0,
+        modestbranding: 1,
+        origin: window.location.origin
+      },
+      events: {
+        onReady() {
+          ytReady = true;
+          applyVol();
+          if (pendingYtId && activeMode === "yt") {
+            try {
+              if (pendingYtId !== videoId) ytPlayer.loadVideoById(pendingYtId);
+              ytPlayer.playVideo();
+            } catch (e) {}
+          }
+        },
+        onStateChange(ev) {
+          // 0 === YT.PlayerState.ENDED
+          if (ev && ev.data === 0 && activeMode === "yt") {
+            endedFlag = true;
+          }
+        },
+        onError(ev) {
+          const code = ev ? ev.data : 0;
+          if (code === 101 || code === 150) {
+            lastError = "YouTube owner disabled embedding for this video. Try another link or Google Drive.";
+          } else {
+            lastError = "YouTube playback error (" + code + "). Check video link.";
+          }
+        }
+      }
+    });
+  }
+
+  function playYouTube(videoId) {
+    lastError = "";
+    pendingYtId = videoId;
+    activeMode = "yt";
+    try { audio.pause(); } catch (e) {}
+    if (window.YT && typeof window.YT.Player === "function") {
+      createYtPlayer(videoId);
+      return true;
+    }
+    if (!ytApiLoading) {
+      ytApiLoading = true;
+      const prevCb = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () {
+        if (typeof prevCb === "function") { try { prevCb(); } catch (e) {} }
+        if (pendingYtId && activeMode === "yt") {
+          createYtPlayer(pendingYtId);
+        }
+      };
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    }
+    return true;
+  }
 
   audio.addEventListener("ended", () => {
-    endedFlag = true;
+    if (activeMode === "audio") endedFlag = true;
+  });
+
+  audio.addEventListener("error", () => {
+    if (activeMode !== "audio") return;
+    if (driveFallbackUrl) {
+      const nextUrl = driveFallbackUrl;
+      driveFallbackUrl = "";
+      audio.src = nextUrl;
+      audio.play().catch(() => {
+        lastError = "Google Drive audio failed. Ensure sharing is 'Anyone with the link'.";
+      });
+      return;
+    }
+    lastError = "Audio could not load. Check link/format or public Drive sharing.";
   });
 
   function ensureInput() {
@@ -731,11 +931,6 @@ window.DarjeelingBridge = {
     return inp;
   }
 
-  function applyVol() {
-    audio.volume = Math.max(0, Math.min(1, volume));
-    audio.muted = !!muted;
-  }
-
   window.DarjeelingBGM = {
     pickFiles() {
       try {
@@ -744,6 +939,12 @@ window.DarjeelingBridge = {
       } catch (e) {
         return false;
       }
+    },
+    setSharedTracks(list) {
+      sharedTracks = Array.isArray(list) ? list : [];
+    },
+    getSharedTracksJson() {
+      return JSON.stringify(sharedTracks);
     },
     getTracksJson() {
       return JSON.stringify(
@@ -757,38 +958,75 @@ window.DarjeelingBridge = {
     },
     playIndex(idx) {
       if (idx < 0 || idx >= tracks.length) return false;
+      lastError = "";
+      driveFallbackUrl = "";
+      activeMode = "audio";
       activeIndex = idx;
+      activeSharedId = "";
       endedFlag = false;
+      if (ytPlayer && ytReady) { try { ytPlayer.pauseVideo(); } catch (e) {} }
       const t = tracks[idx];
-      if (audio.src !== t.url) {
-        audio.src = t.url;
+      if (audio.src !== t.url) audio.src = t.url;
+      audio.currentTime = 0;
+      applyVol();
+      const p = audio.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+      return true;
+    },
+    playShared(trackId, sourceType, sourceRef) {
+      lastError = "";
+      driveFallbackUrl = "";
+      endedFlag = false;
+      activeSharedId = String(trackId || "");
+      activeIndex = -1;
+      if (sourceType === "youtube") {
+        return playYouTube(String(sourceRef || ""));
       }
+      if (ytPlayer && ytReady) { try { ytPlayer.pauseVideo(); } catch (e) {} }
+      activeMode = "audio";
+      let url = String(sourceRef || "");
+      if (sourceType === "gdrive") {
+        url = "https://drive.google.com/uc?export=download&id=" + encodeURIComponent(url);
+        driveFallbackUrl = "https://docs.google.com/uc?export=open&id=" + encodeURIComponent(String(sourceRef || ""));
+      }
+      audio.src = url;
       audio.currentTime = 0;
       applyVol();
       const p = audio.play();
       if (p && typeof p.catch === "function") {
-        p.catch(() => {});
+        p.catch(() => {
+          lastError = "Tap Play to start audio (browser autoplay guard).";
+        });
       }
       return true;
     },
     pause() {
-      try {
-        audio.pause();
-      } catch (e) {}
+      if (activeMode === "yt" && ytPlayer && ytReady) {
+        try { ytPlayer.pauseVideo(); } catch (e) {}
+      } else {
+        try { audio.pause(); } catch (e) {}
+      }
     },
     resume() {
       applyVol();
-      const p = audio.play();
-      if (p && typeof p.catch === "function") {
-        p.catch(() => {});
+      if (activeMode === "yt" && ytPlayer && ytReady) {
+        try { ytPlayer.playVideo(); } catch (e) {}
+      } else {
+        const p = audio.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
       }
     },
     stop() {
       endedFlag = false;
+      pendingYtId = "";
+      if (ytPlayer && ytReady) {
+        try { ytPlayer.stopVideo(); } catch (e) {}
+      }
       try {
         audio.pause();
         audio.currentTime = 0;
       } catch (e) {}
+      activeMode = "none";
     },
     setVolume(v) {
       volume = Number(v);
@@ -810,20 +1048,36 @@ window.DarjeelingBridge = {
         activeIndex -= 1;
       }
       if (removed && removed.url) {
-        try {
-          URL.revokeObjectURL(removed.url);
-        } catch (e) {}
+        try { URL.revokeObjectURL(removed.url); } catch (e) {}
       }
       return true;
     },
     getStatusJson() {
+      let cur = 0;
+      let dur = 0;
+      let isPaused = true;
+      if (activeMode === "yt" && ytPlayer && ytReady) {
+        try {
+          cur = Number(ytPlayer.getCurrentTime() || 0);
+          dur = Number(ytPlayer.getDuration() || 0);
+          isPaused = ytPlayer.getPlayerState() !== 1;
+        } catch (e) {}
+      } else if (activeMode === "audio") {
+        cur = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+        dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+        isPaused = audio.paused;
+      }
       return JSON.stringify({
         count: tracks.length,
+        sharedCount: sharedTracks.length,
+        activeMode,
         activeIndex,
-        paused: audio.paused,
+        activeSharedId,
+        paused: isPaused,
         ended: endedFlag,
-        currentTime: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
-        duration: Number.isFinite(audio.duration) ? audio.duration : 0,
+        currentTime: cur,
+        duration: dur,
+        lastError
       });
     },
     clearEndedFlag() {

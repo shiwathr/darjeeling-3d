@@ -19,11 +19,19 @@ var _rep_btn: Button
 var _mute_btn: Button
 var _vol_slider: HSlider
 var _vol_pct: Label
+var _err_lbl: Label
 var _list_box: VBoxContainer
+var _admin_box: PanelContainer
+var _adm_type_opt: OptionButton
+var _adm_title_edit: LineEdit
+var _adm_artist_edit: LineEdit
+var _adm_url_edit: LineEdit
+var _adm_status_lbl: Label
 var _file_dialog: FileDialog
 var _ignore_vol: bool = false
 var _refresh_timer: float = 0.0
 var _bgm: Node
+var _online: Node
 
 
 func _init(is_embedded: bool = false) -> void:
@@ -33,10 +41,13 @@ func _init(is_embedded: bool = false) -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_bgm = get_node_or_null("/root/BgmManager")
+	_online = get_node_or_null("/root/OnlineManager")
 	_build_ui()
 	if _bgm != null:
 		_bgm.state_changed.connect(_refresh_state)
 		_bgm.tracks_changed.connect(_rebuild_playlist)
+	if _online != null and _online.has_signal("auth_changed"):
+		_online.auth_changed.connect(_on_auth_changed)
 	_rebuild_playlist()
 	_refresh_state()
 
@@ -47,6 +58,14 @@ func _exit_tree() -> void:
 			_bgm.state_changed.disconnect(_refresh_state)
 		if _bgm.tracks_changed.is_connected(_rebuild_playlist):
 			_bgm.tracks_changed.disconnect(_rebuild_playlist)
+	if _online != null and _online.has_signal("auth_changed"):
+		if _online.auth_changed.is_connected(_on_auth_changed):
+			_online.auth_changed.disconnect(_on_auth_changed)
+
+
+func _on_auth_changed(_s: bool, _n: String, _o: bool) -> void:
+	_refresh_state()
+	_rebuild_playlist()
 
 
 func _process(delta: float) -> void:
@@ -243,9 +262,18 @@ func _build_ui() -> void:
 	_vol_pct.add_theme_font_size_override("font_size", 14)
 	vol_row.add_child(_vol_pct)
 
+	# Playback Error / Notice Label
+	_err_lbl = Label.new()
+	_err_lbl.text = ""
+	_err_lbl.visible = false
+	_err_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_err_lbl.add_theme_font_size_override("font_size", 11)
+	_err_lbl.modulate = Color(1.0, 0.62, 0.44)
+	v.add_child(_err_lbl)
+
 	# Playlist
 	var pl_lbl := Label.new()
-	pl_lbl.text = "SONGS"
+	pl_lbl.text = "SONGS (FOLK · SHARED · YOURS)"
 	pl_lbl.add_theme_font_size_override("font_size", 14)
 	pl_lbl.modulate = Color(0.95, 0.80, 0.36)
 	v.add_child(pl_lbl)
@@ -262,15 +290,84 @@ func _build_ui() -> void:
 		v.add_child(scroll)
 		scroll.add_child(_list_box)
 
+	# Admin-only: Publish YouTube / Google Drive song for everyone
+	_admin_box = PanelContainer.new()
+	_admin_box.add_theme_stylebox_override("panel", _make_box_style(Color(0.08, 0.13, 0.18, 0.90), Color(0.45, 0.86, 0.64, 0.65), 10, 8))
+	_admin_box.visible = false
+	v.add_child(_admin_box)
+
+	var av := VBoxContainer.new()
+	av.add_theme_constant_override("separation", 5)
+	_admin_box.add_child(av)
+
+	var adm_hdr := Label.new()
+	adm_hdr.text = "ADMIN: PUBLISH SONG FOR EVERYONE (YOUTUBE / GOOGLE DRIVE)"
+	adm_hdr.add_theme_font_size_override("font_size", 11)
+	adm_hdr.modulate = Color(0.48, 0.95, 0.68)
+	av.add_child(adm_hdr)
+
+	var row_meta := HBoxContainer.new()
+	row_meta.add_theme_constant_override("separation", 6)
+	av.add_child(row_meta)
+	_adm_type_opt = OptionButton.new()
+	_adm_type_opt.add_item("Auto-Detect")
+	_adm_type_opt.set_item_metadata(0, "")
+	_adm_type_opt.add_item("YouTube")
+	_adm_type_opt.set_item_metadata(1, "youtube")
+	_adm_type_opt.add_item("Google Drive")
+	_adm_type_opt.set_item_metadata(2, "gdrive")
+	_adm_type_opt.add_item("HTTPS URL")
+	_adm_type_opt.set_item_metadata(3, "url")
+	_adm_type_opt.custom_minimum_size = Vector2(108, 28)
+	row_meta.add_child(_adm_type_opt)
+
+	_adm_title_edit = LineEdit.new()
+	_adm_title_edit.placeholder_text = "Song title (e.g. Resham Firiri)"
+	_adm_title_edit.max_length = 120
+	_adm_title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row_meta.add_child(_adm_title_edit)
+
+	var row_src := HBoxContainer.new()
+	row_src.add_theme_constant_override("separation", 6)
+	av.add_child(row_src)
+	_adm_artist_edit = LineEdit.new()
+	_adm_artist_edit.placeholder_text = "Artist (optional)"
+	_adm_artist_edit.max_length = 100
+	_adm_artist_edit.custom_minimum_size = Vector2(120, 28)
+	row_src.add_child(_adm_artist_edit)
+
+	_adm_url_edit = LineEdit.new()
+	_adm_url_edit.placeholder_text = "Paste YouTube URL or Google Drive share link"
+	_adm_url_edit.max_length = 500
+	_adm_url_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row_src.add_child(_adm_url_edit)
+
+	var pub_row := HBoxContainer.new()
+	pub_row.add_theme_constant_override("separation", 6)
+	av.add_child(pub_row)
+	var pub_btn := Button.new()
+	pub_btn.text = "Publish for Everyone"
+	pub_btn.custom_minimum_size = Vector2(150, 30)
+	pub_btn.pressed.connect(_on_admin_publish_pressed)
+	pub_row.add_child(pub_btn)
+
+	_adm_status_lbl = Label.new()
+	_adm_status_lbl.text = "Drive files: set sharing to 'Anyone with the link'."
+	_adm_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_adm_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_adm_status_lbl.add_theme_font_size_override("font_size", 10)
+	_adm_status_lbl.modulate = Color(0.76, 0.88, 0.84)
+	pub_row.add_child(_adm_status_lbl)
+
 	# Add custom Nepali song button
 	var add_btn := Button.new()
-	add_btn.text = "Add your own song (MP3, OGG or WAV)"
+	add_btn.text = "+ Add your own song (MP3, OGG or WAV)"
 	add_btn.custom_minimum_size = Vector2(0, 36)
 	add_btn.pressed.connect(_on_add_song_pressed)
 	v.add_child(add_btn)
 
 	var note := Label.new()
-	note.text = "The four songs were made for this game. Your own songs stay on this device."
+	note.text = "Includes 4 Nepali folk instrumentals + Admin shared YouTube/Drive songs + your own local songs."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.add_theme_font_size_override("font_size", 14)
 	note.modulate = Color(0.72, 0.80, 0.84)
@@ -283,6 +380,22 @@ func _build_ui() -> void:
 		_file_dialog.filters = PackedStringArray(["*.mp3,*.ogg,*.wav ; Audio Files"])
 		_file_dialog.files_selected.connect(_on_native_files_selected)
 		add_child(_file_dialog)
+
+
+func _on_admin_publish_pressed() -> void:
+	if _bgm == null:
+		return
+	var hint: String = String(_adm_type_opt.get_item_metadata(_adm_type_opt.selected))
+	var res: Dictionary = _bgm.call("publish_shared_track", _adm_title_edit.text, _adm_artist_edit.text, _adm_url_edit.text, hint)
+	if bool(res.get("ok", false)):
+		_adm_title_edit.text = ""
+		_adm_artist_edit.text = ""
+		_adm_url_edit.text = ""
+		_adm_status_lbl.text = "Published (%s)! Everyone can now listen." % String(res.get("sourceType", ""))
+		_adm_status_lbl.modulate = Color(0.45, 0.96, 0.64)
+	else:
+		_adm_status_lbl.text = String(res.get("error", "Could not publish track."))
+		_adm_status_lbl.modulate = Color(1.0, 0.56, 0.44)
 
 
 func _on_add_song_pressed() -> void:
@@ -309,6 +422,7 @@ func _rebuild_playlist() -> void:
 	var tracks: Array = _bgm.call("get_tracks")
 	var cur_idx: int = int(_bgm.call("get_current_index"))
 	var playing: bool = bool(_bgm.call("is_playing"))
+	var is_admin: bool = _online != null and bool(_online.get("is_owner"))
 
 	for i in range(tracks.size()):
 		var tr: Dictionary = tracks[i]
@@ -321,13 +435,19 @@ func _rebuild_playlist() -> void:
 
 		var btn := Button.new()
 		var prefix: String = "♪ " if (is_active and playing) else ("• " if is_active else "")
-		btn.text = "%s%s" % [prefix, String(tr.get("title", "Track"))]
+		var tag: String = ""
+		if src == "shared":
+			var stype: String = String(tr.get("sourceType", "youtube"))
+			tag = "[YT] " if stype == "youtube" else ("[Drive] " if stype == "gdrive" else "[URL] ")
+		btn.text = "%s%s%s" % [prefix, tag, String(tr.get("title", "Track"))]
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.custom_minimum_size = Vector2(0, 32)
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		if is_active:
 			btn.modulate = Color(1.0, 0.88, 0.40)
+		elif src == "shared":
+			btn.modulate = Color(0.68, 0.94, 0.84)
 		var captured_i: int = i
 		btn.pressed.connect(func():
 			if _bgm:
@@ -335,14 +455,18 @@ func _rebuild_playlist() -> void:
 		)
 		row.add_child(btn)
 
-		if src != "builtin":
+		var can_delete: bool = (src == "web_custom" or src == "native_custom") or (src == "shared" and is_admin)
+		if can_delete:
 			var del_b := Button.new()
 			del_b.text = "✕"
 			del_b.custom_minimum_size = Vector2(32, 32)
-			del_b.tooltip_text = "Remove song"
+			del_b.tooltip_text = "Remove shared song" if src == "shared" else "Remove song"
 			del_b.pressed.connect(func():
 				if _bgm:
-					_bgm.call("remove_custom_track", tr_id)
+					if src == "shared":
+						_bgm.call("remove_shared_track", tr_id)
+					else:
+						_bgm.call("remove_custom_track", tr_id)
 			)
 			row.add_child(del_b)
 
@@ -356,7 +480,14 @@ func _refresh_state() -> void:
 	var vol: float = float(_bgm.get("volume"))
 	var is_muted: bool = bool(_bgm.get("muted"))
 	var is_shuf: bool = bool(_bgm.get("shuffle"))
+	var err_msg: String = String(_bgm.get("last_error"))
+	var is_admin: bool = _online != null and bool(_online.get("is_owner"))
 
+	if _admin_box != null:
+		_admin_box.visible = is_admin
+	if _err_lbl != null:
+		_err_lbl.visible = err_msg != ""
+		_err_lbl.text = err_msg
 	if _title_lbl != null:
 		_title_lbl.text = String(tr.get("title", "No track"))
 	if _sub_lbl != null:
