@@ -232,7 +232,7 @@ func _build_story_panel() -> void:
 	list.add_child(_label(StoryMissions.chapter(), 16))
 	for i in range(StoryMissions.count()):
 		var mission := StoryMissions.get_mission(i)
-		var state := "Done" if i < StoryMissions.finished() else ("" if StoryMissions.is_unlocked(i) else "Locked")
+		var state := "Done" if StoryMissions.is_done(i) else ("" if StoryMissions.is_unlocked(i) else "Locked")
 		var b := _button("%d. %s   %s\nPlay as %s  ·  ₹%d" % [i + 1, String(mission["title"]), state, String(StoryMissions.character(String(mission["hero"]))["name"]), int(mission["reward_inr"])], 58, func(): _launch_story(i))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = not StoryMissions.is_unlocked(i)
@@ -350,6 +350,7 @@ func _launch_trip(index: int) -> void:
 
 func _launch_story(index: int) -> void:
 	GameConfig.story_mission_index = index
+	GameConfig.play_story_opening = index == 0 and not StoryMissions.is_done(0)
 	_launch(GameConfig.GameMode.STORY, false)
 
 

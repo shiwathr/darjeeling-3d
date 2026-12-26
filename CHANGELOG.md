@@ -6,7 +6,9 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 
 ### Added
 - On-screen joystick for walking and steering. A controller's left stick now walks too.
-- Story mode, "Shadows of the Hills", Chapter 1: five missions as Aarav, Maya and Karan in English and Nepali, played on foot and by car. The story, names and dialogue are in `game/data/story_missions.json`.
+- Story mode, "Shadows of the Hills", set in 1980: a narrated opening and the first three missions, played as Aarav, Maya and Karan. The story, places and dialogue are in `game/data/story_missions.json`.
+- Talking to people, hands-on jobs, film photographs, and choices the game remembers.
+- Switch between the three leads in free roam (`Tab` or the SWITCH button).
 - Get in and out of any parked car. Taking someone's car in front of a witness, or driving dangerously near people, brings the police.
 - Police with a wanted level of 1 to 3 stars. Break their line of sight to lose them; fog, night and going on foot make hiding easier.
 - Models placed in `game/assets/characters/` replace the simple figures without code changes.

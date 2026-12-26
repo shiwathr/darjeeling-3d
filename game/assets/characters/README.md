@@ -7,8 +7,10 @@ Put a model here and the game uses it instead of the simple stand-in figure. No 
 | `aarav.glb` | Aarav Rai, playable |
 | `maya.glb` | Maya Tamang, playable |
 | `karan.glb` | Karan Gurung, playable |
-| `rohan.glb`, `vikram.glb`, `roshan.glb`, `director.glb` | The Black Ledger (heard, not seen on foot yet) |
-| `passenger.glb` | Taxi passengers |
+| `mira.glb`, `devendra.glb`, `aditi.glb`, `pema.glb` | Mission 1 |
+| `editor.glb`, `ritesh.glb`, `resident_a.glb`, `resident_b.glb`, `buyer.glb`, `agent.glb` | Mission 2 |
+| `nisha.glb`, `tenzing.glb`, `suman.glb` | Mission 3 (Tenzing is drawn at 62% size) |
+| `passenger.glb` | Taxi passengers, and the stranger in mission 3 |
 
 Each model needs:
 

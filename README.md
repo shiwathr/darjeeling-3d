@@ -59,7 +59,7 @@ godot4 --headless --fixed-fps 60 --path game -s ../tests/taxi_autopilot.gd -- --
 Adaptive on-screen touch controls are automatically enabled on mobile devices (and can be toggled in **Settings** for desktop testing).
 
 ## Key Features
-- **Story**: Five missions on foot and by car, with police chases. See [Gameplay Modes](docs/gameplay/modes_and_controls.md).
+- **Story**: "Shadows of the Hills", a crime drama set in 1980, played as three leads. See [Gameplay Modes](docs/gameplay/modes_and_controls.md).
 - **Taxi Trips**: Ten story trips across the real town, with earnings, liveries and a leaderboard. See [Gameplay Modes](docs/gameplay/modes_and_controls.md).
 - **Geographic Accuracy**: Source coordinates in WGS84 (`EPSG:4326`), metric processing in `EPSG:32645` (UTM Zone 45N), local origin centered in Darjeeling Town.
 - **250 m × 250 m Chunk Streaming**: Dynamic terrain, roads, buildings, landmarks, and MultiMesh forest loading with no gaps.

@@ -31,6 +31,8 @@ signal car_fire_pressed
 signal next_trip_pressed
 signal restart_trip_pressed
 signal action_pressed
+signal choice_made(option: int)
+signal switch_pressed
 
 signal free_roam_pressed
 signal next_mission_pressed
@@ -88,6 +90,9 @@ var _result_btns: Array[Button] = []
 var _result_actions: Array = []
 var _story_hidden: Array[Control] = []  # Special skills, which an ordinary person does not have
 var _action_btn: Button
+var _switch_btn: Button
+var _title_card: Label
+var _flash: ColorRect
 var _wanted_lbl: Label
 var _caught_bar: ProgressBar
 var _wanted_hidden: bool = false
@@ -281,7 +286,8 @@ func set_caught(share: float) -> void:
 
 
 func show_dialogue(who: String, text_en: String, text_ne: String) -> void:
-	_dialogue_lbl.text = "%s: %s\n%s" % [who, text_en, text_ne]
+	# The narrator has no name
+	_dialogue_lbl.text = "%s%s\n%s" % [who + ": " if who != "" else "", text_en, text_ne]
 	_dialogue_card.visible = true
 	_dialogue_timer = 8.0
 
@@ -315,7 +321,40 @@ func show_story_result(title: String, text: String, actions: Array) -> void:
 	_show_result(actions)
 
 
-## Each action is a button label and the signal it sends. The first one is the large button.
+## A story decision. Nothing has focus, so a held key can't pick by accident.
+func show_choice(choice: Dictionary) -> void:
+	_result_title.text = "Your choice"
+	_result_lbl.text = "%s\n%s" % [choice["ask"][0], choice["ask"][1]]
+	_dialogue_card.visible = false
+	var actions := []
+	for i in range(choice["options"].size()):
+		actions.append([String(choice["options"][i]["label"]), choice_made, i])
+	_show_result(actions)
+	if not GameConfig.gamepad_connected:
+		_result_btns[0].release_focus()
+
+
+## Large words in the middle of the screen that fade by themselves.
+func show_title_card(big: String, small: String) -> void:
+	_title_card.text = big if small == "" else "%s\n%s" % [big, small]
+	_title_card.modulate.a = 0.0
+	_dialogue_card.visible = false
+	var tw := create_tween()
+	tw.tween_property(_title_card, "modulate:a", 1.0, 0.5)
+	tw.tween_interval(2.4)
+	tw.tween_property(_title_card, "modulate:a", 0.0, 0.8)
+
+
+func flash_photo() -> void:
+	_flash.color.a = 0.9
+	create_tween().tween_property(_flash, "color:a", 0.0, 0.45)
+
+
+func set_switch_visible(vis: bool) -> void:
+	_switch_btn.visible = vis
+
+
+## Each action is a button label, the signal it sends and an optional value. The first one is the large button.
 func _show_result(actions: Array) -> void:
 	_result_actions = actions
 	for i in range(_result_btns.size()):
@@ -723,11 +762,19 @@ func _build_ui() -> void:
 	rv.add_child(_result_title)
 	_result_lbl = Label.new()
 	_result_lbl.add_theme_font_size_override("font_size", 16)
+	_result_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_result_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rv.add_child(_result_lbl)
 	for i in range(3):
 		var rb := Button.new()
-		rb.pressed.connect(func(): (_result_actions[i][1] as Signal).emit())
+		rb.pressed.connect(func():
+			var action: Array = _result_actions[i]
+			if action.size() > 2:
+				_result_panel.visible = false
+				(action[1] as Signal).emit(action[2])
+			else:
+				(action[1] as Signal).emit()
+		)
 		_result_btns.append(rb)
 	_result_btns[0].custom_minimum_size = Vector2(0, 46)
 	rv.add_child(_result_btns[0])
@@ -763,6 +810,33 @@ func _build_ui() -> void:
 	_action_btn.visible = false
 	_action_btn.pressed.connect(func(): emit_signal("action_pressed"))
 	root.add_child(_action_btn)
+
+	_switch_btn = _make_pad_btn("SWITCH\n[TAB]", Color(0.20, 0.30, 0.46), Vector2(96, 46))
+	_switch_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_switch_btn.offset_left = -110; _switch_btn.offset_right = -14; _switch_btn.offset_top = 166; _switch_btn.offset_bottom = 212
+	_switch_btn.focus_mode = Control.FOCUS_NONE
+	_switch_btn.visible = false
+	_switch_btn.pressed.connect(func(): emit_signal("switch_pressed"))
+	root.add_child(_switch_btn)
+
+	_title_card = Label.new()
+	_title_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_title_card.anchor_top = 0.24
+	_title_card.anchor_bottom = 0.52
+	_title_card.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_card.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_title_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_card.add_theme_font_size_override("font_size", 34)
+	_title_card.add_theme_color_override("font_color", Color(0.98, 0.84, 0.42))
+	_title_card.add_theme_constant_override("outline_size", 8)
+	_title_card.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_title_card.modulate.a = 0.0
+	root.add_child(_title_card)
+	_flash = ColorRect.new()
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.color = Color(1, 1, 1, 0)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_flash)
 
 	# --- TOAST NOTIFICATION ---
 	_toast_lbl = Label.new()

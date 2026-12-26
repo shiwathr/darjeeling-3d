@@ -35,6 +35,7 @@ enum WeatherPreset {
 var current_mode: GameMode = GameMode.FREE_DRIVE
 var resume_from_save: bool = false
 var taxi_trip_index: int = 0
+var play_story_opening: bool = false
 var story_mission_index: int = 0
 ## Phones and tablets, whether in the app or a browser
 var is_phone: bool = false

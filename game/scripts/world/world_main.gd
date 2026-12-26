@@ -289,11 +289,17 @@ func _connect_story() -> void:
 	story.dialogue_line.connect(func(who: String, en: String, ne: String): hud.show_dialogue(who, en, ne))
 	story.prompt_changed.connect(hud.set_action)
 	story.guide.route_changed.connect(func(pts: PackedVector2Array, dest: Vector2, act: bool): hud.minimap.set_route(pts, dest, act))
+	story.title_card.connect(hud.show_title_card)
+	story.choice_requested.connect(hud.show_choice)
+	story.photo_taken.connect(hud.flash_photo)
+	hud.choice_made.connect(story.choose)
+	hud.switch_pressed.connect(story.switch_lead)
 	story.mission_finished.connect(func(index: int, reward: int):
-		var last := index + 1 >= StoryMissions.count()
-		var actions := [["Next: %s" % String(StoryMissions.get_mission(index + 1)["title"]), hud.next_mission_pressed]] if not last else []
+		var over := StoryMissions.finished() >= StoryMissions.count()
+		var next := StoryMissions.get_mission(StoryMissions.next_index())
+		var actions := [["Next: %s (%s)" % [String(next["title"]), String(StoryMissions.character(String(next["hero"]))["name"])], hud.next_mission_pressed]] if not over else []
 		actions.append_array([["Free roam", hud.free_roam_pressed], ["Play again", hud.restart_mission_pressed]])
-		hud.show_story_result("End of chapter 1" if last else "Mission complete", "%s\nEarned ₹%d  ·  Wallet ₹%d" % [String(StoryMissions.get_mission(index)["title"]), reward, SaveManager.get_wallet_inr()], actions)
+		hud.show_story_result("To be continued" if over else "Mission complete", "%s\nEarned ₹%d  ·  Wallet ₹%d" % [String(StoryMissions.get_mission(index)["title"]), reward, SaveManager.get_wallet_inr()], actions)
 	)
 	story.mission_failed.connect(func(_index: int, reason: String):
 		hud.show_story_result("Mission failed", reason, [["Try again", hud.restart_mission_pressed], ["Free roam", hud.free_roam_pressed], ["Main menu", hud.main_menu_pressed]])
@@ -302,7 +308,7 @@ func _connect_story() -> void:
 	police.caught_progress.connect(hud.set_caught)
 	police.crime_reported.connect(hud.show_toast)
 	hud.action_pressed.connect(story.press_action)
-	hud.next_mission_pressed.connect(func(): _begin_story(story.mission_index + 1))
+	hud.next_mission_pressed.connect(func(): _begin_story(StoryMissions.next_index()))
 	hud.restart_mission_pressed.connect(func(): _begin_story(story.mission_index))
 	hud.free_roam_pressed.connect(func():
 		hud.hide_trip_result()
@@ -455,6 +461,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if pad_a or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E):
 			story.press_action()
 			return
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
+			story.switch_lead()
+			return
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_G: _toggle_bird_eye()
@@ -524,6 +533,7 @@ func _process(delta: float) -> void:
 	if _is_story():
 		hud.minimap.police_positions = police.jeep_positions()
 		hud.minimap.own_car_pos = story.own_car_position()
+		hud.set_switch_visible(story.state == StoryManager.State.FREE)
 	var active := avatar_mgr.get_active_node()
 	if active == null:
 		return

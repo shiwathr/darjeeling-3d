@@ -5,6 +5,9 @@ extends Node3D
 signal objective_changed(title: String, detail: String)
 signal dialogue_line(who: String, text_en: String, text_ne: String)
 signal prompt_changed(text: String)
+signal title_card(big: String, small: String)
+signal choice_requested(choice: Dictionary)
+signal photo_taken
 signal mission_finished(index: int, reward_inr: int)
 signal mission_failed(index: int, reason: String)
 
@@ -14,12 +17,19 @@ const YELLOW := Color(0.98, 0.78, 0.16)
 const GREEN := Color(0.18, 0.88, 0.45)
 const START_RADIUS_M := 12.0
 const STOP_RADIUS_M := 16.0
-const WALK_RADIUS_M := 5.5
+const TALK_RADIUS_M := 5.5
+const USE_RADIUS_M := 4.5
+const PHOTO_NEAR_M := 3.0
+const PHOTO_FAR_M := 16.0
+const PHOTO_ANGLE_DEG := 40.0
+const SHOW_ROUTE_BEYOND_M := 45.0
+const GROUND_WITHIN_M := 90.0
 const GET_IN_RADIUS_M := 4.2
 const GET_OUT_BELOW_KMH := 8.0
 const WITNESS_RADIUS_M := 25.0
 const RECKLESS_KMH := 30.0
 const LINE_SEC := 5.5
+const TITLE_SEC := 3.4
 const CATCH_M := 16.0
 const CATCH_SEC := 12.0
 const LOSE_M := 170.0
@@ -37,7 +47,14 @@ var _step: Dictionary = {}
 var _own_car: bool = true
 var _car_kind: String = "taxi"
 var _car_color: Color = Color.WHITE
-var _npc: CharacterModel
+var _cast: Dictionary = {}  # id -> {node, pos, grounded}
+var _talking: bool = false  # Lines are being spoken; the step goes on when they end
+var _choosing: bool = false
+var _use_left: float = -1.0
+var _photo_i: int = 0
+var _hero: String = "aarav"
+var _leads: Dictionary = {}  # Where each lead was left when switching
+var _on_hold: bool = false
 var _lines: Array = []
 var _line_timer: float = 0.0
 var _catch: float = 0.0
@@ -60,6 +77,30 @@ func setup(world) -> void:
 	_world.vehicle.collision_mask |= PathCar.LAYER
 	_world.avatar_mgr.avatar.enter_story_mode()
 	start_mission(GameConfig.story_mission_index)
+	if GameConfig.play_story_opening:
+		GameConfig.play_story_opening = false
+		_play_opening()
+
+
+func _play_opening() -> void:
+	_on_hold = true
+	_world.hud.visible = false
+	guide.visible = false
+	_world.avatar_mgr.avatar.set_physics_process(false)
+	var opening := StoryOpening.new()
+	add_child(opening)
+	_world.streamer.set_target(opening.camera)
+	opening.play(StoryMissions.opening(), _world.streamer)
+	await opening.finished
+	opening.queue_free()
+	_on_hold = false
+	_world.hud.visible = true
+	guide.visible = true
+	_world.avatar_mgr.avatar.set_physics_process(is_on_foot())
+	_world.streamer.set_target(_world.avatar_mgr.get_active_node())
+	_world.streamer.force_load_around(_here(), 1)
+	_world.camera_rig.camera.current = true
+	_show_title()
 
 
 func is_on_foot() -> bool:
@@ -86,19 +127,19 @@ func start_mission(index: int) -> void:
 	GameConfig.story_mission_index = index
 	_mission = StoryMissions.get_mission(index)
 	var steps: Array = _mission["steps"]
-	var start := TaxiTrips.stop_pos(String(_mission["start"]))
-	var first_goal := TaxiTrips.stop_pos(String(steps[0]["to"]))
+	var start := StoryMissions.place_pos(String(_mission["start"]))
+	var first_goal := StoryMissions.place_pos(String(_mission.get("facing", steps[0].get("to", ""))))
 	var on_foot := bool(_mission.get("on_foot", false))
 	# Chases and races begin at the stop itself, behind or beside the other car
-	var back := 8.0 if String(steps[0]["type"]) in ["chase", "race"] else 30.0
+	var back := 8.0 if String(steps[0]["type"]) in ["chase", "race"] else float(_mission.get("back", 30.0))
 	var pose := RoutePlanner.get_approach_pose(start, first_goal, back)
 	_world.streamer.force_load_around(start, 1)
 	_world.parked.remove_mine()
 	_world.avatar_mgr.switch_to(AvatarManager.AvatarType.CAR)
-	var hero := String(_mission["hero"])
-	_world.avatar_mgr.avatar.set_person(hero, Color(String(StoryMissions.character(hero)["jacket"])))
+	_hero = String(_mission["hero"])
+	_world.avatar_mgr.avatar.set_person(_hero, StoryMissions.character(_hero))
 	# Karan drives the taxi; the others have their own car
-	var car: Dictionary = _mission.get("car", {"kind": "taxi", "color": "ffffff"})
+	var car: Dictionary = _car_of(_hero)
 	_set_car(String(car["kind"]), Color(String(car["color"])), true)
 	# Close to the road, because a parked car does not drop onto it
 	_world.vehicle.reset_to_pose(pose["pos"] + Vector3(0.0, 0.5, 0.0), pose["yaw_deg"])
@@ -106,13 +147,24 @@ func start_mission(index: int) -> void:
 	_world.parked.clear_around(pose["pos"], 14.0)
 	state = State.MISSION
 	_say(_mission["intro"])
-	if _mission.has("npc"):
-		_place_npc(String(_mission["npc"]), start)
+	for entry in _mission.get("cast", []):
+		_place(entry)
 	if on_foot:
 		_world.avatar_mgr.exit_vehicle()
 	_world.camera_rig.set_mode(CameraRig.Mode.CHASE)
 	_world.camera_rig.set_target(_world.avatar_mgr.get_active_node(), true)
 	_begin_step(0)
+	if not GameConfig.play_story_opening:
+		_show_title()
+
+
+func _show_title() -> void:
+	_line_timer = TITLE_SEC  # The first line waits for the title to fade
+	title_card.emit(String(_mission["title"]), "%s  ·  %s" % [_mission["year"], StoryMissions.character(_hero)["full_name"]] if _mission.has("year") else String(StoryMissions.character(_hero)["name"]))
+
+
+func _car_of(lead: String) -> Dictionary:
+	return StoryMissions.character(lead).get("car", {"kind": "taxi", "color": "ffffff"})
 
 
 func restart_mission() -> void:
@@ -123,17 +175,60 @@ func start_next_mission() -> void:
 	start_mission(StoryMissions.next_index())
 
 
-## Explore the town with the next mission marked on the map.
+## Explore the town with this lead's next mission marked on the map.
 func enter_free_roam() -> void:
 	_clear_mission()
 	state = State.FREE
-	if StoryMissions.finished() < StoryMissions.count():
-		var next := StoryMissions.get_mission(StoryMissions.next_index())
-		guide.set_beacon(TaxiTrips.stop_pos(String(next["start"])), YELLOW)
+	var next := StoryMissions.next_for(_hero)
+	if next >= 0:
+		var mission := StoryMissions.get_mission(next)
+		guide.set_beacon(StoryMissions.place_pos(String(mission["start"])), YELLOW)
 		guide.plan(_here())
-		emit_signal("objective_changed", "Free roam", "Next: %s, at the yellow marker" % String(next["title"]))
+		emit_signal("objective_changed", "Free roam", "Next: %s, at the yellow marker" % String(mission["title"]))
+	elif StoryMissions.finished() < StoryMissions.count():
+		var lead := String(StoryMissions.get_mission(StoryMissions.next_index())["hero"])
+		emit_signal("objective_changed", "Free roam", "Switch to %s for the next mission" % String(StoryMissions.character(lead)["name"]))
 	else:
-		emit_signal("objective_changed", "Free roam", "Chapter finished. The town is yours")
+		emit_signal("objective_changed", "Free roam", "Story finished for now. The town is yours")
+
+
+## Free roam only: carry on as the next lead, who is wherever you last left them.
+func switch_lead() -> void:
+	if state != State.FREE:
+		_world.hud.show_toast("You can switch in free roam")
+		return
+	if _world.police.stars > 0:
+		_world.hud.show_toast("Lose the police first")
+		return
+	var car: Node3D = _world.vehicle
+	_leads[_hero] = {
+		"on_foot": is_on_foot(), "at": _world.avatar_mgr.get_active_node().global_transform,
+		"car": car.global_transform, "kind": _car_kind, "color": _car_color, "mine": _own_car,
+	}
+	_hero = StoryMissions.LEADS[(StoryMissions.LEADS.find(_hero) + 1) % StoryMissions.LEADS.size()]
+	_world.parked.remove_mine()
+	_world.avatar_mgr.switch_to(AvatarManager.AvatarType.CAR)
+	_world.avatar_mgr.avatar.set_person(_hero, StoryMissions.character(_hero))
+	if _leads.has(_hero):
+		var was: Dictionary = _leads[_hero]
+		_world.streamer.force_load_around(was["at"].origin, 1)
+		_set_car(was["kind"], was["color"], was["mine"])
+		_world.vehicle.place_at(was["car"])
+		if was["on_foot"]:
+			_world.avatar_mgr.exit_vehicle()
+			_world.avatar_mgr.avatar.global_transform = was["at"]
+	else:
+		var home := StoryMissions.place_pos(String(StoryMissions.character(_hero)["home"]))
+		var pose := RoutePlanner.get_approach_pose(home, StoryMissions.place_pos("municipality"), 6.0)
+		_world.streamer.force_load_around(home, 1)
+		var own := _car_of(_hero)
+		_set_car(String(own["kind"]), Color(String(own["color"])), true)
+		_world.vehicle.reset_to_pose(pose["pos"] + Vector3(0.0, 0.5, 0.0), pose["yaw_deg"])
+		_world.parked.clear_around(pose["pos"], 14.0)
+		_world.avatar_mgr.exit_vehicle()
+	_world.camera_rig.set_target(_world.avatar_mgr.get_active_node(), true)
+	title_card.emit(String(StoryMissions.character(_hero)["full_name"]), "")
+	enter_free_roam()
 
 
 ## Hands the taxi over to a taxi trip.
@@ -154,16 +249,26 @@ func _clear_mission() -> void:
 	if rival != null:
 		rival.queue_free()
 		rival = null
-	if _npc != null:
-		_npc.queue_free()
-		_npc = null
+	for entry in _cast.values():
+		entry["node"].queue_free()
+	_cast.clear()
+	_talking = false
+	_choosing = false
+	_use_left = -1.0
 
 
 func _begin_step(i: int) -> void:
 	step_i = i
 	var steps: Array = _mission["steps"]
+	_talking = false
+	_use_left = -1.0
+	_photo_i = 0
 	if i >= steps.size():
-		_complete()
+		# The closing lines are part of the mission; the reward comes after them
+		_step = {"type": "ending", "text": String(_mission["title"])}
+		guide.clear()
+		_world.police.set_wanted(0)
+		_talk(_mission["outro"])
 		return
 	_step = steps[i]
 	_catch = 0.0
@@ -173,17 +278,28 @@ func _begin_step(i: int) -> void:
 		_world.police.set_wanted(int(_step["stars"]))
 	match String(_step["type"]):
 		"drive":
-			_guide_to(TaxiTrips.stop_pos(String(_step["to"])))
-		"walk":
-			_place_npc(String(_step["npc"]), TaxiTrips.stop_pos(String(_step["to"])))
-			guide.set_beacon(_npc.global_position, GREEN)
+			_guide_to(StoryMissions.place_pos(String(_step["to"])))
+		"talk":
+			var who := String(_step["who"])
+			if not _cast.has(who):
+				_place({"id": who, "at": String(_step["to"])})
+			_guide_on_foot(_cast[who]["pos"])
+		"use":
+			if _step.has("at"):
+				_guide_on_foot(_spot(_step))
+		"photo":
+			_guide_on_foot(_cast[String(_step["of"][0])]["pos"])
+		"choice":
+			_choosing = true
+			_set_prompt("")
+			choice_requested.emit(_step)
 		"chase", "race":
 			_start_rival()
 
 
 func _start_rival() -> void:
-	var from := TaxiTrips.stop_pos(String(_step["from"]))
-	var route: PackedVector3Array = RoutePlanner.find_route(from, TaxiTrips.stop_pos(String(_step["to"])))["points"]
+	var from := StoryMissions.place_pos(String(_step["from"]))
+	var route: PackedVector3Array = RoutePlanner.find_route(from, StoryMissions.place_pos(String(_step["to"])))["points"]
 	var racing := String(_step["type"]) == "race"
 	# Getaway cars start ahead of the player; racers line up on the other side of the road
 	var pts := TrafficManager.offset_path(route, -1.4 if racing else 0.0)
@@ -196,12 +312,19 @@ func _start_rival() -> void:
 	rival.set_path(pts)
 	_world.parked.clear_around(from, 30.0)
 	if racing:
-		_guide_to(TaxiTrips.stop_pos(String(_step["to"])))
+		_guide_to(StoryMissions.place_pos(String(_step["to"])))
 
 
 func _guide_to(pos: Vector3) -> void:
 	guide.set_beacon(pos, GREEN)
 	guide.plan(_here())
+
+
+## Marks a spot, and shows the way when it is not in sight.
+func _guide_on_foot(pos: Vector3) -> void:
+	guide.set_beacon(pos, GREEN)
+	if guide.flat_distance(_here()) > SHOW_ROUTE_BEYOND_M:
+		guide.plan(_here())
 
 
 func _complete() -> void:
@@ -212,8 +335,7 @@ func _complete() -> void:
 	state = State.WAITING
 	_set_prompt("")
 	_lines.clear()
-	_say(_mission["outro"])
-	SaveManager.record_story_mission(index, reward)
+	SaveManager.record_story_mission(String(_mission["id"]), reward)
 	emit_signal("objective_changed", String(_mission["title"]), "Mission complete")
 	emit_signal("mission_finished", index, reward)
 
@@ -246,11 +368,10 @@ func _on_busted(stars: int) -> void:
 # --- Every frame ---
 
 func _physics_process(delta: float) -> void:
-	if _world == null:
+	if _world == null or _on_hold:
 		return
 	_speak(delta)
-	if _npc != null:
-		_npc.animate(0.0, delta)
+	_update_cast(delta)
 	if state == State.WAITING:
 		return
 	_update_prompt()
@@ -262,15 +383,24 @@ func _physics_process(delta: float) -> void:
 
 
 func _process_free(delta: float) -> void:
-	if StoryMissions.finished() >= StoryMissions.count():
+	var next := StoryMissions.next_for(_hero)
+	if next < 0:
 		return
 	guide.update(_here(), delta)
 	if guide.flat_distance(_here()) < START_RADIUS_M and _speed_kmh() < GET_OUT_BELOW_KMH and _world.police.stars == 0:
-		start_next_mission()
+		start_mission(next)
 
 
 func _process_step(delta: float) -> void:
-	var title := String(_step["text"])
+	var title := String(_step.get("text", ""))
+	if _talking:
+		emit_signal("objective_changed", title, "")
+		if _lines.is_empty() and _line_timer <= 0.0:
+			if String(_step["type"]) == "ending":
+				_complete()
+			else:
+				_begin_step(step_i + 1)
+		return
 	match String(_step["type"]):
 		"drive":
 			guide.update(_here(), delta)
@@ -283,17 +413,58 @@ func _process_step(delta: float) -> void:
 				if _world.police.stars > 0:
 					emit_signal("objective_changed", title, "Lose the police first")
 				else:
-					_begin_step(step_i + 1)
-		"walk":
-			emit_signal("objective_changed", title, "Get out of the car" if not is_on_foot() else RouteGuide.distance_text(guide.flat_distance(_here())))
-			if is_on_foot() and guide.flat_distance(_here()) < WALK_RADIUS_M:
-				_begin_step(step_i + 1)
+					_arrive()
+		"talk":
+			_process_reach(title, delta)
+		"use":
+			_process_use(title, delta)
+		"photo":
+			_process_reach(title + "  ·  %d of %d" % [_photo_i + 1, _step["of"].size()], delta)
 		"lose_police":
 			emit_signal("objective_changed", title, "Break their line of sight and stay hidden")
 		"chase":
 			_process_chase(delta, title)
 		"race":
 			_process_race(delta, title)
+
+
+func _process_reach(title: String, delta: float) -> void:
+	if not guide.route.is_empty():
+		guide.update(_here(), delta)
+	var left := guide.flat_distance(_here())
+	if not is_on_foot():
+		emit_signal("objective_changed", title, "Get out of the car" if left < 25.0 else RouteGuide.distance_text(left))
+	elif String(_step["type"]) == "photo" and left < PHOTO_FAR_M:
+		emit_signal("objective_changed", title, "Take the photo" if _photo_ready() else ("Step back" if left < PHOTO_NEAR_M else "Turn towards it"))
+	else:
+		emit_signal("objective_changed", title, RouteGuide.distance_text(left))
+
+
+func _process_use(title: String, delta: float) -> void:
+	if _use_left < 0.0:
+		if _step.has("at"):
+			_process_reach(title, delta)
+		else:
+			var in_car := bool(_step.get("in_car", false))
+			emit_signal("objective_changed", title, "" if in_car != is_on_foot() else ("Get in the car" if in_car else "Get out of the car"))
+		return
+	_use_left -= delta
+	var seconds := float(_step.get("seconds", 0.0))
+	emit_signal("objective_changed", title, "%.0f%%" % (100.0 * clampf(1.0 - _use_left / maxf(seconds, 0.01), 0.0, 1.0)))
+	if not _can_use():
+		_use_left = -1.0
+	elif _use_left <= 0.0:
+		_use_left = -1.0
+		_talk(_step.get("done", []))
+
+
+## The car stops at a place: passengers get in or out before the story goes on.
+func _arrive() -> void:
+	if _step.has("board"):
+		_remove(String(_step["board"]))
+	if _step.has("drop"):
+		_place({"id": String(_step["drop"]), "at": String(_step["to"])})
+	_talk(_step.get("done", []))
 
 
 func _process_chase(delta: float, title: String) -> void:
@@ -358,7 +529,13 @@ func _watch_driving(delta: float) -> void:
 # --- Getting in and out ---
 
 func press_action() -> void:
-	if state == State.WAITING:
+	if state == State.WAITING or _choosing or _on_hold:
+		return
+	if _talking:
+		_line_timer = 0.0
+		return
+	if _step_action() != "":
+		_do_step_action()
 		return
 	if not is_on_foot():
 		if _speed_kmh() < GET_OUT_BELOW_KMH:
@@ -404,7 +581,81 @@ func _set_car(kind: String, color: Color, mine: bool) -> void:
 	_world.vehicle.set_look(kind, color)
 
 
+## What the action button does for the current step, or nothing.
+func _step_action() -> String:
+	if state != State.MISSION or _use_left >= 0.0:
+		return ""
+	match String(_step["type"]):
+		"talk":
+			if is_on_foot() and guide.flat_distance(_here()) < TALK_RADIUS_M:
+				return "TALK\n%s [E]" % String(StoryMissions.character(String(_step["who"]))["name"])
+		"use":
+			if _can_use():
+				return "%s\n[E]" % String(_step["label"])
+		"photo":
+			if _photo_ready():
+				return "TAKE PHOTO\n[E]"
+	return ""
+
+
+func _do_step_action() -> void:
+	match String(_step["type"]):
+		"talk":
+			_face_player(String(_step["who"]))
+			_talk(_step.get("lines", []))
+		"use":
+			_set_prompt("")
+			_use_left = float(_step.get("seconds", 0.0))
+		"photo":
+			photo_taken.emit()
+			AudioManager.play_sound("shutter")
+			_photo_i += 1
+			if _photo_i >= _step["of"].size():
+				_photo_i -= 1
+				_talk(_step.get("done", []))
+			else:
+				_guide_on_foot(_cast[String(_step["of"][_photo_i])]["pos"])
+
+
+func _can_use() -> bool:
+	if bool(_step.get("in_car", false)):
+		return not is_on_foot() and _speed_kmh() < GET_OUT_BELOW_KMH
+	if not is_on_foot():
+		return false
+	if _step.has("at"):
+		return guide.flat_distance(_here()) < USE_RADIUS_M
+	return _here().distance_to(_world.vehicle.global_position) < GET_IN_RADIUS_M
+
+
+func _photo_ready() -> bool:
+	var to := guide.target_pos - _here()
+	to.y = 0.0
+	if not is_on_foot() or to.length() < PHOTO_NEAR_M or to.length() > PHOTO_FAR_M:
+		return false
+	return _world.avatar_mgr.avatar.global_transform.basis.z.angle_to(to) < deg_to_rad(PHOTO_ANGLE_DEG)
+
+
+## The player picked an option of the current choice.
+func choose(option_i: int) -> void:
+	if not _choosing:
+		return
+	_choosing = false
+	var picked: Dictionary = _step["options"][option_i]
+	SaveManager.record_story_choice(_step, picked)
+	_talk(picked.get("lines", []))
+
+
 func _update_prompt() -> void:
+	if _choosing or _use_left >= 0.0:
+		_set_prompt("")
+		return
+	if _talking:
+		_set_prompt("NEXT\n[E]")
+		return
+	var action := _step_action()
+	if action != "":
+		_set_prompt(action)
+		return
 	if not is_on_foot():
 		_set_prompt("GET OUT\n[E]" if _speed_kmh() < GET_OUT_BELOW_KMH else "")
 		return
@@ -423,35 +674,84 @@ func _set_prompt(text: String) -> void:
 
 # --- People and lines ---
 
-func _place_npc(id: String, stop: Vector3) -> void:
-	if _npc != null:
-		_npc.queue_free()
-	_npc = CharacterModel.create(id, Color(String(StoryMissions.character(id)["jacket"])))
-	add_child(_npc)
-	var road := WorldDatabase.get_nearest_road_point(stop, true)
-	var side := Vector3.RIGHT.rotated(Vector3.UP, deg_to_rad(float(road["yaw_deg"])))
-	_npc.global_position = _on_ground(stop + side * 3.4)
-	_npc.look_at(_npc.global_position + side, Vector3.UP)
+## Puts a person or thing at the roadside. "along" and "side" are metres along and away from the middle of the road.
+func _place(entry: Dictionary) -> void:
+	var id := String(entry["id"])
+	_remove(id)
+	var node: Node3D
+	if entry.has("prop"):
+		node = StoryProps.create(String(entry["prop"]))
+	else:
+		var look := StoryMissions.character(id)
+		node = CharacterModel.create(id, Color(String(look["jacket"])), look)
+	add_child(node)
+	var pos := _spot(entry)
+	node.global_position = pos + Vector3(0.0, RoadBuilder.ROAD_DECK_OFFSET_M, 0.0)
+	var road := _road_at(String(entry["at"]))
+	var to_road: Vector3 = road["pos"] - pos
+	node.rotation.y = atan2(to_road.x, to_road.z) + deg_to_rad(float(entry.get("turn", 0.0)))
+	_cast[id] = {"node": node, "pos": pos, "grounded": false}
 
 
-## Drops a point onto the road or ground below it.
-func _on_ground(pos: Vector3) -> Vector3:
+func _remove(id: String) -> void:
+	if _cast.has(id):
+		_cast[id]["node"].queue_free()
+		_cast.erase(id)
+
+
+func _road_at(place: String) -> Dictionary:
+	return WorldDatabase.get_nearest_road_point(StoryMissions.place_pos(place), true)
+
+
+func _spot(entry: Dictionary) -> Vector3:
+	var road := _road_at(String(entry["at"]))
+	var along := Vector3.BACK.rotated(Vector3.UP, deg_to_rad(float(road["yaw_deg"])))
+	var side := along.cross(Vector3.UP)
+	return road["pos"] + along * float(entry.get("along", 0.0)) + side * float(entry.get("side", 3.4))
+
+
+## People stand on the real ground, which is only there once the town around them has loaded.
+func _update_cast(delta: float) -> void:
+	for entry in _cast.values():
+		var node: Node3D = entry["node"]
+		if node is CharacterModel:
+			node.animate(0.0, delta)
+		if not entry["grounded"] and node.global_position.distance_to(_here()) < GROUND_WITHIN_M:
+			var hit := _ground_below(entry["pos"])
+			if hit != Vector3.INF:
+				node.global_position = hit
+				entry["grounded"] = true
+
+
+func _face_player(id: String) -> void:
+	var to: Vector3 = _here() - _cast[id]["node"].global_position
+	_cast[id]["node"].rotation.y = atan2(to.x, to.z)
+
+
+## The road or ground at this point, or INF where none has loaded.
+func _ground_below(pos: Vector3) -> Vector3:
 	var ray := PhysicsRayQueryParameters3D.create(pos + Vector3(0, 4, 0), pos - Vector3(0, 6, 0), 1 | 2)
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	return hit["position"] if not hit.is_empty() else pos + Vector3(0, RoadBuilder.ROAD_DECK_OFFSET_M, 0)
+	return hit["position"] if not hit.is_empty() else Vector3.INF
+
+
+## Speaks these lines now, then goes on to the next step.
+func _talk(lines: Array) -> void:
+	_lines.clear()
+	_line_timer = 0.0
+	_talking = true
+	_say(lines)
 
 
 func _say(lines: Array) -> void:
 	if _lines.is_empty():
 		_line_timer = 0.0
-	_lines.append_array(lines)
+	_lines.append_array(StoryMissions.lines_for_now(lines))
 
 
 func _speak(delta: float) -> void:
-	if _lines.is_empty():
-		return
 	_line_timer -= delta
-	if _line_timer > 0.0:
+	if _line_timer > 0.0 or _lines.is_empty():
 		return
 	_line_timer = LINE_SEC
 	var line: Array = _lines.pop_front()

@@ -165,8 +165,8 @@ func _spots_in(cx: int, cz: int) -> Array:
 
 
 func _is_clear_of_stops(pos: Vector3) -> bool:
-	for id in TaxiTrips.stop_ids():
-		if TaxiTrips.stop_pos(id).distance_to(pos) < CLEAR_OF_STOPS_M:
+	for id in StoryMissions.place_ids():
+		if StoryMissions.place_pos(id).distance_to(pos) < CLEAR_OF_STOPS_M:
 			return false
 	for p in WorldDatabase.road_graph["nodes"].values():
 		if Vector2(float(p[0]) - pos.x, float(p[2]) - pos.z).length() < CLEAR_OF_JUNCTIONS_M:

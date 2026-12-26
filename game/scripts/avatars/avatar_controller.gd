@@ -33,7 +33,7 @@ var is_sitting: bool = false
 var is_ordinary: bool = false
 var _person: CharacterModel
 var _person_id: String = "aarav"
-var _person_jacket: Color = Color.WHITE
+var _person_look: Dictionary = {"jacket": "24487a"}
 
 ## Skill & fire runtime state
 var skill_name: String = "Sprint Leap"
@@ -90,9 +90,9 @@ func enter_story_mode() -> void:
 
 
 ## Which of the story's leads the player is. Shown the next time they are on foot.
-func set_person(id: String, jacket: Color) -> void:
+func set_person(id: String, look: Dictionary) -> void:
 	_person_id = id
-	_person_jacket = jacket
+	_person_look = look
 
 
 func stop_input() -> void:
@@ -144,7 +144,7 @@ func configure(new_kind: int) -> void:
 			if _col_shape: _col_shape.position = Vector3(0, 0.86, 0)
 			if _visual_root:
 				if is_ordinary:
-					_person = CharacterModel.create(_person_id, _person_jacket)
+					_person = CharacterModel.create(_person_id, Color(String(_person_look["jacket"])), _person_look)
 					_visual_root.add_child(_person)
 				else:
 					_build_man(_visual_root)

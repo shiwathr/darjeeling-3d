@@ -1,0 +1,146 @@
+{
+  "title": "Later-act drafts",
+  "chapter": "Chapter 1: The Return",
+  "notice": "A work of fiction. The people, companies and events are invented.",
+  "characters": {
+    "aarav": {
+      "name": "Aarav",
+      "jacket": "24487a",
+      "car": {"kind": "jeep", "color": "4f6b4a"}
+    },
+    "maya": {
+      "name": "Maya",
+      "jacket": "b8324a",
+      "car": {"kind": "hatch", "color": "b8324a"}
+    },
+    "karan": {"name": "Karan", "jacket": "d79a1e"},
+    "rohan": {"name": "Rohan Chettri", "jacket": "e8e4da"},
+    "vikram": {"name": "Vikram Singh", "jacket": "5a5f68"},
+    "roshan": {"name": "Roshan Rai", "jacket": "2b2b30"},
+    "director": {"name": "Unknown voice", "jacket": "17171a"}
+  },
+  "missions": [
+    {
+      "id": "the_return",
+      "title": "The Return",
+      "start": "station",
+      "on_foot": true,
+      "hero": "aarav",
+      "reward_inr": 200,
+      "time": "DAY",
+      "weather": "CLEAR",
+      "intro": [
+        ["karan", "Aarav? I am Karan. I drove your father many times. I am sorry.", "आरभ? म करण हुँ। तिम्रो बुबालाई मैले धेरै पटक पुर्‍याएको छु। दुःख लाग्यो।"],
+        ["karan", "His old jeep is there. A journalist is waiting at the Municipality. Go.", "उहाँको पुरानो जीप त्यहीँ छ। नगरपालिकामा एक जना पत्रकार पर्खिरहेकी छन्। जाऊ।"]
+      ],
+      "steps": [
+        {"type": "drive", "to": "municipality", "text": "Drive to the Municipality"},
+        {"type": "talk", "to": "municipality", "text": "Get out and meet Maya", "who": "maya"}
+      ],
+      "outro": [
+        ["maya", "Your father called me the night before he died. He was afraid.", "तिम्रो बुबाले मर्नुभन्दा अघिल्लो राति मलाई फोन गर्नुभएको थियो। उहाँ डराउनुभएको थियो।"],
+        ["maya", "He said three words: The Black Ledger. Then the line went dead.", "उहाँले भन्नुभयो: द ब्ल्याक लेजर। अनि फोन काटियो।"]
+      ],
+      "cast": [
+        {"id": "karan", "at": "station"}
+      ]
+    },
+    {
+      "id": "black_jeep",
+      "title": "The Black Jeep",
+      "start": "municipality",
+      "hero": "karan",
+      "reward_inr": 300,
+      "time": "DAY",
+      "weather": "MISTY_FOG",
+      "intro": [
+        ["maya", "Karan, that black jeep has followed me all day. Now you follow him.", "करण, त्यो कालो जीपले दिनभरि मेरो पिछा गरिरहेको छ। अब तिमी उसको पिछा गर।"]
+      ],
+      "steps": [
+        {"type": "chase", "from": "municipality", "to": "pagoda", "who": "roshan", "kind": "jeep", "color": "2b2b30", "speed_ms": 9.0, "text": "Stay close to the black jeep"}
+      ],
+      "outro": [
+        ["roshan", "Go home, Karan. You have carried our boxes for two years.", "घर जाऊ, करण। दुई वर्षदेखि हाम्रो बाकस तिमीले नै बोकेका छौ।"],
+        ["karan", "Your boxes? They told me it was tea.", "तिमीहरूको बाकस? मलाई त चिया हो भनेका थिए।"]
+      ]
+    },
+    {
+      "id": "paper_trail",
+      "title": "Paper Trail",
+      "start": "chowrasta",
+      "hero": "maya",
+      "reward_inr": 400,
+      "time": "SUNSET",
+      "weather": "CLEAR",
+      "intro": [
+        ["maya", "A retired clerk near the zoo has copies of the land papers.", "चिडियाखाना नजिकका एक सेवानिवृत्त कर्मचारीसँग जग्गाका कागजको प्रतिलिपि छ।"],
+        ["rohan", "Miss Tamang! Those papers belong to my company. I will be there first.", "मिस तामाङ! ती कागज मेरो कम्पनीका हुन्। म नै पहिले पुग्छु।"]
+      ],
+      "steps": [
+        {"type": "race", "from": "chowrasta", "to": "zoo", "who": "rohan", "kind": "sedan", "color": "e8e4da", "speed_ms": 8.0, "text": "Reach the zoo before Rohan Chettri"}
+      ],
+      "outro": [
+        ["maya", "Four tea gardens, four sellers, one buyer. Rohan Chettri.", "चार चिया बगान, चार बेच्ने, किन्ने एउटै। रोहन छेत्री।"],
+        ["maya", "And every payment is signed V.S. Vikram Singh. Follow the money.", "अनि हरेक भुक्तानीमा V.S. को सही। विक्रम सिंह। पैसाको बाटो पछ्याऔँ।"]
+      ]
+    },
+    {
+      "id": "last_box",
+      "title": "The Last Box",
+      "start": "mahakal",
+      "hero": "karan",
+      "reward_inr": 500,
+      "time": "SUNRISE",
+      "weather": "MISTY_FOG",
+      "intro": [
+        ["karan", "One more box to collect on Gandhi Road. This time I will look inside.", "गान्धी रोडबाट अझै एउटा बाकस उठाउनु छ। यसपालि म भित्र हेर्छु।"]
+      ],
+      "steps": [
+        {"type": "drive", "to": "chowrasta", "text": "Collect the box on Gandhi Road"},
+        {
+          "type": "lose_police",
+          "stars": 2,
+          "text": "Lose the police",
+          "lines": [
+            ["karan", "Cash. And a list of names. Some of them wear a uniform.", "पैसा। अनि नामहरूको सूची। कोही त वर्दी लगाउने पनि छन्।"],
+            ["vikram", "Officer, a taxi has stolen something of ours. You know what to do.", "अफिसर, एउटा ट्याक्सीले हाम्रो सामान चोर्‍यो। के गर्ने, तपाईंलाई थाहा छ।"]
+          ]
+        },
+        {"type": "drive", "to": "station", "text": "Take the box to Aarav at the station"}
+      ],
+      "outro": [
+        ["aarav", "My father's name is on this list. It is crossed out.", "यो सूचीमा मेरो बुबाको नाम छ। काटिएको छ।"],
+        ["karan", "Roshan carries the rest of the book. He leaves Ghoom tonight.", "खाताको बाँकी भाग रोशनसँग छ। ऊ आज राति घुमबाट निस्कन्छ।"]
+      ]
+    },
+    {
+      "id": "the_ledger",
+      "title": "The Black Ledger",
+      "start": "ghoom",
+      "hero": "aarav",
+      "reward_inr": 800,
+      "time": "NIGHT",
+      "weather": "HEAVY_FOG",
+      "intro": [
+        ["aarav", "There he is. Tonight you tell me what happened to my father, Roshan.", "ऊ त्यहाँ छ। मेरो बुबालाई के भयो, आज राति तिमीले भन्नुपर्छ, रोशन।"]
+      ],
+      "steps": [
+        {"type": "chase", "from": "ghoom", "to": "station", "who": "roshan", "kind": "jeep", "color": "2b2b30", "speed_ms": 9.5, "stars": 1, "text": "Catch Roshan. The police are on his side!"},
+        {
+          "type": "lose_police",
+          "stars": 2,
+          "text": "You have the pages. Lose the police",
+          "lines": [
+            ["roshan", "Take it! I only carry it. Nobody has ever seen the Director.", "लैजाऊ! म त बोक्ने मात्र हुँ। डाइरेक्टरलाई कसैले देखेको छैन।"]
+          ]
+        },
+        {"type": "drive", "to": "batasia", "text": "Drive to Batasia Loop"},
+        {"type": "talk", "to": "batasia", "text": "Show the pages to Maya", "who": "maya"}
+      ],
+      "outro": [
+        ["maya", "Rohan, Vikram, Roshan. All of them answer to one person. The Director.", "रोहन, विक्रम, रोशन। सबै एकै जनाको आदेश मान्छन्। डाइरेक्टर।"],
+        ["director", "Welcome home, Aarav. The hills remember everything. So do I.", "घरमा स्वागत छ, आरभ। पहाडले सबै कुरा सम्झन्छ। म पनि।"]
+      ]
+    }
+  ]
+}

@@ -1,38 +1,36 @@
-# Darjeeling: Shadows of the Hills
+# Darjeeling: Shadows of the Hills, Part I (1980-1990)
 
-A crime thriller by Darjeeling Web Studio, played on the real map of Darjeeling. The people, companies and events are invented.
+A crime drama by Darjeeling Web Studio, played on the real map of Darjeeling. The full plan is the studio's own story bible, version 1.0. This page tracks what the game contains.
 
-> In the hills, everyone has a story. Some fight for money, some for power, and some for the place they call home.
+> The hills remember everything.
 
-## People
-| Who | Role |
-|---|---|
-| Aarav Rai | Playable. Returns after his father's mysterious death |
-| Maya Tamang | Playable. Investigative journalist who follows the money |
-| Karan Gurung | Playable. Taxi operator who has unknowingly carried goods for the network |
-| Rohan Chettri | Public face of The Black Ledger |
-| Vikram Singh | Its financial operator |
-| Roshan Rai | Its street-level enforcer |
-| Nima Tamang | The Director. **Spoiler:** Chapter 1 shows this character only as "Unknown voice" |
+**Contains spoilers.**
 
-## Chapter 1: The Return (built)
-| Mission | Played as | What it reveals |
+## Rules from the plan
+- The people, companies and crimes are invented. Never blame them on real organisations, leaders or movements.
+- The political events of 1986-1988 are real. Show how they affect daily life, never as a gang plot.
+- No smartphones, internet, CCTV or modern organisations in the 1980s.
+
+## Built: 1980
+| Mission | Lead | Choice it remembers |
 |---|---|---|
-| The Return | Aarav | His father feared something called The Black Ledger |
-| The Black Jeep | Karan | Roshan has been using Karan's taxi |
-| Paper Trail | Maya | Rohan buys the tea gardens; Vikram signs the payments |
-| The Last Box | Karan | Some police are paid; Aarav's father is on the list, crossed out |
-| The Black Ledger | Aarav | Everyone answers to the Director |
+| A New Morning | Aarav | Join Pema at once, or ask Devendra first |
+| The First Assignment | Maya | Tell the editor where the names came from, or protect the man |
+| The First Ride | Karan | Keep the folded paper, or give it back |
 
-## Proposed next chapters (not built)
-2. **The Money**: Vikram's hidden businesses, the tea estates, rival gangs. Adds running a small business.
-3. **The Price**: betrayal and personal loss. Choices start to count.
-4. **The Director**: Nima is unmasked, then one of four endings.
+## Next: the rest of Act I (1981-1982)
+A Business Proposal, The Missing Passenger, The Photograph, A Family Dispute, The Delivery.
 
-## Endings (not built)
-| Ending | Proposed condition |
-|---|---|
-| The Truth | Evidence kept and handed to Maya |
-| The New Order | Aarav keeps the ledger for himself |
-| The Fall | Too little evidence, or the three no longer trust each other |
-| The Hills Remember | Every hidden clue found around the map |
+## Not built
+- Acts II to V, and the endings: The Truth, The New Order, The Fall, The Hills Remember (secret).
+- Interiors. Homes and offices are played outside the door.
+- 1980 buildings, vehicles and signs. The map uses present-day OpenStreetMap data.
+- Separate money, schedules and reputation for each lead.
+
+## Drafts
+`tests/data/story_drafts.json` holds five earlier missions with chases, a race and police escapes. They take place after Devendra's death, so they fit Act II, and they keep those systems tested.
+
+## To settle in the plan
+- It names "four major endings and one secret" but lists four in total.
+- The passenger disappears in 1981 in the mission list, and in 1983 in the storyline.
+- Is the 1981 passenger with the locked briefcase the same man as in The First Ride?

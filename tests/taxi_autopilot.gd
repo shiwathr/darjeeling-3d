@@ -2,7 +2,8 @@ extends SceneTree
 ## Plays taxi trips and story missions from start to finish with the real physics, to prove they can be completed.
 ## Run all:  godot4 --headless --fixed-fps 60 --path game -s ../tests/taxi_autopilot.gd
 ## Run one:  ... -s ../tests/taxi_autopilot.gd -- --trip=3
-## Story:    ... -s ../tests/taxi_autopilot.gd -- --story=2   (0 plays every mission)
+## Story:    ... -s ../tests/taxi_autopilot.gd -- --story=2   (0 plays every mission; --pick=1 takes the second choice)
+## Drafts:   ... -- --story=5 --drafts   (chases, races and police escapes that later acts will use)
 
 const MAX_TRIP_SEC := 1200.0
 const MAX_MISSION_SEC := 500.0
@@ -23,6 +24,8 @@ func _init() -> void:
 
 func _run() -> void:
 	var only := -1
+	if "--drafts" in OS.get_cmdline_user_args():
+		load("res://scripts/gameplay/story_missions.gd").use_file(ProjectSettings.globalize_path("res://").path_join("../tests/data/story_drafts.json"))
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--trip="):
 			only = int(arg.trim_prefix("--trip=")) - 1
@@ -180,7 +183,7 @@ func _run_story(only: int) -> void:
 	await physics_frame
 	_cruise_kmh = 46.0
 	var failed := 0
-	for i in (range(5) if only < 0 else [only]):
+	for i in (range(load("res://scripts/gameplay/story_missions.gd").count()) if only < 0 else [only]):
 		if not await _play_mission(world, i):
 			failed += 1
 	print("=== STORY AUTOPILOT: %d FAILED ===" % failed)
@@ -201,6 +204,7 @@ func _play_mission(world, index: int) -> bool:
 	var own = load("res://scripts/gameplay/route_guide.gd").new()
 	world.add_child(own)
 	var stops = load("res://scripts/gameplay/taxi_trips.gd")
+	var talk_sec := 0.0
 	var step := -1
 	var t := 0.0
 	var stuck := 0.0
@@ -227,14 +231,47 @@ func _play_mission(world, index: int) -> bool:
 		if OS.has_environment("AUTOPILOT_TRACE") and int(t) != int(t - dt):
 			var p: Vector3 = world.avatar_mgr.get_active_node().global_position
 			print("  %d s: %s, %.0f km/h at %.0f,%.1f,%.0f stars %d jeeps %d nearest %.0f hidden %.1f caught %.2f rival %s catch %.1f | %s" % [int(t), kind, v.speed_kmh, p.x, p.y, p.z, world.police.stars, world.police._jeeps.size(), world.police.nearest_jeep_m(), world.police._hidden_sec, world.police._caught, "%.0f m" % s.rival.global_position.distance_to(p) if s.rival != null else "-", s._catch, world.hud._mission_detail.text])
-		if kind == "walk":
+		if s._choosing:
+			world.hud._result_btns[1 if "--pick=1" in OS.get_cmdline_user_args() else 0].pressed.emit()
+			continue
+		if s._talking or s._use_left >= 0.0:
+			av.touch_move = Vector2.ZERO
+			v.touch_throttle = 0.0
+			v.touch_brake = 1.0
+			talk_sec += dt
+			if talk_sec > 1.0:  # Read a little, then press NEXT
+				talk_sec = 0.0
+				if s._talking:
+					s.press_action()
+			continue
+		var in_car: bool = kind == "use" and bool(s._step.get("in_car", false))
+		if kind in ["talk", "use", "photo"] and not in_car:
+			var goal: Vector3 = s.guide.target_pos if kind != "use" or s._step.has("at") else v.global_position
 			if not s.is_on_foot():
 				v.touch_throttle = 0.0
 				v.touch_reverse = false
 				v.touch_brake = 1.0 if v.speed_kmh > 3.0 else 0.0
 				s.press_action()
+			elif s._step_action() != "":
+				av.touch_move = Vector2.ZERO
+				s.press_action()
+			elif s.guide.route.size() > 1 and s.guide.flat_distance(av.global_position) > 30.0:
+				var g = s.guide
+				_walk_to(av, g.route[mini(g.route_i + 2, g.route.size() - 1)])
+				av.touch_sprint = true
 			else:
-				_walk_to(av, s._npc.global_position)
+				av.touch_sprint = false
+				# Too close for a photo: walk away from it, then turn round
+				var flat: float = s.guide.flat_distance(av.global_position)
+				if kind == "photo" and flat < 3.5:
+					_walk_to(av, av.global_position * 2.0 - goal)
+				else:
+					_walk_to(av, goal)
+			continue
+		if in_car and not s.is_on_foot():
+			v.touch_throttle = 0.0
+			v.touch_brake = 1.0
+			s.press_action()
 			continue
 		if s.is_on_foot():
 			_walk_to(av, v.global_position)
