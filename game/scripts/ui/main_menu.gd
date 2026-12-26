@@ -233,7 +233,7 @@ func _build_story_panel() -> void:
 	for i in range(StoryMissions.count()):
 		var mission := StoryMissions.get_mission(i)
 		var state := "Done" if StoryMissions.is_done(i) else ("" if StoryMissions.is_unlocked(i) else "Locked")
-		var b := _button("%d. %s   %s\nPlay as %s  ·  ₹%d" % [i + 1, String(mission["title"]), state, String(StoryMissions.character(String(mission["hero"]))["name"]), int(mission["reward_inr"])], 58, func(): _launch_story(i))
+		var b := _button("%d. %s (%s)   %s\nPlay as %s  ·  ₹%d" % [i + 1, String(mission["title"]), String(mission["year"]), state, String(StoryMissions.character(String(mission["hero"]))["name"]), int(mission["reward_inr"])], 58, func(): _launch_story(i))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = not StoryMissions.is_unlocked(i)
 		list.add_child(b)

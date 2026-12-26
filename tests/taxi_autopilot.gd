@@ -13,6 +13,12 @@ var _cruise_kmh: float = 30.0
 var _wedged_sec: float = 0.0
 var _reverse_sec: float = 0.0
 var _back_ups: int = 0
+var _turn_leg: int = 0  # 1 forward, -1 backward, 0 not turning round
+var _turn_side: float = 1.0
+var _turn_ticks: int = 0
+var _turn_still: int = 0
+var _turn_legs: int = 0
+var _turn_pause: float = 0.0
 var _walk_frames: int = 0
 var _walk_spot: Vector3 = Vector3.ZERO
 var _walk_turn: float = 0.0
@@ -62,6 +68,7 @@ func _drive(world, index: int) -> bool:
 	var stuck := 0.0
 	var resets := 0
 	_back_ups = 0
+	_turn_leg = 0
 	var length := 0.0
 	while results.is_empty() and t < MAX_TRIP_SEC:
 		await physics_frame
@@ -106,6 +113,9 @@ func _skip_ahead(world, skip_m: float) -> void:
 
 ## Back up for a moment when wedged against something, as a driver would at a tight switchback.
 func _back_up_if_wedged(v, dt: float) -> bool:
+	_turn_pause = maxf(0.0, _turn_pause - dt)
+	if _turn_leg != 0:
+		return false
 	if _reverse_sec > 0.0:
 		_reverse_sec -= dt
 		v.touch_reverse = _reverse_sec > 0.0
@@ -142,6 +152,8 @@ func _steer(guide, v) -> void:
 	var ahead := _along(route, seg, at, look + 9.0)
 	var local: Vector3 = v.global_transform.affine_inverse() * Vector3(aim.x, here.y, aim.y)
 	var angle: float = atan2(local.x, local.z)
+	if _turn_round(v, angle, guide.route_i <= 2):
+		return
 	v.touch_steer = clampf(angle * 2.5, -1.0, 1.0)
 	var bend: float = absf((aim - flat).angle_to(ahead - aim))
 	var dist: float = Vector2(here.x - guide.target_pos.x, here.z - guide.target_pos.z).length()
@@ -158,6 +170,34 @@ func _steer(guide, v) -> void:
 		want = 0.0
 	v.touch_throttle = clampf((want - v.speed_kmh) * 0.15, 0.0, 1.0)
 	v.touch_brake = clampf((v.speed_kmh - want) * 0.08, 0.0, 1.0) if v.speed_kmh > want + 2.0 else 0.0
+
+
+## Setting off the wrong way: a three-point turn, as a player would do it. Hairpins further on are just driven.
+func _turn_round(v, angle: float, setting_off: bool) -> bool:
+	if _turn_leg == 0:
+		if not setting_off or absf(angle) < 2.0 or v.speed_kmh > 15.0 or _turn_pause > 0.0:
+			return false
+		_turn_leg = 1
+		_turn_side = signf(angle)
+		_turn_ticks = 0
+		_turn_legs = 0
+	elif absf(angle) < 0.9 or _turn_legs > 8:  # Give up for a while where turning does not work
+		_turn_pause = 0.0 if absf(angle) < 0.9 else 15.0
+		_turn_leg = 0
+		v.touch_reverse = false
+		return false
+	_turn_ticks += 1
+	_turn_still = _turn_still + 1 if v.speed_kmh < 1.5 else 0
+	if _turn_still > 50 or _turn_ticks > 200:
+		_turn_leg = -_turn_leg
+		_turn_legs += 1
+		_turn_still = 0
+		_turn_ticks = 0
+	v.touch_reverse = _turn_leg < 0
+	v.touch_steer = _turn_side * _turn_leg
+	v.touch_throttle = 0.6 if _turn_leg > 0 else 0.0
+	v.touch_brake = 0.0 if _turn_leg > 0 else 0.6
+	return true
 
 
 func _along(route: PackedVector3Array, seg: int, from: Vector2, metres: float) -> Vector2:
@@ -212,6 +252,7 @@ func _play_mission(world, index: int) -> bool:
 	var notes: Array = []
 	var last_spot := Vector3.INF
 	_back_ups = 0
+	_turn_leg = 0
 	while outcome.is_empty() and t < MAX_MISSION_SEC:
 		await physics_frame
 		var dt := 1.0 / Engine.physics_ticks_per_second
@@ -237,7 +278,7 @@ func _play_mission(world, index: int) -> bool:
 		if s._talking or s._use_left >= 0.0:
 			av.touch_move = Vector2.ZERO
 			v.touch_throttle = 0.0
-			v.touch_brake = 1.0
+			v.touch_brake = 1.0 if v.speed_kmh > 3.0 else 0.0  # Holding the brake would reverse the car
 			talk_sec += dt
 			if talk_sec > 1.0:  # Read a little, then press NEXT
 				talk_sec = 0.0
@@ -270,7 +311,7 @@ func _play_mission(world, index: int) -> bool:
 			continue
 		if in_car and not s.is_on_foot():
 			v.touch_throttle = 0.0
-			v.touch_brake = 1.0
+			v.touch_brake = 1.0 if v.speed_kmh > 3.0 else 0.0  # Holding the brake would reverse the car
 			s.press_action()
 			continue
 		if s.is_on_foot():

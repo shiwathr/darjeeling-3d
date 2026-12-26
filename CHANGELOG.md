@@ -6,7 +6,7 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 
 ### Added
 - On-screen joystick for walking and steering. A controller's left stick now walks too.
-- Story mode, "Shadows of the Hills", set in 1980: a narrated opening and the first three missions, played as Aarav, Maya and Karan. The story, places and dialogue are in `game/data/story_missions.json`.
+- Story mode, "Shadows of the Hills": a narrated opening and all eight missions of Act I (1980-1982), played as Aarav, Maya and Karan. The story, places and dialogue are in `game/data/story_missions.json`.
 - Talking to people, hands-on jobs, film photographs, and choices the game remembers.
 - Switch between the three leads in free roam (`Tab` or the SWITCH button).
 - Get in and out of any parked car. Taking someone's car in front of a witness, or driving dangerously near people, brings the police.
@@ -18,6 +18,10 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - An autopilot test that drives every trip with the real car physics.
 
 ### Fixed
+- People in story missions could start talking before you reached them.
+- Whole buildings glowed white at night. Now only the windows light up.
+- Night was too dark to see people, and sunset was far too red.
+- Getting caught by the police restarted missions that have nothing to do with the police. It now only costs the fine.
 - People walked straight between junctions, through houses and below the road. They now keep to the edge of the road and jump clear of cars.
 - Road surfaces faced downwards: roads were invisible from above and cars drove on the ground beneath them.
 - Roads met at different heights at most junctions, by up to 10 m. They now join level.
