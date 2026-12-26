@@ -439,6 +439,54 @@ func _run_all() -> void:
 		root.add_child(bgm_embedded)
 		await process_frame
 		_assert(bgm_embedded.is_inside_tree() and bgm_embedded.visible, "Embedded MainMenu BgmPanel mounts cleanly")
+
+		# Admin YouTube & Google Drive shared BGM checks
+		var p_yt: Dictionary = bgm.parse_song_source("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+		var p_yt_short: Dictionary = bgm.parse_song_source("https://youtu.be/AbCdEf12345?si=test")
+		var p_gd: Dictionary = bgm.parse_song_source("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz12345/view?usp=sharing")
+		var p_gd_open: Dictionary = bgm.parse_song_source("https://drive.google.com/open?id=1ZyXwVuTsRqPoNmLkJiHgFeDcBa98765")
+		var p_url: Dictionary = bgm.parse_song_source("https://example.com/music/resham_firiri.mp3")
+		var p_bad: Dictionary = bgm.parse_song_source("not-a-valid-link")
+		_assert(bool(p_yt.get("ok")) and String(p_yt.get("sourceType")) == "youtube" and String(p_yt.get("sourceRef")) == "dQw4w9WgXcQ",
+			"Parsed standard YouTube watch URL")
+		_assert(bool(p_yt_short.get("ok")) and String(p_yt_short.get("sourceType")) == "youtube" and String(p_yt_short.get("sourceRef")) == "AbCdEf12345",
+			"Parsed youtu.be short URL")
+		_assert(bool(p_gd.get("ok")) and String(p_gd.get("sourceType")) == "gdrive" and String(p_gd.get("sourceRef")) == "1AbCdEfGhIjKlMnOpQrStUvWxYz12345",
+			"Parsed Google Drive /file/d/ share URL")
+		_assert(bool(p_gd_open.get("ok")) and String(p_gd_open.get("sourceType")) == "gdrive" and String(p_gd_open.get("sourceRef")) == "1ZyXwVuTsRqPoNmLkJiHgFeDcBa98765",
+			"Parsed Google Drive ?id= URL")
+		_assert(bool(p_url.get("ok")) and String(p_url.get("sourceType")) == "url", "Parsed direct HTTPS audio URL")
+		_assert(not bool(p_bad.get("ok")), "Rejected invalid BGM URL")
+
+		var om_node = root.get_node_or_null("OnlineManager")
+		var saved_owner: bool = bool(om_node.is_owner)
+		om_node.is_owner = false
+		bgm_embedded._refresh_state()
+		_assert(not bgm_embedded._admin_box.visible, "Non-admin players do not see Admin BGM publish box")
+		var non_adm_res: Dictionary = bgm.publish_shared_track("Test Song", "Artist", "https://youtu.be/AbCdEf12345")
+		_assert(not bool(non_adm_res.get("ok", false)), "Non-admin blocked from publishing shared BGM")
+
+		var p_gd_folder: Dictionary = bgm.parse_song_source("https://drive.google.com/drive/folders/1N-rg38xK1xxw6ZSi_jZrg3guZnVErQvN")
+		_assert(not bool(p_gd_folder.get("ok")) and "folder" in String(p_gd_folder.get("error", "")).to_lower(),
+			"Google Drive folder link returns clear file-link instruction")
+		var has_mist: bool = false
+		for bt in bgm.get_tracks():
+			if String(bt.get("sourceRef", "")) == "19VSUuIW8JrMkmZ8_yQI_Va5mBLK129Xr":
+				has_mist = true
+				break
+		_assert(has_mist, "Featured Google Drive track 'Darjeeling Mist' is loaded for everyone")
+
+		om_node.is_owner = true
+		bgm_embedded._refresh_state()
+		_assert(bgm_embedded._admin_box.visible, "Admin (shiwathr@gmail.com) sees YouTube/Drive publish box")
+		var adm_yt: Dictionary = bgm.publish_shared_track("Resham Firiri", "Darjeeling Folk", "https://youtu.be/AbCdEf12345")
+		var adm_gd: Dictionary = bgm.publish_shared_track("Himalayan Flute", "Studio", "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz12345/view")
+		_assert(bool(adm_yt.get("ok")) and bool(adm_gd.get("ok")) and bgm.get_tracks().size() >= 7,
+			"Admin published YouTube & Google Drive songs to shared playlist (%d tracks)" % bgm.get_tracks().size())
+		_assert(bgm.remove_shared_track(String(adm_yt["id"])) and bgm.remove_shared_track(String(adm_gd["id"])),
+			"Admin removed shared BGM tracks cleanly")
+		om_node.is_owner = saved_owner
+
 		bgm_embedded.queue_free()
 		await process_frame
 

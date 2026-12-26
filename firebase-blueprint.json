@@ -76,6 +76,20 @@
         "authorUid": "string (immutable)",
         "updatedAt": "timestamp"
       }
+    },
+    "SharedBgmTrack": {
+      "collection": "bgm_tracks/{trackId}",
+      "description": "Admin-published shared YouTube, Google Drive, or HTTPS audio songs for everyone to listen to.",
+      "fields": {
+        "id": "string (1..64)",
+        "title": "string (1..120)",
+        "artist": "string (0..100)",
+        "sourceType": "string enum: youtube | gdrive | url",
+        "sourceRef": "string (YouTube ID, Google Drive file ID, or https URL)",
+        "active": "bool",
+        "createdByUid": "string (immutable)",
+        "createdAt": "timestamp"
+      }
     }
   }
 }

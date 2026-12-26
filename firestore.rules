@@ -10,6 +10,7 @@ rules_version = '2';
 // - Collection taxi_scores/{userId} (taxi leaderboard, one per player) -> uid, displayName, score: int (1..1920, the most all 10 trips can pay), stars: int (1..30), trips: int (1..10), updatedAt (== request.time)
 //   Note: scores come from the game client, so treat them as casual, not proof.
 // - Collection world_buildings/{buildingId} (owner-curated shared digital-twin buildings; regular players keep local sandbox edits) -> safe id, name (non-blank), category, floors: int (1..10), width_m, depth_m, roof_style, color_idx: int (0..5), x/y/z, yaw_deg, source ('user_authored_edit'), authorUid, updatedAt (== request.time)
+// - Collection bgm_tracks/{trackId} (Admin-published shared background music; inactive tracks hidden from non-admins) -> safe id, title (1..120 non-blank), artist (0..100), sourceType ('youtube'|'gdrive'|'url'), sourceRef (1..500 non-blank, validated per sourceType), active: bool, createdByUid (immutable), createdAt (timestamp, == request.time on create, immutable)
 //
 // Access Matrix:
 // - players/{userId}: get/list: isAuthenticated(); create: isOwner && hasVerifiedEmail() && spawn bounds && uid match && updatedAt == request.time; update: isOwner && hasVerifiedEmail() && uid immutable && updatedAt == request.time && 3D speed/cooldown check; delete: isAdmin()
@@ -18,6 +19,7 @@ rules_version = '2';
 // - chest_finds/{findId}: get/list: isAuthenticated(); create: hasVerifiedEmail() && isValidChestFind && deterministic ID && active chest && exact int points && player profile & tight 3D proximity match; update: false; delete: isAdmin()
 // - taxi_scores/{userId}: get: isAuthenticated(); list: isAuthenticated() with limit <= 20; create/update: isOwner && hasVerifiedEmail() && isValidTaxiScore, score may only rise; delete: isOwner || isAdmin()
 // - world_buildings/{buildingId}: get/list: isAuthenticated(); create/update/delete: isAdmin() (owner-curated shared world)
+// - bgm_tracks/{trackId}: get: isAdmin() || (resource != null && active == true); list: (isAdmin() || (resource != null && active == true)) && request.query.limit <= 100; create/update/delete: isAdmin()
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -275,6 +277,38 @@ service cloud.firestore {
       allow update: if isAdmin()
         && areImmutableFieldsUnchanged(['id', 'authorUid', 'source'])
         && isValidBuilding(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    function isValidBgmTrack(d) {
+      return hasRequiredFields(['id', 'title', 'artist', 'sourceType', 'sourceRef', 'active', 'createdByUid', 'createdAt'])
+        && hasOnlyAllowedFields(['id', 'title', 'artist', 'sourceType', 'sourceRef', 'active', 'createdByUid', 'createdAt'])
+        && isSafeId(d.id)
+        && isNonBlankString(d.title, 120)
+        && d.artist is string && d.artist.size() <= 100
+        && d.sourceType is string && d.sourceType in ['youtube', 'gdrive', 'url']
+        && isNonBlankString(d.sourceRef, 500)
+        && (
+          (d.sourceType == 'youtube' && d.sourceRef.matches('^[a-zA-Z0-9_-]{6,20}$'))
+          || (d.sourceType == 'gdrive' && d.sourceRef.matches('^[a-zA-Z0-9_-]{10,80}$'))
+          || (d.sourceType == 'url' && d.sourceRef.matches('^https://.{5,490}$'))
+        )
+        && d.active is bool
+        && d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128
+        && d.createdAt is timestamp;
+    }
+
+    match /bgm_tracks/{trackId} {
+      allow get: if isAdmin() || (resource != null && resource.data.active == true);
+      allow list: if (isAdmin() || (resource != null && resource.data.active == true)) && request.query.limit <= 100;
+      allow create: if isAdmin()
+        && request.resource.data.id == trackId
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && isValidBgmTrack(request.resource.data);
+      allow update: if isAdmin()
+        && areImmutableFieldsUnchanged(['id', 'createdByUid', 'createdAt'])
+        && isValidBgmTrack(request.resource.data);
       allow delete: if isAdmin();
     }
 
