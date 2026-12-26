@@ -39,15 +39,7 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 				_build_sign_pillar(marker, mats)
 
 		# Readable floating label above landmark
-		var lbl := Label3D.new()
-		lbl.text = "%s\n(%.0f m)" % [nm, elev]
-		lbl.position = Vector3(0.0, 17.5 if lid == "peace_pagoda" else 13.5, 0.0)
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.font_size = 52
-		lbl.outline_size = 10
-		lbl.pixel_size = 0.042
-		lbl.modulate = Color(1.0, 0.94, 0.78)
-		lbl.visibility_range_begin = 60.0  # Up close the name would fill the screen
+		var lbl := PlaceLabelsOverlay.make_name("%s\n%.0f m" % [nm, elev], Vector3(0.0, 17.5 if lid == "peace_pagoda" else 13.5, 0.0), 1, Color(1.0, 0.94, 0.78))
 		marker.add_child(lbl)
 
 		root.add_child(marker)
@@ -80,8 +72,9 @@ static func _build_station(parent: Node3D, mats: MaterialLibrary, board_txt: Str
 	_box(parent, Vector3(5.6, 0.9, 0.18), Vector3(0.0, 4.2, 4.0), ymat)
 	var b_lbl := Label3D.new()
 	b_lbl.text = board_txt
-	b_lbl.font_size = 22
-	b_lbl.pixel_size = 0.012
+	b_lbl.font_size = 44
+	b_lbl.pixel_size = 0.009
+	b_lbl.outline_size = 0  # A black outline on black letters makes them unreadable
 	b_lbl.modulate = Color(0.08, 0.08, 0.08)
 	b_lbl.position = Vector3(0.0, 4.2, 4.12)
 	parent.add_child(b_lbl)

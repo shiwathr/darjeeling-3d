@@ -157,13 +157,13 @@ func _ready() -> void:
 		_connect_story()
 
 	chest_hunt.chest_found.connect(func(cname: String, pts: int):
-		hud.show_toast("FOUND %s! +%d pts!" % [cname, pts])
+		hud.show_toast("Found %s! +%d points" % [cname, pts])
 		hud.update_chests_panel()
 	)
 	OnlineManager.auth_changed.connect(func(s_in: bool, nm: String, is_own: bool):
 		hud.update_chests_panel()
 		if s_in:
-			hud.show_toast("Signed in: %s%s" % [nm, " [OWNER]" if is_own else ""])
+			hud.show_toast("Signed in: %s%s" % [nm, " (owner)" if is_own else ""])
 		else:
 			hud.show_toast("Signed out")
 	)
@@ -188,7 +188,7 @@ func _ready() -> void:
 			hud.set_taxi_layout(false)
 			place_labels.set_labels_visible(true)
 		hud.set_active_avatar(kind, lbl, skill_lbl, active_node)
-		hud.show_toast("Avatar: %s  |  Skill: %s [X]" % [lbl, skill_lbl])
+		hud.show_toast("%s  ·  Skill: %s [X]" % [lbl, skill_lbl])
 	)
 	avatar_mgr.avatar.skill_triggered.connect(func(lbl: String, skill_lbl: String):
 		hud.show_toast("%s used %s!" % [lbl, skill_lbl])
@@ -217,12 +217,12 @@ func _ready() -> void:
 	hud.owner_spawn_chest_pressed.connect(func(cn: String, ch: String, pts: int):
 		var active := avatar_mgr.get_active_node()
 		var created := OnlineManager.owner_spawn_chest(cn, ch, active.global_position + Vector3(3.0, 0.0, 3.0), pts)
-		hud.show_toast("Hid chest: %s" % String(created["name"]))
+		hud.show_toast("Chest hidden: %s" % String(created["name"]))
 		hud.update_chests_panel()
 	)
 	hud.owner_seed_chests_pressed.connect(func():
 		OnlineManager.owner_seed_default_chests()
-		hud.show_toast("Seeded 6 Darjeeling landmark chests!")
+		hud.show_toast("6 chests added")
 		hud.update_chests_panel()
 	)
 	hud.avatar_selected.connect(func(kind: int): avatar_mgr.switch_to(kind))
@@ -234,7 +234,7 @@ func _ready() -> void:
 	)
 	hud.headlights_pressed.connect(func():
 		vehicle.toggle_headlights()
-		hud.show_toast("Headlights ON" if vehicle.headlights_on else "Headlights OFF")
+		hud.show_toast("Headlights on" if vehicle.headlights_on else "Headlights off")
 	)
 	hud.ind_left_pressed.connect(func(): vehicle.toggle_indicator_left())
 	hud.ind_right_pressed.connect(func(): vehicle.toggle_indicator_right())
@@ -247,7 +247,7 @@ func _ready() -> void:
 		var active := avatar_mgr.get_active_node()
 		SaveManager.save_drive_state(active.global_position, rad_to_deg(active.global_rotation.y) - 180.0, vehicle.current_road_name, camera_rig.current_mode)
 		editor.save_edits()
-		hud.show_toast("Saved position & %d building edit(s)!" % editor.get_building_count())
+		hud.show_toast("Saved")
 	)
 	hud.main_menu_pressed.connect(func():
 		get_tree().paused = false
@@ -255,12 +255,12 @@ func _ready() -> void:
 	)
 	hud.editor_save_pressed.connect(func():
 		var ok := editor.save_edits()
-		hud.show_toast("Edits saved (%d buildings)" % editor.get_building_count() if ok else "Failed to save edits")
+		hud.show_toast("Buildings saved" if ok else "The buildings could not be saved")
 	)
 	hud.editor_export_pressed.connect(func():
 		var js := editor.export_edits_json()
 		DisplayServer.clipboard_set(js)
-		hud.show_toast("Exported %d building(s) JSON to clipboard!" % editor.get_building_count())
+		hud.show_toast("Buildings copied to the clipboard")
 	)
 	hud.editor_action.connect(_on_editor_action)
 
@@ -279,7 +279,7 @@ func _ready() -> void:
 	elif GameConfig.current_mode == GameConfig.GameMode.FREE_DRIVE:
 		avatar_mgr.switch_to(AvatarManager.AvatarType.EAGLE)
 		camera_rig.set_target(avatar_mgr.get_active_node(), true)
-		hud.show_toast("Soaring over %s as Eagle  |  X/Space: Thermal Boost, F/Q: Climb/Dive" % vehicle.current_road_name)
+		hud.show_toast(("You are an eagle over %s" if GameConfig.is_phone else "You are an eagle over %s. Space: flap, F: climb, Q: dive") % vehicle.current_road_name)
 	elif GameConfig.current_mode != GameConfig.GameMode.TAXI:
 		hud.show_toast("Welcome to Darjeeling (%s)" % vehicle.current_road_name)
 
@@ -408,13 +408,13 @@ func _toggle_bird_eye() -> void:
 		camera_rig.set_mode(CameraRig.Mode.CHASE)
 	else:
 		camera_rig.set_mode(CameraRig.Mode.BIRD_EYE)
-		hud.show_toast("Bird's-Eye View · Drag to pan, Pinch/Scroll to zoom")
+		hud.show_toast("Bird's-eye view. Drag to move, pinch or scroll to zoom")
 
 
 func _toggle_labels() -> void:
 	var vis := not place_labels.visible
 	place_labels.set_labels_visible(vis)
-	hud.show_toast("Place Names ON" if vis else "Place Names OFF")
+	hud.show_toast("Place names on" if vis else "Place names off")
 
 
 func _toggle_build_mode() -> void:
@@ -423,7 +423,7 @@ func _toggle_build_mode() -> void:
 	hud.set_editor_visible(on)
 	if on and camera_rig.current_mode != CameraRig.Mode.BIRD_EYE:
 		camera_rig.set_mode(CameraRig.Mode.BIRD_EYE)
-	hud.show_toast("Build Mode ON — Tap/click ground to add or select" if on else "Build Mode OFF")
+	hud.show_toast("Build mode on. Tap the ground to add a building" if on else "Build mode off")
 
 
 var _chests_open: bool = false
@@ -443,7 +443,7 @@ func _on_editor_action(act: String) -> void:
 		"floor_down": editor.modify_selected(-1)
 		"delete":
 			if editor.delete_selected():
-				hud.show_toast("Deleted authored building")
+				hud.show_toast("Building deleted")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -496,7 +496,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera_rig.cycle_mode()
 	elif event.is_action_pressed("headlights"):
 		vehicle.toggle_headlights()
-		hud.show_toast("Headlights ON" if vehicle.headlights_on else "Headlights OFF")
+		hud.show_toast("Headlights on" if vehicle.headlights_on else "Headlights off")
 	elif event.is_action_pressed("indicator_left"):
 		vehicle.toggle_indicator_left()
 	elif event.is_action_pressed("indicator_right"):
@@ -536,7 +536,7 @@ func _trigger_car_flare() -> void:
 	AudioManager.set_horn(true)
 	get_tree().create_timer(0.14).timeout.connect(func(): AudioManager.set_horn(false))
 	GameConfig.trigger_rumble(0.22, 0.32, 0.10)
-	hud.show_toast("Taxi: Signal Flare Fired!")
+	hud.show_toast("Signal flare fired!")
 
 
 func _process(delta: float) -> void:
@@ -557,7 +557,7 @@ func _process(delta: float) -> void:
 		var elev := WorldDatabase.world_to_elevation_m(active.global_position.y)
 		var temp_c := GameConfig.get_temperature_c(elev)
 		var ll := WorldDatabase.world_to_wgs84_approx(active.global_position)
-		var extra := vehicle.current_surface_name if avatar_mgr.current_type == AvatarManager.AvatarType.CAR else ("On foot" if _is_story() else "%s Avatar" % avatar_mgr.get_label())
+		var extra := vehicle.current_surface_name if avatar_mgr.current_type == AvatarManager.AvatarType.CAR else ("On foot" if _is_story() else avatar_mgr.get_label())
 		if env_ctrl != null and env_ctrl.is_snowing:
 			extra += " · SNOW"
 		hud.set_location_info("%s · %s" % [vehicle.current_road_name, extra], elev, ll, temp_c, GameConfig.wind_kmh)

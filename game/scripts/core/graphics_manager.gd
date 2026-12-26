@@ -5,7 +5,7 @@ signal preset_applied(preset: int)
 
 const PRESET_SPECS := {
 	GameConfig.GraphicsPreset.LOW: {
-		"label": "Low (Android Battery / 30+ FPS)",
+		"label": "Low",
 		"render_scale": 0.85,
 		"chunk_radius": 2,
 		"shadows_enabled": false,
@@ -16,7 +16,7 @@ const PRESET_SPECS := {
 		"fog_enabled": true,
 	},
 	GameConfig.GraphicsPreset.MEDIUM: {
-		"label": "Medium (Crisp Native HD)",
+		"label": "Medium",
 		"render_scale": 1.0,
 		"chunk_radius": 3,
 		"shadows_enabled": true,
@@ -27,7 +27,7 @@ const PRESET_SPECS := {
 		"fog_enabled": true,
 	},
 	GameConfig.GraphicsPreset.HIGH: {
-		"label": "High (PC 60 FPS / Supersampled)",
+		"label": "High",
 		"render_scale": 1.25,
 		"chunk_radius": 4,
 		"shadows_enabled": true,

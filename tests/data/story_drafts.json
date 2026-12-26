@@ -30,7 +30,7 @@
       "time": "DAY",
       "weather": "CLEAR",
       "intro": [
-        ["karan", "Aarav? I am Karan. I drove your father many times. I am sorry.", "आरभ? म करण हुँ। तिम्रो बुबालाई मैले धेरै पटक पुर्‍याएको छु। दुःख लाग्यो।"],
+        ["karan", "Aarav? I am Karan. I drove your father many times. I am sorry.", "आरव? म करण हुँ। तिम्रो बुबालाई मैले धेरै पटक पुर्‍याएको छु। दुःख लाग्यो।"],
         ["karan", "His old jeep is there. A journalist is waiting at the Municipality. Go.", "उहाँको पुरानो जीप त्यहीँ छ। नगरपालिकामा एक जना पत्रकार पर्खिरहेकी छन्। जाऊ।"]
       ],
       "steps": [
@@ -139,7 +139,7 @@
       ],
       "outro": [
         ["maya", "Rohan, Vikram, Roshan. All of them answer to one person. The Director.", "रोहन, विक्रम, रोशन। सबै एकै जनाको आदेश मान्छन्। डाइरेक्टर।"],
-        ["director", "Welcome home, Aarav. The hills remember everything. So do I.", "घरमा स्वागत छ, आरभ। पहाडले सबै कुरा सम्झन्छ। म पनि।"]
+        ["director", "Welcome home, Aarav. The hills remember everything. So do I.", "घरमा स्वागत छ, आरव। पहाडले सबै कुरा सम्झन्छ। म पनि।"]
       ]
     }
   ]

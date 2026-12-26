@@ -55,7 +55,7 @@ func setup(vehicle: VehicleBase) -> void:
 	_vehicle.bumped.connect(_on_bumped)
 	match GameConfig.current_mode:
 		GameConfig.GameMode.FREE_DRIVE:
-			emit_signal("mission_updated", "Free Drive", "Explore Darjeeling freely. Press T to drive a taxi trip.", 0.0)
+			emit_signal("mission_updated", "Free Drive", "Open the Menu to drive a taxi trip" if GameConfig.is_phone else "Press T to drive a taxi trip", 0.0)
 			emit_signal("route_changed", PackedVector2Array(), Vector2.ZERO, false)
 		GameConfig.GameMode.TAXI:
 			start_trip(GameConfig.taxi_trip_index)
@@ -106,7 +106,7 @@ func cancel_trip() -> void:
 	_phase = TaxiPhase.IDLE
 	guide.clear()
 	_passenger.visible = false
-	emit_signal("mission_updated", "Free Drive", "Press T to drive a taxi trip.", 0.0)
+	emit_signal("mission_updated", "Free Drive", "Open the Menu to drive a taxi trip" if GameConfig.is_phone else "Press T to drive a taxi trip", 0.0)
 
 
 ## Called when the player snaps back to the road: it shakes the passenger, so it can't be a free shortcut.
@@ -157,7 +157,7 @@ func _process(delta: float) -> void:
 			SaveManager.record_challenge_time(_challenge_timer)
 			guide.clear()
 			emit_signal("mission_completed", "Challenge Complete in %.1f s!" % _challenge_timer)
-			emit_signal("mission_updated", "Finished!", "Time: %.1f s — Press T for a taxi trip" % _challenge_timer, 0.0)
+			emit_signal("mission_updated", "Finished!", "Time: %.1f s" % _challenge_timer, 0.0)
 	elif _parking_active:
 		var dist := Vector2(_vehicle.global_position.x - _target_pos.x, _vehicle.global_position.z - _target_pos.z).length()
 		if dist < 5.0 and _vehicle.speed_kmh < 2.0:

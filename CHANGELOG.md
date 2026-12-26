@@ -19,6 +19,11 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
+- Phone screens: large driving buttons under the thumbs, one Menu for everything else, and windows that cover the controls instead of mixing with them.
+- Names in the town keep one readable size, never overlap, and no longer break up in the distance. The station and taxi signs can be read.
+- Empty boxes where the fonts lacked a symbol, keyboard hints on phones, and unclear wording across all menus.
+- Lists scroll when a finger drags them by a button.
+- The owner's tools and email address no longer show to other players.
 - People in story missions could start talking before you reached them.
 - Whole buildings glowed white at night. Now only the windows light up.
 - Night was too dark to see people, and sunset was far too red.

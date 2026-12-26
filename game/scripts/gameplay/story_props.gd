@@ -27,6 +27,7 @@ static func create(id: String) -> Node3D:
 			text.text = "TRADING CO.\nGODOWN"
 			text.font_size = 56
 			text.pixel_size = 0.0052
+			text.outline_size = 0
 			text.modulate = Color(0.92, 0.84, 0.62)
 			text.position = Vector3(0, 1.85, 0.06)
 			root.add_child(text)
