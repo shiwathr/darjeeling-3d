@@ -1,7 +1,8 @@
 class_name BuildingBuilder
 extends RefCounted
-## Generates Himalayan hill-town buildings from real OSM footprints with retaining plinths,
-## pitched corrugated roofs, flat terrace roofs, and batched per-color meshes for Android speed.
+## Generates realistic Himalayan hill-town architecture from real OSM footprints:
+## world-scale multi-story windowed facade UVs, night-lit emission windows, overhanging
+## corrugated GI tin roofs, stone masonry plinths, and building collision PhysicsMaterials.
 
 
 static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary) -> Node3D:
@@ -40,7 +41,7 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary)
 			continue
 
 		var base_y := float(b.get("base_y", 0.0))
-		var h := maxf(3.0, float(b.get("height_m", 7.5)))
+		var h := maxf(3.2, float(b.get("height_m", 7.5)))
 		var plinth_drop := clampf(float(b.get("plinth_drop_m", 4.0)), 1.5, 18.0)
 		var y_bot := base_y - plinth_drop
 		var y_top := base_y + h
@@ -53,41 +54,52 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary)
 		wall_used[f_idx] = true
 		roof_used[r_idx] = true
 
-		# Perimeter walls + downhill retaining plinth
+		var center_arr: Array = b.get("center", [0.0, base_y, 0.0])
+		var cx := float(center_arr[0])
+		var cz := float(center_arr[2])
+		var center2 := Vector2(cx, cz)
+
+		# Perimeter multi-story windowed walls + stone masonry retaining plinth
 		var n := poly2d.size()
+		var v_wall_top := h / 6.4  # 1 UV repeat = 2 stories (6.4m)
+		var v_plinth := plinth_drop / 3.8
 		for i in range(n):
 			var p0 := poly2d[i]
 			var p1 := poly2d[(i + 1) % n]
-			# Facade wall (base_y -> y_top)
+			var edge_len := p0.distance_to(p1)
+			var u_len := maxf(0.5, edge_len / 6.5)
+
 			var a := Vector3(p0.x, base_y, p0.y)
 			var c := Vector3(p1.x, base_y, p1.y)
 			var at := Vector3(p0.x, y_top, p0.y)
 			var ct := Vector3(p1.x, y_top, p1.y)
-			_add_double_quad(wt, a, c, at, ct)
+			_add_double_uv_quad(wt, at, ct, a, c, 0.0, u_len, 0.0, v_wall_top)
 
-			# Foundation/plinth skirt (y_bot -> base_y)
 			var ab := Vector3(p0.x, y_bot, p0.y)
 			var cb := Vector3(p1.x, y_bot, p1.y)
-			_add_double_quad(plinth_st, ab, cb, a, c)
+			_add_double_uv_quad(plinth_st, a, c, ab, cb, 0.0, maxf(0.5, edge_len / 5.0), 0.0, v_plinth)
 			has_plinth = true
 
-			# Simplified perimeter wall collision
 			col_faces.append(ab); col_faces.append(cb); col_faces.append(at)
 			col_faces.append(cb); col_faces.append(ct); col_faces.append(at)
 
-		# Roof geometry (pitched hip roof peak or flat terrace)
-		var center_arr: Array = b.get("center", [0.0, base_y, 0.0])
-		var cx := float(center_arr[0])
-		var cz := float(center_arr[2])
+		# Roof with realistic Himalayan rain-shedding overhang eaves (+0.38m)
 		if pitched and poly2d.size() <= 10:
-			var peak := Vector3(cx, y_top + clampf(h * 0.22, 1.1, 2.8), cz)
+			var peak := Vector3(cx, y_top + clampf(h * 0.24, 1.3, 3.1), cz)
 			for i in range(n):
 				var p0 := poly2d[i]
 				var p1 := poly2d[(i + 1) % n]
-				var v0 := Vector3(p0.x, y_top, p0.y)
-				var v1 := Vector3(p1.x, y_top, p1.y)
-				rt.add_vertex(v0); rt.add_vertex(v1); rt.add_vertex(peak)
-				rt.add_vertex(v1); rt.add_vertex(v0); rt.add_vertex(peak)
+				var e0 := p0 + (p0 - center2).normalized() * 0.38
+				var e1 := p1 + (p1 - center2).normalized() * 0.38
+				var v0 := Vector3(e0.x, y_top - 0.12, e0.y)
+				var v1 := Vector3(e1.x, y_top - 0.12, e1.y)
+				var ru := maxf(0.6, e0.distance_to(e1) / 3.2)
+				rt.set_uv(Vector2(0.0, 0.0)); rt.add_vertex(v0)
+				rt.set_uv(Vector2(ru, 0.0)); rt.add_vertex(v1)
+				rt.set_uv(Vector2(ru * 0.5, 1.6)); rt.add_vertex(peak)
+				rt.set_uv(Vector2(ru, 0.0)); rt.add_vertex(v1)
+				rt.set_uv(Vector2(0.0, 0.0)); rt.add_vertex(v0)
+				rt.set_uv(Vector2(ru * 0.5, 1.6)); rt.add_vertex(peak)
 		else:
 			for t in range(0, tris.size(), 3):
 				var p0 := poly2d[tris[t]]
@@ -96,12 +108,17 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary)
 				var v0 := Vector3(p0.x, y_top, p0.y)
 				var v1 := Vector3(p1.x, y_top, p1.y)
 				var v2 := Vector3(p2.x, y_top, p2.y)
-				rt.add_vertex(v0); rt.add_vertex(v1); rt.add_vertex(v2)
-				rt.add_vertex(v2); rt.add_vertex(v1); rt.add_vertex(v0)
+				rt.set_uv(Vector2(p0.x / 4.0, p0.y / 4.0)); rt.add_vertex(v0)
+				rt.set_uv(Vector2(p1.x / 4.0, p1.y / 4.0)); rt.add_vertex(v1)
+				rt.set_uv(Vector2(p2.x / 4.0, p2.y / 4.0)); rt.add_vertex(v2)
+				rt.set_uv(Vector2(p2.x / 4.0, p2.y / 4.0)); rt.add_vertex(v2)
+				rt.set_uv(Vector2(p1.x / 4.0, p1.y / 4.0)); rt.add_vertex(v1)
+				rt.set_uv(Vector2(p0.x / 4.0, p0.y / 4.0)); rt.add_vertex(v0)
 
 	for i in range(wall_tools.size()):
 		if wall_used[i]:
 			wall_tools[i].generate_normals()
+			wall_tools[i].generate_tangents()
 			var mi := MeshInstance3D.new()
 			mi.name = "Walls_%d" % i
 			mi.mesh = wall_tools[i].commit()
@@ -111,6 +128,7 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary)
 	for i in range(roof_tools.size()):
 		if roof_used[i]:
 			roof_tools[i].generate_normals()
+			roof_tools[i].generate_tangents()
 			var mi := MeshInstance3D.new()
 			mi.name = "Roofs_%d" % i
 			mi.mesh = roof_tools[i].commit()
@@ -119,6 +137,7 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary)
 
 	if has_plinth:
 		plinth_st.generate_normals()
+		plinth_st.generate_tangents()
 		var pmi := MeshInstance3D.new()
 		pmi.name = "Plinths"
 		pmi.mesh = plinth_st.commit()
@@ -131,6 +150,7 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary)
 		body.name = "BuildingCollision"
 		body.collision_layer = 4
 		body.collision_mask = 0
+		body.physics_material_override = mats.phys_building
 		var shape := ConcavePolygonShape3D.new()
 		shape.set_faces(col_faces)
 		var cs := CollisionShape3D.new()
@@ -141,8 +161,16 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary)
 	return root
 
 
-static func _add_double_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
-	st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
-	st.add_vertex(b); st.add_vertex(d); st.add_vertex(c)
-	st.add_vertex(c); st.add_vertex(b); st.add_vertex(a)
-	st.add_vertex(c); st.add_vertex(d); st.add_vertex(b)
+static func _add_double_uv_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, u0: float, u1: float, v0: float, v1: float) -> void:
+	st.set_uv(Vector2(u0, v0)); st.add_vertex(a)
+	st.set_uv(Vector2(u1, v0)); st.add_vertex(b)
+	st.set_uv(Vector2(u0, v1)); st.add_vertex(c)
+	st.set_uv(Vector2(u1, v0)); st.add_vertex(b)
+	st.set_uv(Vector2(u1, v1)); st.add_vertex(d)
+	st.set_uv(Vector2(u0, v1)); st.add_vertex(c)
+	st.set_uv(Vector2(u0, v1)); st.add_vertex(c)
+	st.set_uv(Vector2(u1, v0)); st.add_vertex(b)
+	st.set_uv(Vector2(u0, v0)); st.add_vertex(a)
+	st.set_uv(Vector2(u0, v1)); st.add_vertex(c)
+	st.set_uv(Vector2(u1, v1)); st.add_vertex(d)
+	st.set_uv(Vector2(u1, v0)); st.add_vertex(b)

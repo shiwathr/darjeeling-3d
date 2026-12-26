@@ -1,7 +1,7 @@
 class_name MaterialLibrary
 extends RefCounted
-## Shared material library for DARJEELING 3D.
-## Reuses materials across all streamed chunks to keep Android draw calls low.
+## Shared PBR material & PhysicsMaterial library for DARJEELING 3D.
+## Loads original tileable albedo/normal/emission maps and reuses them across all chunks.
 
 var terrain_mat: StandardMaterial3D
 var asphalt_main_mat: StandardMaterial3D
@@ -14,98 +14,213 @@ var street_light_pole_mat: StandardMaterial3D
 var street_light_bulb_mat: StandardMaterial3D
 var tree_trunk_mat: StandardMaterial3D
 var tree_foliage_mat: StandardMaterial3D
+var tree_foliage_dark_mat: StandardMaterial3D
 var window_mat: StandardMaterial3D
 var roof_mats: Array[StandardMaterial3D] = []
 var facade_mats: Array[StandardMaterial3D] = []
 var landmark_post_mat: StandardMaterial3D
 var landmark_accent_mat: StandardMaterial3D
+var landmark_white_mat: StandardMaterial3D
+var landmark_gold_mat: StandardMaterial3D
+var landmark_timber_mat: StandardMaterial3D
+var landmark_green_mat: StandardMaterial3D
+var prayer_flag_mats: Array[StandardMaterial3D] = []
+var snow_peak_mat: StandardMaterial3D
+
+## Physical surface materials for realistic mountain tire grip and barrier glances
+var phys_road_main: PhysicsMaterial
+var phys_road_minor: PhysicsMaterial
+var phys_pedestrian: PhysicsMaterial
+var phys_terrain: PhysicsMaterial
+var phys_barrier: PhysicsMaterial
+var phys_building: PhysicsMaterial
+
+
+func _load_tex(path: String) -> Texture2D:
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	return null
 
 
 func _init() -> void:
+	# --- PhysicsMaterials ---
+	phys_road_main = PhysicsMaterial.new()
+	phys_road_main.friction = 0.94
+	phys_road_main.rough = true
+	phys_road_main.bounce = 0.01
+
+	phys_road_minor = PhysicsMaterial.new()
+	phys_road_minor.friction = 0.80
+	phys_road_minor.rough = true
+	phys_road_minor.bounce = 0.02
+
+	phys_pedestrian = PhysicsMaterial.new()
+	phys_pedestrian.friction = 0.72
+	phys_pedestrian.bounce = 0.02
+
+	phys_terrain = PhysicsMaterial.new()
+	phys_terrain.friction = 0.62
+	phys_terrain.rough = true
+	phys_terrain.bounce = 0.05
+
+	phys_barrier = PhysicsMaterial.new()
+	phys_barrier.friction = 0.42
+	phys_barrier.bounce = 0.16
+
+	phys_building = PhysicsMaterial.new()
+	phys_building.friction = 0.55
+	phys_building.bounce = 0.10
+
+	# --- Load generated PBR textures ---
+	var t_asph_a := _load_tex("res://assets/textures/asphalt_albedo.png")
+	var t_asph_n := _load_tex("res://assets/textures/asphalt_normal.png")
+	var t_stone_a := _load_tex("res://assets/textures/stone_wall_albedo.png")
+	var t_stone_n := _load_tex("res://assets/textures/stone_wall_normal.png")
+	var t_fac_a := _load_tex("res://assets/textures/facade_windows_albedo.png")
+	var t_fac_n := _load_tex("res://assets/textures/facade_windows_normal.png")
+	var t_fac_e := _load_tex("res://assets/textures/facade_windows_emission.png")
+	var t_roof_a := _load_tex("res://assets/textures/tin_roof_albedo.png")
+	var t_roof_n := _load_tex("res://assets/textures/tin_roof_normal.png")
+	var t_terr_a := _load_tex("res://assets/textures/terrain_detail_albedo.png")
+	var t_terr_n := _load_tex("res://assets/textures/terrain_detail_normal.png")
+	var t_cobb_a := _load_tex("res://assets/textures/cobble_albedo.png")
+	var t_cobb_n := _load_tex("res://assets/textures/cobble_normal.png")
+
+	# --- Terrain ---
 	terrain_mat = StandardMaterial3D.new()
 	terrain_mat.vertex_color_use_as_albedo = true
+	terrain_mat.albedo_texture = t_terr_a
+	if t_terr_n != null:
+		terrain_mat.normal_enabled = true
+		terrain_mat.normal_texture = t_terr_n
+		terrain_mat.normal_scale = 0.85
 	terrain_mat.roughness = 0.94
 	terrain_mat.metallic = 0.0
 
+	# --- Main & Minor Asphalt Roads ---
 	asphalt_main_mat = StandardMaterial3D.new()
-	asphalt_main_mat.albedo_color = Color(0.16, 0.17, 0.19)
+	asphalt_main_mat.albedo_color = Color(0.95, 0.95, 0.97)
+	asphalt_main_mat.albedo_texture = t_asph_a
+	if t_asph_n != null:
+		asphalt_main_mat.normal_enabled = true
+		asphalt_main_mat.normal_texture = t_asph_n
+		asphalt_main_mat.normal_scale = 0.95
 	asphalt_main_mat.roughness = 0.82
-	asphalt_main_mat.metallic = 0.05
+	asphalt_main_mat.metallic = 0.04
 
 	asphalt_minor_mat = StandardMaterial3D.new()
-	asphalt_minor_mat.albedo_color = Color(0.24, 0.24, 0.25)
-	asphalt_minor_mat.roughness = 0.88
+	asphalt_minor_mat.albedo_color = Color(1.0, 0.96, 0.88)
+	asphalt_minor_mat.albedo_texture = t_asph_a
+	if t_asph_n != null:
+		asphalt_minor_mat.normal_enabled = true
+		asphalt_minor_mat.normal_texture = t_asph_n
+		asphalt_minor_mat.normal_scale = 1.1
+	asphalt_minor_mat.roughness = 0.90
 	asphalt_minor_mat.metallic = 0.02
 
+	# --- Mall Road / Pedestrian Flagstones ---
 	pedestrian_mat = StandardMaterial3D.new()
-	pedestrian_mat.albedo_color = Color(0.56, 0.52, 0.46)
-	pedestrian_mat.roughness = 0.92
+	pedestrian_mat.albedo_color = Color(0.96, 0.92, 0.86)
+	pedestrian_mat.albedo_texture = t_cobb_a
+	if t_cobb_n != null:
+		pedestrian_mat.normal_enabled = true
+		pedestrian_mat.normal_texture = t_cobb_n
+		pedestrian_mat.normal_scale = 0.9
+	pedestrian_mat.roughness = 0.90
 
 	lane_line_mat = StandardMaterial3D.new()
-	lane_line_mat.albedo_color = Color(0.92, 0.86, 0.62)
-	lane_line_mat.roughness = 0.65
+	lane_line_mat.albedo_color = Color(0.94, 0.84, 0.42)
+	lane_line_mat.roughness = 0.62
 
+	# --- Himalayan Stone Retaining Walls ---
 	retaining_wall_mat = StandardMaterial3D.new()
-	retaining_wall_mat.albedo_color = Color(0.36, 0.35, 0.33)
+	retaining_wall_mat.albedo_color = Color(0.95, 0.94, 0.92)
+	retaining_wall_mat.albedo_texture = t_stone_a
+	if t_stone_n != null:
+		retaining_wall_mat.normal_enabled = true
+		retaining_wall_mat.normal_texture = t_stone_n
+		retaining_wall_mat.normal_scale = 1.25
 	retaining_wall_mat.roughness = 0.95
 
 	guardrail_mat = StandardMaterial3D.new()
-	guardrail_mat.albedo_color = Color(0.68, 0.71, 0.74)
-	guardrail_mat.metallic = 0.55
-	guardrail_mat.roughness = 0.42
+	guardrail_mat.albedo_color = Color(0.72, 0.75, 0.78)
+	guardrail_mat.metallic = 0.62
+	guardrail_mat.roughness = 0.38
 
 	street_light_pole_mat = StandardMaterial3D.new()
-	street_light_pole_mat.albedo_color = Color(0.20, 0.23, 0.26)
-	street_light_pole_mat.metallic = 0.6
+	street_light_pole_mat.albedo_color = Color(0.16, 0.21, 0.20)
+	street_light_pole_mat.metallic = 0.65
+	street_light_pole_mat.roughness = 0.42
 
 	street_light_bulb_mat = StandardMaterial3D.new()
-	street_light_bulb_mat.albedo_color = Color(1.0, 0.88, 0.62)
+	street_light_bulb_mat.albedo_color = Color(1.0, 0.88, 0.58)
 	street_light_bulb_mat.emission_enabled = true
-	street_light_bulb_mat.emission = Color(1.0, 0.82, 0.48)
+	street_light_bulb_mat.emission = Color(1.0, 0.78, 0.40)
 	street_light_bulb_mat.emission_energy_multiplier = 0.2
 
+	# --- Himalayan Cryptomeria / Deodar Cedar Vegetation ---
 	tree_trunk_mat = StandardMaterial3D.new()
-	tree_trunk_mat.albedo_color = Color(0.28, 0.20, 0.14)
-	tree_trunk_mat.roughness = 0.95
+	tree_trunk_mat.albedo_color = Color(0.26, 0.17, 0.11)
+	tree_trunk_mat.roughness = 0.96
 
 	tree_foliage_mat = StandardMaterial3D.new()
-	tree_foliage_mat.albedo_color = Color(0.14, 0.28, 0.16)
-	tree_foliage_mat.roughness = 0.88
+	tree_foliage_mat.albedo_color = Color(0.14, 0.30, 0.16)
+	tree_foliage_mat.roughness = 0.86
+
+	tree_foliage_dark_mat = StandardMaterial3D.new()
+	tree_foliage_dark_mat.albedo_color = Color(0.09, 0.21, 0.12)
+	tree_foliage_dark_mat.roughness = 0.90
 
 	window_mat = StandardMaterial3D.new()
 	window_mat.albedo_color = Color(0.16, 0.24, 0.32)
-	window_mat.roughness = 0.18
-	window_mat.metallic = 0.25
+	window_mat.roughness = 0.16
+	window_mat.metallic = 0.28
 
-	# Authentic Darjeeling colonial & hillside painted facade palette
+	# --- Darjeeling Multi-Story Painted Facades (with Window PBR + Night Emission!) ---
 	var facades := [
-		Color(0.86, 0.82, 0.73),  # Warm Himalayan cream
-		Color(0.76, 0.48, 0.38),  # Terracotta plaster
-		Color(0.82, 0.70, 0.44),  # Ochre gold
-		Color(0.62, 0.72, 0.76),  # Misty hill blue
-		Color(0.78, 0.79, 0.76),  # Stone off-white
-		Color(0.66, 0.56, 0.50),  # Weathered rose-grey
+		Color(0.92, 0.86, 0.76),  # Warm Himalayan cream
+		Color(0.84, 0.54, 0.42),  # Terracotta plaster
+		Color(0.90, 0.76, 0.48),  # Ochre gold
+		Color(0.68, 0.79, 0.84),  # Misty hill blue
+		Color(0.86, 0.87, 0.83),  # Stone off-white
+		Color(0.74, 0.62, 0.55),  # Weathered rose-grey
 	]
 	for c in facades:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
-		m.roughness = 0.88
+		m.albedo_texture = t_fac_a
+		if t_fac_n != null:
+			m.normal_enabled = true
+			m.normal_texture = t_fac_n
+			m.normal_scale = 0.95
+		if t_fac_e != null:
+			m.emission_enabled = false
+			m.emission_texture = t_fac_e
+			m.emission = Color(1.0, 0.84, 0.52)
+			m.emission_energy_multiplier = 0.0
+		m.roughness = 0.86
 		facade_mats.append(m)
 
-	# Classic corrugated GI tin pitched roof colors of Darjeeling
+	# --- Corrugated GI Tin Pitched Roofs ---
 	var roofs := [
-		Color(0.16, 0.33, 0.24),  # Darjeeling green tin
-		Color(0.49, 0.21, 0.18),  # Oxide red tin
-		Color(0.24, 0.31, 0.38),  # Slate blue tin
-		Color(0.40, 0.42, 0.43),  # Galvanized grey
+		Color(0.20, 0.42, 0.29),  # Darjeeling heritage green tin
+		Color(0.58, 0.23, 0.19),  # Oxide red tin
+		Color(0.26, 0.36, 0.46),  # Slate blue tin
+		Color(0.52, 0.54, 0.56),  # Galvanized steel
 	]
 	for c in roofs:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
-		m.roughness = 0.62
-		m.metallic = 0.35
+		m.albedo_texture = t_roof_a
+		if t_roof_n != null:
+			m.normal_enabled = true
+			m.normal_texture = t_roof_n
+			m.normal_scale = 1.1
+		m.roughness = 0.52
+		m.metallic = 0.42
 		roof_mats.append(m)
 
+	# --- Landmark Architectural Materials ---
 	landmark_post_mat = StandardMaterial3D.new()
 	landmark_post_mat.albedo_color = Color(0.55, 0.14, 0.12)
 	landmark_post_mat.roughness = 0.6
@@ -116,22 +231,65 @@ func _init() -> void:
 	landmark_accent_mat.emission = Color(0.95, 0.72, 0.18)
 	landmark_accent_mat.emission_energy_multiplier = 0.35
 
+	landmark_white_mat = StandardMaterial3D.new()
+	landmark_white_mat.albedo_color = Color(0.95, 0.94, 0.91)
+	landmark_white_mat.roughness = 0.72
+
+	landmark_gold_mat = StandardMaterial3D.new()
+	landmark_gold_mat.albedo_color = Color(0.92, 0.72, 0.18)
+	landmark_gold_mat.metallic = 0.88
+	landmark_gold_mat.roughness = 0.24
+
+	landmark_timber_mat = StandardMaterial3D.new()
+	landmark_timber_mat.albedo_color = Color(0.32, 0.20, 0.12)
+	landmark_timber_mat.roughness = 0.86
+
+	landmark_green_mat = StandardMaterial3D.new()
+	landmark_green_mat.albedo_color = Color(0.11, 0.33, 0.22)
+	landmark_green_mat.roughness = 0.62
+
+	# Traditional Himalayan Lungta Prayer Flag Colors (Blue, White, Red, Green, Yellow)
+	for fc in [
+		Color(0.14, 0.38, 0.82),
+		Color(0.94, 0.94, 0.92),
+		Color(0.84, 0.18, 0.16),
+		Color(0.16, 0.56, 0.24),
+		Color(0.94, 0.78, 0.14),
+	]:
+		var pm := StandardMaterial3D.new()
+		pm.albedo_color = fc
+		pm.roughness = 0.82
+		pm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		prayer_flag_mats.append(pm)
+
+	# Distant Kanchenjunga snow-capped ridge silhouette
+	snow_peak_mat = StandardMaterial3D.new()
+	snow_peak_mat.albedo_color = Color(0.86, 0.90, 0.95)
+	snow_peak_mat.roughness = 0.92
+	snow_peak_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
 
 func apply_weather(is_rain: bool, is_night: bool) -> void:
 	if is_rain:
-		asphalt_main_mat.roughness = 0.22
-		asphalt_main_mat.metallic = 0.22
+		asphalt_main_mat.roughness = 0.20
+		asphalt_main_mat.metallic = 0.26
 		asphalt_minor_mat.roughness = 0.32
-		asphalt_minor_mat.metallic = 0.15
-		terrain_mat.roughness = 0.62
+		asphalt_minor_mat.metallic = 0.16
+		pedestrian_mat.roughness = 0.38
+		terrain_mat.roughness = 0.60
 	else:
 		asphalt_main_mat.roughness = 0.82
-		asphalt_main_mat.metallic = 0.05
-		asphalt_minor_mat.roughness = 0.88
+		asphalt_main_mat.metallic = 0.04
+		asphalt_minor_mat.roughness = 0.90
 		asphalt_minor_mat.metallic = 0.02
+		pedestrian_mat.roughness = 0.90
 		terrain_mat.roughness = 0.94
 
-	street_light_bulb_mat.emission_energy_multiplier = 3.2 if is_night else 0.15
+	street_light_bulb_mat.emission_energy_multiplier = 4.2 if is_night else 0.15
 	window_mat.emission_enabled = is_night
 	window_mat.emission = Color(0.98, 0.78, 0.45)
-	window_mat.emission_energy_multiplier = 0.55 if is_night else 0.0
+	window_mat.emission_energy_multiplier = 0.65 if is_night else 0.0
+	for fm in facade_mats:
+		if fm.emission_texture != null:
+			fm.emission_enabled = is_night
+			fm.emission_energy_multiplier = 1.65 if is_night else 0.0

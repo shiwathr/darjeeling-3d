@@ -1,6 +1,7 @@
 class_name TerrainBuilder
 extends RefCounted
-## Builds seamless 250m x 250m heightfield terrain chunks with collision and slope coloring.
+## Builds seamless 250m x 250m heightfield terrain chunks with PBR detail UVs,
+## slope-based vertex colors, and realistic hillside PhysicsMaterial collision.
 
 
 static func build_chunk(chunk_data: Dictionary, mats: MaterialLibrary) -> Node3D:
@@ -20,10 +21,11 @@ static func build_chunk(chunk_data: Dictionary, mats: MaterialLibrary) -> Node3D
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Precompute slope-based vertex colors for rich Himalayan hillside readability
 	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
 	var colors := PackedColorArray()
 	verts.resize(res * res)
+	uvs.resize(res * res)
 	colors.resize(res * res)
 
 	for j in range(res):
@@ -33,6 +35,7 @@ static func build_chunk(chunk_data: Dictionary, mats: MaterialLibrary) -> Node3D
 			var pz := z0 + float(j) * step
 			var py := float(heights[idx])
 			verts[idx] = Vector3(px, py, pz)
+			uvs[idx] = Vector2(px / 14.0, pz / 14.0)
 
 	for j in range(res):
 		for i in range(res):
@@ -46,22 +49,20 @@ static func build_chunk(chunk_data: Dictionary, mats: MaterialLibrary) -> Node3D
 			var sz := absf(h_d - h_u) / (step * 2.0)
 			var slope := sqrt(sx * sx + sz * sz)
 
-			# Blend lush Darjeeling hillside grass -> mossy pine forest -> exposed slate rock on steep slopes
-			var grass := Color(0.22, 0.34, 0.19)
-			var dark_forest := Color(0.14, 0.25, 0.15)
-			var slate_rock := Color(0.35, 0.34, 0.33)
-			var tea_olive := Color(0.28, 0.38, 0.18)
+			var grass := Color(0.24, 0.37, 0.20)
+			var dark_forest := Color(0.14, 0.26, 0.15)
+			var slate_rock := Color(0.36, 0.35, 0.34)
+			var tea_olive := Color(0.30, 0.42, 0.19)
 
 			var elev_t := clampf((h_c + 400.0) / 700.0, 0.0, 1.0)
 			var base_col := tea_olive.lerp(dark_forest, elev_t)
-			var rock_t := clampf((slope - 0.38) / 0.45, 0.0, 1.0)
-			var final_col := base_col.lerp(grass, 0.25).lerp(slate_rock, rock_t)
-			# Subtle ridge-to-valley micro variation
-			var noise_v := sin(verts[idx].x * 0.035) * cos(verts[idx].z * 0.031) * 0.035
+			var rock_t := clampf((slope - 0.36) / 0.42, 0.0, 1.0)
+			var final_col := base_col.lerp(grass, 0.28).lerp(slate_rock, rock_t)
+			var noise_v := sin(verts[idx].x * 0.032) * cos(verts[idx].z * 0.028) * 0.04
 			colors[idx] = Color(
-				clampf(final_col.r + noise_v, 0.05, 0.9),
-				clampf(final_col.g + noise_v, 0.05, 0.9),
-				clampf(final_col.b + noise_v * 0.7, 0.05, 0.9)
+				clampf(final_col.r + noise_v, 0.05, 0.92),
+				clampf(final_col.g + noise_v, 0.05, 0.92),
+				clampf(final_col.b + noise_v * 0.7, 0.05, 0.92)
 			)
 
 	for j in range(res - 1):
@@ -71,16 +72,16 @@ static func build_chunk(chunk_data: Dictionary, mats: MaterialLibrary) -> Node3D
 			var i01 := (j + 1) * res + i
 			var i11 := (j + 1) * res + (i + 1)
 
-			# Triangle 1 (CCW upward normal)
-			st.set_color(colors[i00]); st.add_vertex(verts[i00])
-			st.set_color(colors[i10]); st.add_vertex(verts[i10])
-			st.set_color(colors[i01]); st.add_vertex(verts[i01])
-			# Triangle 2
-			st.set_color(colors[i10]); st.add_vertex(verts[i10])
-			st.set_color(colors[i11]); st.add_vertex(verts[i11])
-			st.set_color(colors[i01]); st.add_vertex(verts[i01])
+			st.set_uv(uvs[i00]); st.set_color(colors[i00]); st.add_vertex(verts[i00])
+			st.set_uv(uvs[i10]); st.set_color(colors[i10]); st.add_vertex(verts[i10])
+			st.set_uv(uvs[i01]); st.set_color(colors[i01]); st.add_vertex(verts[i01])
+
+			st.set_uv(uvs[i10]); st.set_color(colors[i10]); st.add_vertex(verts[i10])
+			st.set_uv(uvs[i11]); st.set_color(colors[i11]); st.add_vertex(verts[i11])
+			st.set_uv(uvs[i01]); st.set_color(colors[i01]); st.add_vertex(verts[i01])
 
 	st.generate_normals()
+	st.generate_tangents()
 	var mesh := st.commit()
 
 	var mi := MeshInstance3D.new()
@@ -90,11 +91,11 @@ static func build_chunk(chunk_data: Dictionary, mats: MaterialLibrary) -> Node3D
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 
-	# Static terrain collision
 	var body := StaticBody3D.new()
 	body.name = "TerrainCollision"
 	body.collision_layer = 1
 	body.collision_mask = 0
+	body.physics_material_override = mats.phys_terrain
 	var col := CollisionShape3D.new()
 	col.shape = mesh.create_trimesh_shape()
 	body.add_child(col)

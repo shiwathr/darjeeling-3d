@@ -20,13 +20,18 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 
 	_body_mat = StandardMaterial3D.new()
 	_body_mat.albedo_color = paint.get("body", Color(0.08, 0.28, 0.62))
-	_body_mat.metallic = 0.35
-	_body_mat.roughness = 0.30
+	_body_mat.metallic = 0.42
+	_body_mat.roughness = 0.22
+	_body_mat.clearcoat_enabled = true
+	_body_mat.clearcoat = 0.85
+	_body_mat.clearcoat_roughness = 0.14
 
 	_roof_mat = StandardMaterial3D.new()
 	_roof_mat.albedo_color = paint.get("roof", Color(0.95, 0.91, 0.78))
-	_roof_mat.metallic = 0.12
-	_roof_mat.roughness = 0.36
+	_roof_mat.metallic = 0.16
+	_roof_mat.roughness = 0.30
+	_roof_mat.clearcoat_enabled = true
+	_roof_mat.clearcoat = 0.65
 
 	var trim_mat := StandardMaterial3D.new()
 	trim_mat.albedo_color = Color(0.08, 0.09, 0.10)
@@ -43,9 +48,9 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 	dash_mat.roughness = 0.85
 
 	var chrome_mat := StandardMaterial3D.new()
-	chrome_mat.albedo_color = Color(0.80, 0.82, 0.84)
-	chrome_mat.metallic = 0.85
-	chrome_mat.roughness = 0.22
+	chrome_mat.albedo_color = Color(0.84, 0.86, 0.88)
+	chrome_mat.metallic = 0.90
+	chrome_mat.roughness = 0.18
 
 	_headlight_mat = _emissive_mat(Color(0.96, 0.95, 0.86), Color(1.0, 0.96, 0.82), 0.2)
 	_brake_mat = _emissive_mat(Color(0.55, 0.08, 0.08), Color(1.0, 0.12, 0.08), 0.1)
@@ -56,17 +61,44 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 	# Lower body chassis
 	_add_box("ChassisLower", Vector3(1.52, 0.62, 3.55), Vector3(0.0, 0.62, 0.0), _body_mat)
 	# Hood slight raise
-	_add_box("Hood", Vector3(1.44, 0.12, 0.95), Vector3(0.0, 0.95, 1.18), _body_mat)
+	_add_box("Hood", Vector3(1.44, 0.12, 0.95), Vector3(0.0, 0.95, 1.18), _body_mat, Vector3(0.04, 0.0, 0.0))
 	# Tall-boy roof panel
 	_add_box("Roof", Vector3(1.40, 0.14, 2.28), Vector3(0.0, 1.59, -0.28), _roof_mat)
 	# Waistline accent stripe
 	_add_box("WaistStripe", Vector3(1.54, 0.06, 3.45), Vector3(0.0, 0.82, 0.0), _roof_mat)
+
+	# Classic Darjeeling hill-taxi chrome roof luggage carrier rack
+	for rx in [-0.56, 0.56]:
+		_add_box("RackRail", Vector3(0.04, 0.05, 1.38), Vector3(rx, 1.74, -0.62), chrome_mat)
+		for rz in [-1.18, -0.62, -0.06]:
+			_add_box("RackPost", Vector3(0.04, 0.11, 0.04), Vector3(rx, 1.69, rz), trim_mat)
+	for rz in [-1.24, -0.92, -0.60, -0.28, 0.02]:
+		_add_box("RackCross", Vector3(1.12, 0.03, 0.04), Vector3(0.0, 1.72, rz), chrome_mat)
 
 	# Cabin pillars (A, B, C) leaving open windscreen for first-person cockpit view
 	for sx in [-0.67, 0.67]:
 		_add_box("PillarA", Vector3(0.09, 0.68, 0.10), Vector3(sx, 1.25, 0.78), _roof_mat, Vector3(-0.32, 0.0, 0.0))
 		_add_box("PillarB", Vector3(0.09, 0.68, 0.11), Vector3(sx, 1.26, -0.20), trim_mat)
 		_add_box("PillarC", Vector3(0.11, 0.68, 0.22), Vector3(sx, 1.26, -1.32), _roof_mat)
+		# Door handles & mudflaps
+		_add_box("HandleF", Vector3(0.04, 0.04, 0.14), Vector3(sx * 1.15, 0.86, 0.16), trim_mat)
+		_add_box("HandleR", Vector3(0.04, 0.04, 0.14), Vector3(sx * 1.15, 0.86, -0.78), trim_mat)
+		_add_box("MudflapF", Vector3(0.22, 0.20, 0.03), Vector3(sx * 1.04, 0.24, 0.85), trim_mat)
+		_add_box("MudflapR", Vector3(0.22, 0.22, 0.03), Vector3(sx * 1.04, 0.24, -1.52), trim_mat)
+
+	# Windshield wipers
+	_add_box("WiperL", Vector3(0.46, 0.03, 0.03), Vector3(-0.26, 0.99, 0.88), trim_mat, Vector3(0.0, 0.0, 0.12))
+	_add_box("WiperR", Vector3(0.46, 0.03, 0.03), Vector3(0.26, 0.99, 0.88), trim_mat, Vector3(0.0, 0.0, 0.12))
+
+	# Exhaust tailpipe
+	var exhaust := MeshInstance3D.new()
+	var em := CylinderMesh.new()
+	em.top_radius = 0.04; em.bottom_radius = 0.04; em.height = 0.26; em.radial_segments = 10
+	exhaust.mesh = em
+	exhaust.position = Vector3(-0.46, 0.26, -1.84)
+	exhaust.rotation.x = PI * 0.5
+	exhaust.material_override = chrome_mat
+	add_child(exhaust)
 
 	# Tinted windscreen & side/rear windows
 	_add_box("Windscreen", Vector3(1.28, 0.60, 0.04), Vector3(0.0, 1.25, 0.76), glass_mat, Vector3(-0.32, 0.0, 0.0))
@@ -74,11 +106,13 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 	_add_box("SideGlassL", Vector3(0.03, 0.52, 1.98), Vector3(-0.68, 1.26, -0.26), glass_mat)
 	_add_box("SideGlassR", Vector3(0.03, 0.52, 1.98), Vector3(0.68, 1.26, -0.26), glass_mat)
 
-	# Front & rear bumpers, grille & side mirrors
+	# Front & rear bumpers, grille, fog lamps & side mirrors
 	_add_box("FrontBumper", Vector3(1.56, 0.24, 0.18), Vector3(0.0, 0.42, 1.79), trim_mat)
 	_add_box("RearBumper", Vector3(1.56, 0.24, 0.18), Vector3(0.0, 0.42, -1.79), trim_mat)
 	_add_box("FrontGrille", Vector3(0.86, 0.20, 0.05), Vector3(0.0, 0.72, 1.78), trim_mat)
 	_add_box("GrilleBar", Vector3(0.84, 0.04, 0.06), Vector3(0.0, 0.74, 1.79), chrome_mat)
+	_add_box("FogL", Vector3(0.16, 0.10, 0.05), Vector3(-0.56, 0.44, 1.87), _ind_l_mat)
+	_add_box("FogR", Vector3(0.16, 0.10, 0.05), Vector3(0.56, 0.44, 1.87), _ind_r_mat)
 	_add_box("MirrorL", Vector3(0.18, 0.11, 0.09), Vector3(-0.84, 1.04, 0.64), trim_mat)
 	_add_box("MirrorR", Vector3(0.18, 0.11, 0.09), Vector3(0.84, 1.04, 0.64), trim_mat)
 

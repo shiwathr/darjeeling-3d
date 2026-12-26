@@ -23,6 +23,8 @@ var touch_handbrake: bool = false
 
 ## External modifiers
 var wet_grip_multiplier: float = 1.0
+var surface_grip_multiplier: float = 1.0
+var current_surface_name: String = "Main Asphalt"
 var current_road_name: String = "Hill Cart Road"
 
 ## Lighting & driver state
@@ -31,6 +33,8 @@ var indicator_left_on: bool = false
 var indicator_right_on: bool = false
 var _blink_timer: float = 0.0
 var _blink_state: bool = false
+var _exhaust_particles: CPUParticles3D
+var _prev_speed_ms: float = 0.0
 
 ## Telemetry
 var speed_kmh: float = 0.0
@@ -53,7 +57,8 @@ var _headlights: Array[SpotLight3D] = []
 func _ready() -> void:
 	mass = 980.0
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0.0, -0.22, 0.05)
+	center_of_mass = Vector3(0.0, -0.24, 0.06)
+	body_entered.connect(_on_body_entered)
 
 	for child in get_children():
 		if child is VehicleWheel3D:
@@ -70,8 +75,66 @@ func _ready() -> void:
 		for h in _visuals.find_children("HeadlightBeam*", "SpotLight3D", true, false):
 			_headlights.append(h as SpotLight3D)
 
+	# Lightweight cool-mountain exhaust steam puff
+	_exhaust_particles = CPUParticles3D.new()
+	_exhaust_particles.name = "ExhaustSteam"
+	_exhaust_particles.position = Vector3(-0.46, 0.26, -1.98)
+	_exhaust_particles.amount = 14
+	_exhaust_particles.lifetime = 0.65
+	_exhaust_particles.direction = Vector3(0.0, 0.35, -1.0)
+	_exhaust_particles.spread = 18.0
+	_exhaust_particles.initial_velocity_min = 0.6
+	_exhaust_particles.initial_velocity_max = 1.4
+	var pmesh := SphereMesh.new()
+	pmesh.radius = 0.11; pmesh.height = 0.22; pmesh.radial_segments = 6; pmesh.rings = 4
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.86, 0.89, 0.92, 0.26)
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmesh.material = pmat
+	_exhaust_particles.mesh = pmesh
+	_exhaust_particles.emitting = true
+	add_child(_exhaust_particles)
+
 	apply_wet_grip(GameConfig.weather_preset == GameConfig.WeatherPreset.RAIN)
 	_apply_lights(false)
+
+
+func _on_body_entered(_body: Node) -> void:
+	var impact := absf(linear_velocity.length() - _prev_speed_ms)
+	if impact > 1.8:
+		GameConfig.trigger_rumble(clampf(impact * 0.10, 0.2, 0.8), clampf(impact * 0.14, 0.3, 1.0), 0.14)
+
+
+func _update_surface_physics() -> void:
+	var new_surface := current_surface_name
+	var new_mult := surface_grip_multiplier
+	for w in _wheels:
+		var cb := w.get_contact_body()
+		if cb != null:
+			var bn := cb.name
+			if bn.begins_with("MainRoad"):
+				new_surface = "Main Asphalt"
+				new_mult = 1.0
+				break
+			elif bn.begins_with("MinorRoad"):
+				new_surface = "Minor Road"
+				new_mult = 0.88
+				break
+			elif bn.begins_with("Terrain"):
+				new_surface = "Hillside Soil/Grass"
+				new_mult = 0.68
+				break
+	if new_surface != current_surface_name or not is_equal_approx(new_mult, surface_grip_multiplier):
+		current_surface_name = new_surface
+		surface_grip_multiplier = new_mult
+		_refresh_wheel_friction()
+
+
+func _refresh_wheel_friction() -> void:
+	var total := wet_grip_multiplier * surface_grip_multiplier
+	for w in _wheels:
+		w.wheel_friction_slip = (3.5 if w.use_as_traction else 3.2) * total
 
 
 func _physics_process(delta: float) -> void:
@@ -162,6 +225,8 @@ func _physics_process(delta: float) -> void:
 		_blink_timer = 0.0
 		_blink_state = not _blink_state
 
+	_update_surface_physics()
+	_prev_speed_ms = linear_velocity.length()
 	_update_visuals(brake_in > 0.05 or hb_in, is_reversing)
 	AudioManager.set_engine_state(speed_kmh, maxf(throttle_in, brake_in * 0.4 if is_reversing else 0.0))
 	AudioManager.set_horn(Input.is_action_pressed("horn"))
@@ -191,8 +256,7 @@ static func apply_steering_curve(raw_val: float) -> float:
 
 func apply_wet_grip(is_rain: bool) -> void:
 	wet_grip_multiplier = 0.72 if is_rain else 1.0
-	for w in _wheels:
-		w.wheel_friction_slip = (3.4 if w.use_as_traction else 3.1) * wet_grip_multiplier
+	_refresh_wheel_friction()
 
 
 func toggle_headlights() -> void:

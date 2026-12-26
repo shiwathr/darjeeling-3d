@@ -166,6 +166,37 @@ func _run_all() -> void:
 		gc.trigger_rumble(0.4, 0.6, 0.1)
 		_assert(true, "GameConfig.trigger_rumble safe with zero controllers attached")
 
+		# 13. PBR textures, architectural landmarks, Kanchenjunga, and physics materials
+		var tex_files := [
+			"asphalt_albedo.png", "asphalt_normal.png", "stone_wall_albedo.png",
+			"stone_wall_normal.png", "facade_windows_albedo.png", "facade_windows_normal.png",
+			"facade_windows_emission.png", "tin_roof_albedo.png", "tin_roof_normal.png",
+			"terrain_detail_albedo.png", "terrain_detail_normal.png", "cobble_albedo.png", "cobble_normal.png"
+		]
+		var missing_tex: Array = []
+		for tf in tex_files:
+			if not ResourceLoader.exists("res://assets/textures/" + tf):
+				missing_tex.append(tf)
+		_assert(missing_tex.is_empty(), "All 13 PBR textures present in res://assets/textures (missing: %s)" % str(missing_tex))
+
+		var lm_root: Node = world.streamer.get_node_or_null("DarjeelingLandmarks")
+		_assert(lm_root != null and lm_root.get_node_or_null("LM_darjeeling_station") != null
+			and lm_root.get_node_or_null("LM_peace_pagoda") != null
+			and lm_root.get_node_or_null("LM_batasia_loop") != null
+			and lm_root.get_node_or_null("LM_chowrasta") != null,
+			"Architectural Darjeeling landmarks built at real OSM coordinates")
+
+		var kanch: Node = world.streamer.get_node_or_null("KanchenjungaRange")
+		_assert(kanch != null and kanch.get_child_count() >= 5, "Kanchenjunga snow-peak horizon range present")
+
+		var t_cols: Array = world.streamer.find_children("TerrainCollision", "StaticBody3D", true, false)
+		var has_t_pmat: bool = t_cols.size() > 0 and t_cols[0].physics_material_override != null
+		_assert(has_t_pmat, "TerrainCollision uses hillside PhysicsMaterial")
+		var r_cols: Array = world.streamer.find_children("MainRoadCollision", "StaticBody3D", true, false)
+		var has_r_pmat: bool = r_cols.size() > 0 and r_cols[0].physics_material_override != null
+		_assert(has_r_pmat, "MainRoadCollision uses asphalt PhysicsMaterial")
+		_assert(v.contact_monitor and v.max_contacts_reported >= 2, "PlayerTaxi monitors barrier/building contacts for impact physics")
+
 	# Cleanup
 	world.queue_free()
 	await process_frame

@@ -147,6 +147,15 @@ func apply_atmosphere() -> void:
 
 	if _mats != null:
 		_mats.apply_weather(is_rain, is_night)
+		match tp:
+			GameConfig.TimePreset.DAY:
+				_mats.snow_peak_mat.albedo_color = Color(0.88, 0.92, 0.97)
+			GameConfig.TimePreset.SUNRISE:
+				_mats.snow_peak_mat.albedo_color = Color(1.0, 0.78, 0.68)
+			GameConfig.TimePreset.SUNSET:
+				_mats.snow_peak_mat.albedo_color = Color(0.95, 0.64, 0.54)
+			GameConfig.TimePreset.NIGHT:
+				_mats.snow_peak_mat.albedo_color = Color(0.16, 0.22, 0.34)
 
 	if _target != null and _target.has_method("apply_wet_grip"):
 		_target.call("apply_wet_grip", is_rain)

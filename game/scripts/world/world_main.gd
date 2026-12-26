@@ -154,7 +154,7 @@ func _process(delta: float) -> void:
 			vehicle.current_road_name = String(nr["road_name"])
 		var elev := WorldDatabase.world_to_elevation_m(vehicle.global_position.y)
 		var ll := WorldDatabase.world_to_wgs84_approx(vehicle.global_position)
-		hud.set_location_info(vehicle.current_road_name, elev, ll)
+		hud.set_location_info("%s · %s" % [vehicle.current_road_name, vehicle.current_surface_name], elev, ll)
 
 
 func _reset_to_nearest_road() -> void:
