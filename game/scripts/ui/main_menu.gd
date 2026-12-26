@@ -128,6 +128,9 @@ func _build_menu() -> void:
 	tree_exiting.connect(func(): OnlineManager.auth_changed.disconnect(on_auth_changed))
 	iv.add_child(auth_lbl)
 	iv.add_child(auth_btn)
+	if GraphicsManager.on_android:  # Signing in goes through the web page, which the app doesn't have
+		auth_lbl.text = "Your progress is saved on this phone"
+		auth_btn.visible = false
 	iv.add_child(_label("Map © OpenStreetMap contributors (ODbL 1.0)\nElevation: AWS Open Data Terrain Tiles", 13, Color(0.70, 0.76, 0.80)))
 
 	_build_trips_panel()
@@ -193,6 +196,17 @@ func _open_board() -> void:
 
 
 ## Opens one panel, or closes it when it is already open.
+## Android's back button closes the open list first, then leaves the game.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	for key in _panels:
+		if _panels[key].visible:
+			_show_panel(key)
+			return
+	get_tree().quit()
+
+
 func _show_panel(id: String) -> void:
 	var opened := false
 	for key in _panels:
@@ -296,7 +310,7 @@ func _refresh_board() -> void:
 		"failed":
 			lines.append("The leaderboard isn't available right now.")
 		_:
-			lines.append("Sign in with Google to see everyone's scores.")
+			lines.append("The leaderboard is on the website for now." if GraphicsManager.on_android else "Sign in with Google to see everyone's scores.")
 	_board_lbl.text = "\n".join(lines)
 
 
@@ -321,6 +335,15 @@ func _build_settings_panel() -> void:
 	traffic_chk.button_pressed = GameConfig.traffic_enabled
 	traffic_chk.toggled.connect(func(v_on: bool): GameConfig.traffic_enabled = v_on)
 	sv.add_child(traffic_chk)
+	var stats_chk := CheckButton.new()
+	stats_chk.text = "Show speed test numbers"
+	stats_chk.button_pressed = bool(SaveManager.data["show_stats"])
+	stats_chk.toggled.connect(func(v_on: bool):
+		SaveManager.data["show_stats"] = v_on
+		SaveManager.save_settings()
+		GraphicsManager.show_stats(v_on)
+	)
+	sv.add_child(stats_chk)
 	var vib_chk := CheckButton.new()
 	vib_chk.text = "Gamepad vibration"
 	vib_chk.button_pressed = GameConfig.gamepad_vibration

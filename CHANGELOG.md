@@ -19,6 +19,9 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
+- The town no longer freezes the game while it loads: map pieces are built on a background thread (not on the web, which has no threads).
+- Android: back button, pausing when another app opens, an app icon, and frame-rate, traffic and people limits for Low, Medium and High.
+- Settings has "Show speed test numbers" for testing on real phones.
 - On foot, the person faces where the joystick points instead of spinning, and the camera follows gently.
 - Phone screens: large driving buttons under the thumbs, one Menu for everything else, and windows that cover the controls instead of mixing with them.
 - Names in the town keep one readable size, never overlap, and no longer break up in the distance. The station and taxi signs can be read.

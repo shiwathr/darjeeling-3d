@@ -376,15 +376,15 @@ func _set_atmosphere(time_preset: int, weather_preset: int) -> void:
 		vehicle.toggle_headlights()
 
 
-const SLOW_FPS := 22.0
+const LEAST_SCALE := 0.5
 const FPS_WINDOW_SEC := 5.0
 var _fps_time: float = -FPS_WINDOW_SEC  # Ignore the first seconds while the world loads
 var _fps_frames: int = 0
 
 
-## Steps graphics down on devices that can't keep up, unless the player picked a level themselves.
+## Makes the picture simpler on devices that can't keep up. A level the player picked stays, only less sharp.
 func _watch_frame_rate(delta: float) -> void:
-	if _paused or bool(SaveManager.data["graphics_chosen"]) or DisplayServer.get_name() == "headless":
+	if _paused or DisplayServer.get_name() == "headless":
 		return
 	_fps_time += delta
 	if _fps_time < 0.0:
@@ -395,12 +395,12 @@ func _watch_frame_rate(delta: float) -> void:
 	var fps := _fps_frames / _fps_time
 	_fps_time = 0.0
 	_fps_frames = 0
-	if fps >= SLOW_FPS:
+	if fps >= GraphicsManager.slow_fps():
 		return
-	if GameConfig.graphics_preset > GameConfig.GraphicsPreset.LOW:
+	if GameConfig.graphics_preset > GameConfig.GraphicsPreset.LOW and not bool(SaveManager.data["graphics_chosen"]):
 		GraphicsManager.apply_preset((GameConfig.graphics_preset - 1) as GameConfig.GraphicsPreset, env_ctrl.sun, camera_rig.camera)
-	elif get_viewport().scaling_3d_scale > 0.6:
-		get_viewport().scaling_3d_scale = 0.6
+	elif get_viewport().scaling_3d_scale > LEAST_SCALE:
+		get_viewport().scaling_3d_scale = maxf(LEAST_SCALE, get_viewport().scaling_3d_scale - 0.1)
 
 
 func _toggle_bird_eye() -> void:
@@ -574,6 +574,16 @@ func _reset_to_nearest_road() -> void:
 	else:
 		active.global_position = rp + Vector3(0.0, 12.0 if avatar_mgr.current_type == AvatarManager.AvatarType.EAGLE else 1.1, 0.0)
 	hud.show_toast("Reset to %s" % (String(nr["road_name"]) if bool(nr.get("found", false)) else "start"))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:  # Android's back button or swipe
+		var ev := InputEventAction.new()
+		ev.action = "pause"
+		ev.pressed = true
+		Input.parse_input_event(ev)
+	elif what == NOTIFICATION_APPLICATION_PAUSED and hud != null and not get_tree().paused:
+		_toggle_pause()  # A phone call, or another app on top
 
 
 func _toggle_pause() -> void:

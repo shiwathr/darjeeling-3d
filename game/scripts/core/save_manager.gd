@@ -18,6 +18,7 @@ var data: Dictionary = {
 	"show_touch_controls": true,
 	"controller_pref_v2": false,
 	"graphics_chosen": false,
+	"show_stats": false,
 	"spent_inr": 0,
 	"taxi_trips": {},
 	"story_finished": [],

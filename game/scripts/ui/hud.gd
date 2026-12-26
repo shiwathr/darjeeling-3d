@@ -770,6 +770,7 @@ func _build_ui() -> void:
 	_auth_hud_btn = Button.new(); _auth_hud_btn.text = "Sign in with Google"
 	_auth_hud_btn.pressed.connect(func(): emit_signal("google_auth_pressed"))
 	cv.add_child(_auth_hud_btn)
+	_auth_hud_btn.visible = not GraphicsManager.on_android
 
 	_chest_list_lbl = Label.new()
 	_chest_list_lbl.add_theme_font_size_override("font_size", 13)

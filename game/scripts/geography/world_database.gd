@@ -10,6 +10,7 @@ var road_graph: Dictionary = {}
 var minimap_roads: Array = []
 var chunk_index_map: Dictionary = {}
 var _chunk_cache: Dictionary = {}
+var _cache_lock := Mutex.new()  # The town is built on a background thread
 
 var chunk_size_m: float = 250.0
 var terrain_res: int = 25
@@ -60,18 +61,26 @@ func has_chunk(cx: int, cz: int) -> bool:
 
 func load_chunk_data(cx: int, cz: int) -> Dictionary:
 	var key := get_chunk_key(cx, cz)
-	if _chunk_cache.has(key):
-		return _chunk_cache[key]
+	_cache_lock.lock()
+	var cached: Dictionary = _chunk_cache.get(key, {})
+	_cache_lock.unlock()
+	if not cached.is_empty():
+		return cached
 	if not chunk_index_map.has(key):
 		return {}
 	var path := String(chunk_index_map[key]["file"])
 	var data := _read_json_dict(path)
 	if not data.is_empty():
 		# Keep cache bounded for mid-range Android memory budgets
-		if _chunk_cache.size() > 64:
-			var oldest: Variant = _chunk_cache.keys()[0]
-			_chunk_cache.erase(oldest)
-		_chunk_cache[key] = data
+		_cache_lock.lock()
+		if _chunk_cache.has(key):
+			data = _chunk_cache[key]  # The other thread was quicker
+		else:
+			if _chunk_cache.size() > 64:
+				var oldest: Variant = _chunk_cache.keys()[0]
+				_chunk_cache.erase(oldest)
+			_chunk_cache[key] = data
+		_cache_lock.unlock()
 	return data
 
 

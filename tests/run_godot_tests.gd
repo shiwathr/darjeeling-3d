@@ -504,6 +504,19 @@ func _check_taxi_game(world) -> void:
 	_assert(save.buy_paint(1) and save.owns_paint(1) and save.get_wallet_inr() == 700, "Buying a livery unlocks it and takes the money")
 	_assert(not save.buy_paint(1) and save.get_wallet_inr() == 700, "An owned livery isn't charged twice")
 
+	# A piece needed at once while the background thread is still building it
+	var st = world.streamer
+	st.force_load_around(trips.stop_pos("batasia") if trips.stop_pos("batasia") != Vector3.ZERO else Vector3(900, 0, 900), 0)
+	st.force_load_around(st._target_node.global_position, 1)
+	for i in range(3):
+		st._last_chunk = Vector2i(-9999, -9999)
+		st._process(0.0)
+		if st._task >= 0:
+			var piece: Vector2i = st._task_piece
+			st._load_chunk(piece)
+			_assert(st._task < 0 and st._loaded_chunks.has("%d_%d" % [piece.x, piece.y]), "A half-built map piece can be finished at once")
+			break
+
 	# Roads must be visible and solid from above
 	var station: Vector3 = trips.stop_pos("station")
 	world.streamer.force_load_around(station, 0)
