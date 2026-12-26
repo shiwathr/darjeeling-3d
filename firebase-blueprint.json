@@ -1,0 +1,81 @@
+{
+  "projectId": "triple-element-86t0w",
+  "databaseId": "darjeeling-3d-db",
+  "ownerEmail": "shiwathr@gmail.com",
+  "authProviders": ["google.com"],
+  "entities": {
+    "PlayerPresence": {
+      "collection": "players/{userId}",
+      "description": "Public PII-free presence state for signed-in players exploring Darjeeling 3D.",
+      "fields": {
+        "uid": "string (required, immutable, == auth.uid)",
+        "displayName": "string (1..80 chars)",
+        "avatarType": "string enum: car | man | dog | cat | eagle",
+        "x": "number (-6000..6000)",
+        "y": "number (-1500..2500)",
+        "z": "number (-6000..6000)",
+        "yaw": "number (-360..360)",
+        "updatedAt": "timestamp"
+      }
+    },
+    "UserPrivate": {
+      "collection": "users_private/{userId}",
+      "description": "Private owner/admin-only user profile containing verified email.",
+      "fields": {
+        "uid": "string (required, immutable)",
+        "email": "string (valid email, immutable)",
+        "isOwnerAccount": "bool (false unless shiwathr@gmail.com verified)",
+        "updatedAt": "timestamp"
+      }
+    },
+    "TreasureChest": {
+      "collection": "chests/{chestId}",
+      "description": "Owner-placed shared Treasure Chests hidden across real Darjeeling locations.",
+      "fields": {
+        "id": "string (1..64)",
+        "name": "string (1..100)",
+        "hint": "string (0..240)",
+        "x": "number (-6000..6000)",
+        "y": "number (-1500..2500)",
+        "z": "number (-6000..6000)",
+        "rewardPoints": "number (10..1000)",
+        "active": "bool",
+        "createdByUid": "string (immutable)",
+        "createdAt": "timestamp"
+      }
+    },
+    "ChestFind": {
+      "collection": "chest_finds/{findId}",
+      "description": "Immutable discovery proof with deterministic ID <chestId>_<uid> powering the live leaderboard.",
+      "fields": {
+        "chestId": "string (1..64, must exist in chests)",
+        "uid": "string (immutable, == auth.uid)",
+        "displayName": "string (1..80)",
+        "avatarType": "string enum: car | man | dog | cat | eagle",
+        "points": "number (matches chests/{chestId}.rewardPoints)",
+        "foundAt": "timestamp"
+      }
+    },
+    "SharedBuilding": {
+      "collection": "world_buildings/{buildingId}",
+      "description": "Shared user-authored buildings for the Darjeeling digital twin.",
+      "fields": {
+        "id": "string (1..64)",
+        "name": "string (1..80)",
+        "category": "string (1..32)",
+        "floors": "number (1..10)",
+        "width_m": "number (4..28)",
+        "depth_m": "number (4..28)",
+        "roof_style": "string enum: pitched | flat_terrace",
+        "color_idx": "number (0..5)",
+        "x": "number (-6000..6000)",
+        "y": "number (-1500..2500)",
+        "z": "number (-6000..6000)",
+        "yaw_deg": "number (-360..360)",
+        "source": "string (user_authored_edit)",
+        "authorUid": "string (immutable)",
+        "updatedAt": "timestamp"
+      }
+    }
+  }
+}

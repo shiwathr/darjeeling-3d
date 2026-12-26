@@ -115,7 +115,7 @@ func _build_menu() -> void:
 	var info := PanelContainer.new()
 	info.add_theme_stylebox_override("panel", _style_panel(Color(0.06, 0.09, 0.13, 0.78)))
 	info.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	info.offset_left = -430; info.offset_right = -54; info.offset_top = 48; info.offset_bottom = 260
+	info.offset_left = -430; info.offset_right = -54; info.offset_top = 48; info.offset_bottom = 336
 	add_child(info)
 
 	var iv := VBoxContainer.new()
@@ -141,6 +141,34 @@ func _build_menu() -> void:
 	]
 	_stats_lbl.add_theme_font_size_override("font_size", 13)
 	iv.add_child(_stats_lbl)
+
+	var auth_sep := HSeparator.new()
+	iv.add_child(auth_sep)
+	var auth_lbl := Label.new()
+	auth_lbl.add_theme_font_size_override("font_size", 12)
+	auth_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	var auth_btn := Button.new()
+	auth_btn.custom_minimum_size = Vector2(0, 34)
+	var refresh_auth := func():
+		if OnlineManager.is_signed_in:
+			var role_tag := " [OWNER]" if OnlineManager.is_owner else " [PLAYER]"
+			auth_lbl.text = "Signed in: %s%s\n%s" % [OnlineManager.display_name, role_tag, OnlineManager.email]
+			auth_lbl.modulate = Color(1.0, 0.88, 0.36) if OnlineManager.is_owner else Color(0.58, 0.96, 0.72)
+			auth_btn.text = "Sign Out"
+		else:
+			auth_lbl.text = "Sign in with Google to join players & Chest Hunt\n(Owner: shiwathr@gmail.com)"
+			auth_lbl.modulate = Color(0.84, 0.90, 0.94)
+			auth_btn.text = "Sign in with Google"
+	refresh_auth.call()
+	auth_btn.pressed.connect(func():
+		if OnlineManager.is_signed_in:
+			OnlineManager.sign_out()
+		else:
+			OnlineManager.sign_in_google()
+	)
+	OnlineManager.auth_changed.connect(func(_s: bool, _n: String, _o: bool): refresh_auth.call())
+	iv.add_child(auth_lbl)
+	iv.add_child(auth_btn)
 
 	# --- GARAGE PANEL ---
 	_garage_panel = PanelContainer.new()

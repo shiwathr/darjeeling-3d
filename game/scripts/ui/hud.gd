@@ -64,6 +64,14 @@ var _ed_roof_btn: Button
 var _ed_name_edit: LineEdit
 var _ed_sel_lbl: Label
 var _ed_count_lbl: Label
+var _chests_panel: PanelContainer
+var _chests_btn: Button
+var _auth_hud_btn: Button
+var _auth_status_lbl: Label
+var _chest_list_lbl: Label
+var _owner_box: VBoxContainer
+var _chest_name_edit: LineEdit
+var _chest_hint_edit: LineEdit
 var _hb_active: bool = false
 var _follow_node: Node3D
 
@@ -71,6 +79,44 @@ var _follow_node: Node3D
 func _ready() -> void:
 	layer = 5
 	_build_ui()
+
+
+func set_chests_visible(vis: bool) -> void:
+	if _chests_panel != null:
+		_chests_panel.visible = vis
+	if vis:
+		update_chests_panel()
+
+
+func update_chests_panel() -> void:
+	if _auth_status_lbl != null:
+		if OnlineManager.is_signed_in:
+			var tag := " [OWNER]" if OnlineManager.is_owner else ""
+			_auth_status_lbl.text = "%s%s · %d player(s) online" % [OnlineManager.display_name, tag, maxi(1, OnlineManager.online_players.size())]
+			_auth_status_lbl.modulate = Color(1.0, 0.88, 0.36) if OnlineManager.is_owner else Color(0.58, 0.96, 0.72)
+		else:
+			_auth_status_lbl.text = "Playing offline — sign in with Google to sync!"
+			_auth_status_lbl.modulate = Color(0.84, 0.88, 0.92)
+	if _auth_hud_btn != null:
+		_auth_hud_btn.text = "Sign Out" if OnlineManager.is_signed_in else "Google Sign-In"
+	if _owner_box != null:
+		_owner_box.visible = OnlineManager.is_owner or not OnlineManager.is_signed_in
+	if _chest_list_lbl != null:
+		var lines: PackedStringArray = []
+		lines.append("CHESTS (%d active):" % OnlineManager.active_chests.size())
+		for c in OnlineManager.active_chests.slice(0, 6):
+			var done := " [FOUND]" if OnlineManager.has_found_chest(String(c.get("id", ""))) else ""
+			lines.append("• %s (%d pts)%s" % [String(c.get("name", "")), int(c.get("rewardPoints", 100)), done])
+		var lb := OnlineManager.get_leaderboard()
+		lines.append("")
+		lines.append("LEADERBOARD:")
+		if lb.is_empty():
+			lines.append("  No chests claimed yet — go explore!")
+		else:
+			for i in range(mini(5, lb.size())):
+				var row: Dictionary = lb[i]
+				lines.append("  #%d %s (%s): %d pts" % [i + 1, String(row["displayName"]), String(row["avatarType"]).capitalize(), int(row["points"])])
+		_chest_list_lbl.text = "\n".join(lines)
 
 
 func setup(vehicle: VehicleBase, avatar: AvatarController = null, editor: WorldEditor = null) -> void:
@@ -231,6 +277,13 @@ func _build_ui() -> void:
 	taxi_btn.pressed.connect(func(): emit_signal("taxi_pressed"))
 	zoom_row.add_child(z_in); zoom_row.add_child(z_out); zoom_row.add_child(taxi_btn)
 	map_box.add_child(zoom_row)
+
+	_chests_btn = Button.new()
+	_chests_btn.text = "Chests & Google Login [K]"
+	_chests_btn.modulate = Color(1.0, 0.90, 0.42)
+	_chests_btn.custom_minimum_size = Vector2(176, 28)
+	_chests_btn.pressed.connect(func(): emit_signal("chests_pressed"))
+	map_box.add_child(_chests_btn)
 
 	_pad_lbl = Label.new()
 	_pad_lbl.text = "PAD: Connected"
@@ -446,6 +499,55 @@ func _build_ui() -> void:
 	b_ex.pressed.connect(func(): emit_signal("editor_export_pressed"))
 	ed_acts3.add_child(b_sv); ed_acts3.add_child(b_ex)
 	ev.add_child(ed_acts3)
+
+	# --- CHEST HUNT, LEADERBOARD & GOOGLE LOGIN PANEL ---
+	_chests_panel = PanelContainer.new()
+	_chests_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.12, 0.94), Color(0.98, 0.80, 0.28, 0.78)))
+	_chests_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_chests_panel.offset_left = 14; _chests_panel.offset_right = 310; _chests_panel.offset_top = -130; _chests_panel.offset_bottom = 220
+	_chests_panel.visible = false
+	root.add_child(_chests_panel)
+
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 6)
+	_chests_panel.add_child(cv)
+	var ct := Label.new(); ct.text = "TREASURE CHEST HUNT"
+	ct.add_theme_font_size_override("font_size", 14); ct.modulate = Color(1.0, 0.86, 0.32)
+	cv.add_child(ct)
+
+	_auth_status_lbl = Label.new()
+	_auth_status_lbl.add_theme_font_size_override("font_size", 11)
+	_auth_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	cv.add_child(_auth_status_lbl)
+
+	_auth_hud_btn = Button.new(); _auth_hud_btn.text = "Google Sign-In"
+	_auth_hud_btn.pressed.connect(func(): emit_signal("google_auth_pressed"))
+	cv.add_child(_auth_hud_btn)
+
+	_chest_list_lbl = Label.new()
+	_chest_list_lbl.add_theme_font_size_override("font_size", 11)
+	_chest_list_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	cv.add_child(_chest_list_lbl)
+
+	_owner_box = VBoxContainer.new()
+	_owner_box.add_theme_constant_override("separation", 4)
+	cv.add_child(_owner_box)
+	var o_lbl := Label.new(); o_lbl.text = "Owner Controls (shiwathr@gmail.com)"
+	o_lbl.add_theme_font_size_override("font_size", 11); o_lbl.modulate = Color(1.0, 0.82, 0.34)
+	_owner_box.add_child(o_lbl)
+	_chest_name_edit = LineEdit.new(); _chest_name_edit.placeholder_text = "Chest name..."
+	_chest_hint_edit = LineEdit.new(); _chest_hint_edit.placeholder_text = "Clue / hint..."
+	_owner_box.add_child(_chest_name_edit); _owner_box.add_child(_chest_hint_edit)
+	var o_row := HBoxContainer.new()
+	var b_hide := Button.new(); b_hide.text = "Hide Chest Here"; b_hide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_hide.pressed.connect(func():
+		emit_signal("owner_spawn_chest_pressed", _chest_name_edit.text, _chest_hint_edit.text, 150)
+		_chest_name_edit.text = ""; _chest_hint_edit.text = ""
+	)
+	var b_seed := Button.new(); b_seed.text = "Seed 6"
+	b_seed.pressed.connect(func(): emit_signal("owner_seed_chests_pressed"))
+	o_row.add_child(b_hide); o_row.add_child(b_seed)
+	_owner_box.add_child(o_row)
 
 	# --- TOAST NOTIFICATION ---
 	_toast_lbl = Label.new()

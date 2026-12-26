@@ -243,6 +243,19 @@ func _run_all() -> void:
 		var temp_c: float = gc.get_temperature_c(2080.0)
 		_assert(temp_c > 2.0 and temp_c < 22.0, "Realistic Darjeeling lapse-rate temperature computed (%.1f C)" % temp_c)
 
+		# 18. Google Sign-In owner config & Treasure Chest Hunt
+		var om = root.get_node_or_null("OnlineManager")
+		_assert(om != null and String(om.OWNER_EMAIL) == "shiwathr@gmail.com", "OnlineManager configured with owner shiwathr@gmail.com")
+		_assert(world.chest_hunt != null and world.chest_hunt.get_chest_count() >= 5,
+			"ChestHuntManager spawned real Darjeeling landmark chests (%d)" % world.chest_hunt.get_chest_count())
+		var first_chest: Dictionary = om.active_chests[0]
+		var claimed: bool = om.claim_chest(first_chest, "Dog")
+		_assert(claimed and om.has_found_chest(String(first_chest["id"])), "Player claimed Treasure Chest as Dog avatar")
+		var lb: Array = om.get_leaderboard()
+		_assert(lb.size() >= 1 and int(lb[0]["points"]) >= int(first_chest["rewardPoints"]),
+			"Leaderboard updated with claimed chest points (%d pts)" % int(lb[0]["points"]))
+		_assert(FileAccess.file_exists("res://web/darjeeling_shell.html"), "Custom Firebase Web HTML shell present")
+
 	# Cleanup
 	world.queue_free()
 	await process_frame

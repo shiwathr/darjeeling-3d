@@ -13,6 +13,7 @@ var place_labels: PlaceLabelsOverlay
 var editor: WorldEditor
 var avatar_mgr: AvatarManager
 var missions: MissionManager
+var chest_hunt: ChestHuntManager
 var camera_rig: CameraRig
 var hud: GameHUD
 var vehicle: VehicleBase
@@ -63,6 +64,10 @@ func _ready() -> void:
 	missions.name = "MissionManager"
 	add_child(missions)
 
+	chest_hunt = ChestHuntManager.new()
+	chest_hunt.name = "ChestHuntManager"
+	add_child(chest_hunt)
+
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
@@ -101,6 +106,7 @@ func _ready() -> void:
 	env_ctrl.setup(vehicle, mats)
 	traffic.setup(vehicle)
 	life_mgr.setup(vehicle)
+	chest_hunt.setup(vehicle, avatar_mgr.get_label())
 
 	var init_cam := int(SaveManager.data.get("camera_mode", CameraRig.Mode.CHASE)) if GameConfig.resume_from_save else CameraRig.Mode.CHASE
 	camera_rig.setup(vehicle, init_cam)
@@ -108,6 +114,7 @@ func _ready() -> void:
 	hud.set_camera_label(camera_rig.get_mode_label())
 	hud.set_atmosphere_labels(GameConfig.get_time_label(), GameConfig.get_weather_label())
 	hud.update_editor_selection(editor.get_selected_record(), editor.get_building_count())
+	hud.update_chests_panel()
 	GraphicsManager.apply_preset(GameConfig.graphics_preset, env_ctrl.sun, camera_rig.camera)
 
 	# Signals
@@ -120,10 +127,25 @@ func _ready() -> void:
 	missions.route_changed.connect(func(pts: PackedVector2Array, dest: Vector2, act: bool): hud.minimap.set_route(pts, dest, act))
 	missions.mission_completed.connect(func(msg: String): hud.show_toast(msg))
 
+	chest_hunt.chest_found.connect(func(cname: String, pts: int):
+		hud.show_toast("FOUND %s! +%d pts!" % [cname, pts])
+		hud.update_chests_panel()
+	)
+	OnlineManager.auth_changed.connect(func(s_in: bool, nm: String, is_own: bool):
+		hud.update_chests_panel()
+		if s_in:
+			hud.show_toast("Signed in: %s%s" % [nm, " [OWNER]" if is_own else ""])
+		else:
+			hud.show_toast("Signed out")
+	)
+	OnlineManager.world_synced.connect(func(): hud.update_chests_panel())
+	OnlineManager.error_reported.connect(func(msg: String): hud.show_toast(msg.left(90)))
+
 	avatar_mgr.avatar_changed.connect(func(kind: int, lbl: String, skill_lbl: String, active_node: Node3D):
 		camera_rig.set_target(active_node)
 		streamer.set_target(active_node)
 		life_mgr.set_target(active_node)
+		chest_hunt.set_active_player(active_node, lbl)
 		hud.set_active_avatar(kind, lbl, skill_lbl, active_node)
 		hud.show_toast("Avatar: %s  |  Skill: %s [X]" % [lbl, skill_lbl])
 	)
@@ -141,6 +163,24 @@ func _ready() -> void:
 	hud.bird_eye_pressed.connect(_toggle_bird_eye)
 	hud.labels_pressed.connect(_toggle_labels)
 	hud.build_mode_pressed.connect(_toggle_build_mode)
+	hud.chests_pressed.connect(_toggle_chests_panel)
+	hud.google_auth_pressed.connect(func():
+		if OnlineManager.is_signed_in:
+			OnlineManager.sign_out()
+		else:
+			OnlineManager.sign_in_google()
+	)
+	hud.owner_spawn_chest_pressed.connect(func(cn: String, ch: String, pts: int):
+		var active := avatar_mgr.get_active_node()
+		var created := OnlineManager.owner_spawn_chest(cn, ch, active.global_position + Vector3(3.0, 0.0, 3.0), pts)
+		hud.show_toast("Hid chest: %s" % String(created["name"]))
+		hud.update_chests_panel()
+	)
+	hud.owner_seed_chests_pressed.connect(func():
+		OnlineManager.owner_seed_default_chests()
+		hud.show_toast("Seeded 6 Darjeeling landmark chests!")
+		hud.update_chests_panel()
+	)
 	hud.avatar_selected.connect(func(kind: int): avatar_mgr.switch_to(kind))
 	hud.skill_pressed.connect(func(): avatar_mgr.trigger_active_skill())
 	hud.headlights_pressed.connect(func():
@@ -207,6 +247,14 @@ func _toggle_build_mode() -> void:
 	hud.show_toast("Build Mode ON — Tap/click ground to add or select" if on else "Build Mode OFF")
 
 
+var _chests_open: bool = false
+
+
+func _toggle_chests_panel() -> void:
+	_chests_open = not _chests_open
+	hud.set_chests_visible(_chests_open)
+
+
 func _on_editor_action(act: String) -> void:
 	match act:
 		"rotate": editor.modify_selected(0, 15.0)
@@ -238,6 +286,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_G: _toggle_bird_eye()
 			KEY_L: _toggle_labels()
 			KEY_B: _toggle_build_mode()
+			KEY_K: _toggle_chests_panel()
 			KEY_V: avatar_mgr.cycle_avatar()
 			KEY_X: avatar_mgr.trigger_active_skill()
 

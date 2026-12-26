@@ -1,0 +1,258 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection players/{userId} (PII-free public presence) -> uid: string (immutable), displayName: string (1..80 non-blank), avatarType: string (car|man|dog|cat|eagle), x/y/z/yaw: number, updatedAt: timestamp (== request.time)
+//   Note: New players must spawn near Darjeeling Railway Station (-200..150, -50..60, -120..240) and updates enforce 3D (x/y/z) velocity limits + minimum 500ms interval for movement.
+// - Collection users_private/{userId} (private PII) -> uid: string (immutable), email: string (valid verified email, immutable), isOwnerAccount: bool, updatedAt: timestamp (== request.time)
+// - Collection chests/{chestId} (owner-managed treasure chests; inactive chests hidden from non-admins) -> safe id, name (non-blank), hint, x/y/z, rewardPoints: int (10..1000), active: bool, createdByUid (immutable), createdAt (== request.time)
+// - Collection chest_finds/{findId} (ID = <chestId>_<uid>, immutable proof for serverless Starter Tier prototype leaderboard) -> chestId, uid, displayName/avatarType (matched to /players/{uid}), points: int (equals chest rewardPoints), foundAt (== request.time)
+//   Note: Treat leaderboard scores as casual prototype claims until adjudicated by a backend/Cloud Function.
+// - Collection world_buildings/{buildingId} (owner-curated shared digital-twin buildings; regular players keep local sandbox edits) -> safe id, name (non-blank), category, floors: int (1..10), width_m, depth_m, roof_style, color_idx: int (0..5), x/y/z, yaw_deg, source ('user_authored_edit'), authorUid, updatedAt (== request.time)
+//
+// Access Matrix:
+// - players/{userId}: get/list: isAuthenticated(); create: isOwner && hasVerifiedEmail() && spawn bounds && uid match && updatedAt == request.time; update: isOwner && hasVerifiedEmail() && uid immutable && updatedAt == request.time && 3D speed/cooldown check; delete: isAdmin()
+// - users_private/{userId}: get/delete: isOwner || isAdmin(); list: isAdmin(); create: isOwner && hasVerifiedEmail() && isValidUserPrivate && verified email match (case-insensitive) && (isOwnerAccount == false || isAdmin()); update: isOwner && hasVerifiedEmail() && uid/email/isOwnerAccount immutable && isValidUserPrivate
+// - chests/{chestId}: get/list: isAdmin() || (hasVerifiedEmail() && resource != null && active == true); create/update/delete: isAdmin() (verified shiwathr@gmail.com only)
+// - chest_finds/{findId}: get/list: isAuthenticated(); create: hasVerifiedEmail() && isValidChestFind && deterministic ID && active chest && exact int points && player profile & tight 3D proximity match; update: false; delete: isAdmin()
+// - world_buildings/{buildingId}: get/list: isAuthenticated(); create/update/delete: isAdmin() (owner-curated shared world)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasVerifiedEmail() {
+      return isAuthenticated()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') is string
+        && request.auth.token.get('email', '').size() > 0;
+    }
+
+    function isAdmin() {
+      return hasVerifiedEmail()
+        && request.auth.token.get('email', '').lower() == 'shiwathr@gmail.com';
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 320
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isSafeId(id) {
+      return id is string && id.matches("^[a-zA-Z0-9_-]{1,64}$");
+    }
+
+    function isValidAvatar(av) {
+      return av is string && av in ['car', 'man', 'dog', 'cat', 'eagle'];
+    }
+
+    function isValidWorldCoord(n, low, high) {
+      return n is number && n >= low && n <= high;
+    }
+
+    function isNonBlankString(s, maxLen) {
+      return s is string && s.size() <= maxLen && s.trim().size() >= 1;
+    }
+
+    function isValidSpawnPos(d) {
+      // Real starting area around Darjeeling Railway Station / Hill Cart Road (-39.6, 2.4, 62.8)
+      return d.x >= -200 && d.x <= 150
+        && d.y >= -50 && d.y <= 60
+        && d.z >= -120 && d.z <= 240;
+    }
+
+    function isValidPlayer(d) {
+      return hasRequiredFields(['uid', 'displayName', 'avatarType', 'x', 'y', 'z', 'yaw', 'updatedAt'])
+        && hasOnlyAllowedFields(['uid', 'displayName', 'avatarType', 'x', 'y', 'z', 'yaw', 'updatedAt'])
+        && d.uid is string && d.uid.size() >= 1 && d.uid.size() <= 128
+        && isNonBlankString(d.displayName, 80)
+        && isValidAvatar(d.avatarType)
+        && isValidWorldCoord(d.x, -6000, 6000)
+        && isValidWorldCoord(d.y, -1500, 2500)
+        && isValidWorldCoord(d.z, -6000, 6000)
+        && isValidWorldCoord(d.yaw, -360, 360)
+        && d.updatedAt == request.time;
+    }
+
+    function isValidPlayerMove(prev, next) {
+      // Allow zero-displacement profile edits anytime; for movement enforce >=500ms interval and 3D speed caps
+      return prev.updatedAt is timestamp
+        && request.time >= prev.updatedAt
+        && (
+          (next.x == prev.x && next.y == prev.y && next.z == prev.z)
+          || (
+            (request.time.toMillis() - prev.updatedAt.toMillis()) >= 500
+            && (next.x - prev.x) <= (((request.time.toMillis() - prev.updatedAt.toMillis()) / 1000.0) * 55.0 + 18.0)
+            && (prev.x - next.x) <= (((request.time.toMillis() - prev.updatedAt.toMillis()) / 1000.0) * 55.0 + 18.0)
+            && (next.y - prev.y) <= (((request.time.toMillis() - prev.updatedAt.toMillis()) / 1000.0) * 24.0 + 12.0)
+            && (prev.y - next.y) <= (((request.time.toMillis() - prev.updatedAt.toMillis()) / 1000.0) * 24.0 + 12.0)
+            && (next.z - prev.z) <= (((request.time.toMillis() - prev.updatedAt.toMillis()) / 1000.0) * 55.0 + 18.0)
+            && (prev.z - next.z) <= (((request.time.toMillis() - prev.updatedAt.toMillis()) / 1000.0) * 55.0 + 18.0)
+          )
+        );
+    }
+
+    function isValidUserPrivate(d) {
+      return hasRequiredFields(['uid', 'email', 'isOwnerAccount', 'updatedAt'])
+        && hasOnlyAllowedFields(['uid', 'email', 'isOwnerAccount', 'updatedAt'])
+        && d.uid is string && d.uid.size() >= 1 && d.uid.size() <= 128
+        && isValidEmail(d.email)
+        && d.isOwnerAccount is bool
+        && d.updatedAt == request.time;
+    }
+
+    function isValidChest(d) {
+      return hasRequiredFields(['id', 'name', 'hint', 'x', 'y', 'z', 'rewardPoints', 'active', 'createdByUid', 'createdAt'])
+        && hasOnlyAllowedFields(['id', 'name', 'hint', 'x', 'y', 'z', 'rewardPoints', 'active', 'createdByUid', 'createdAt'])
+        && isSafeId(d.id)
+        && isNonBlankString(d.name, 100)
+        && d.hint is string && d.hint.size() <= 240
+        && isValidWorldCoord(d.x, -6000, 6000)
+        && isValidWorldCoord(d.y, -1500, 2500)
+        && isValidWorldCoord(d.z, -6000, 6000)
+        && d.rewardPoints is int && d.rewardPoints >= 10 && d.rewardPoints <= 1000
+        && d.active is bool
+        && d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128
+        && d.createdAt is timestamp;
+    }
+
+    function isValidChestFind(d) {
+      return hasRequiredFields(['chestId', 'uid', 'displayName', 'avatarType', 'points', 'foundAt'])
+        && hasOnlyAllowedFields(['chestId', 'uid', 'displayName', 'avatarType', 'points', 'foundAt'])
+        && isSafeId(d.chestId)
+        && d.uid is string && d.uid.size() >= 1 && d.uid.size() <= 128
+        && isNonBlankString(d.displayName, 80)
+        && isValidAvatar(d.avatarType)
+        && d.points is int && d.points >= 10 && d.points <= 1000
+        && d.foundAt == request.time;
+    }
+
+    function isValidBuilding(d) {
+      return hasRequiredFields(['id', 'name', 'category', 'floors', 'width_m', 'depth_m', 'roof_style', 'color_idx', 'x', 'y', 'z', 'yaw_deg', 'source', 'authorUid', 'updatedAt'])
+        && hasOnlyAllowedFields(['id', 'name', 'category', 'floors', 'width_m', 'depth_m', 'roof_style', 'color_idx', 'x', 'y', 'z', 'yaw_deg', 'source', 'authorUid', 'updatedAt'])
+        && isSafeId(d.id)
+        && isNonBlankString(d.name, 80)
+        && d.category is string && d.category in ['residential', 'commercial', 'hotel', 'restaurant', 'government', 'educational', 'religious', 'public']
+        && d.floors is int && d.floors >= 1 && d.floors <= 10
+        && d.width_m is number && d.width_m >= 4 && d.width_m <= 28
+        && d.depth_m is number && d.depth_m >= 4 && d.depth_m <= 28
+        && d.roof_style is string && d.roof_style in ['pitched', 'flat_terrace']
+        && d.color_idx is int && d.color_idx >= 0 && d.color_idx <= 5
+        && isValidWorldCoord(d.x, -6000, 6000)
+        && isValidWorldCoord(d.y, -1500, 2500)
+        && isValidWorldCoord(d.z, -6000, 6000)
+        && isValidWorldCoord(d.yaw_deg, -360, 360)
+        && d.source == 'user_authored_edit'
+        && d.authorUid is string && d.authorUid.size() >= 1 && d.authorUid.size() <= 128
+        && d.updatedAt == request.time;
+    }
+
+    function isWithinChestProximity(playerData, chestData) {
+      return (playerData.x - chestData.x) <= 20
+        && (chestData.x - playerData.x) <= 20
+        && (playerData.y - chestData.y) <= 12
+        && (chestData.y - playerData.y) <= 12
+        && (playerData.z - chestData.z) <= 20
+        && (chestData.z - playerData.z) <= 20;
+    }
+
+    match /players/{userId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isOwner(userId)
+        && hasVerifiedEmail()
+        && request.resource.data.uid == userId
+        && request.resource.data.uid == request.auth.uid
+        && isValidPlayer(request.resource.data)
+        && (isAdmin() || isValidSpawnPos(request.resource.data));
+      allow update: if isOwner(userId)
+        && hasVerifiedEmail()
+        && areImmutableFieldsUnchanged(['uid'])
+        && isValidPlayer(request.resource.data)
+        && (isAdmin() || isValidPlayerMove(resource.data, request.resource.data));
+      allow delete: if isAdmin();
+    }
+
+    match /users_private/{userId} {
+      allow get, delete: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && hasVerifiedEmail()
+        && request.resource.data.uid == userId
+        && request.resource.data.uid == request.auth.uid
+        && isValidUserPrivate(request.resource.data)
+        && request.resource.data.email.lower() == request.auth.token.get('email', '').lower()
+        && (request.resource.data.isOwnerAccount == false || isAdmin());
+      allow update: if isOwner(userId)
+        && hasVerifiedEmail()
+        && areImmutableFieldsUnchanged(['uid', 'email', 'isOwnerAccount'])
+        && isValidUserPrivate(request.resource.data);
+    }
+
+    match /chests/{chestId} {
+      allow get, list: if isAdmin() || (hasVerifiedEmail() && resource != null && resource.data.active == true);
+      allow create: if isAdmin()
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.id == chestId
+        && request.resource.data.createdAt == request.time
+        && isValidChest(request.resource.data);
+      allow update: if isAdmin()
+        && areImmutableFieldsUnchanged(['id', 'createdByUid', 'createdAt'])
+        && isValidChest(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /chest_finds/{findId} {
+      allow get, list: if isAuthenticated();
+      allow create: if hasVerifiedEmail()
+        && isValidChestFind(request.resource.data)
+        && request.resource.data.uid == request.auth.uid
+        && findId == request.resource.data.chestId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/chests/$(request.resource.data.chestId))
+        && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        && get(/databases/$(database)/documents/chests/$(request.resource.data.chestId)).data.active == true
+        && request.resource.data.points == get(/databases/$(database)/documents/chests/$(request.resource.data.chestId)).data.rewardPoints
+        && request.resource.data.displayName == get(/databases/$(database)/documents/players/$(request.auth.uid)).data.displayName
+        && request.resource.data.avatarType == get(/databases/$(database)/documents/players/$(request.auth.uid)).data.avatarType
+        && isWithinChestProximity(
+          get(/databases/$(database)/documents/players/$(request.auth.uid)).data,
+          get(/databases/$(database)/documents/chests/$(request.resource.data.chestId)).data
+        );
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /world_buildings/{buildingId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAdmin()
+        && request.resource.data.id == buildingId
+        && request.resource.data.authorUid == request.auth.uid
+        && isValidBuilding(request.resource.data);
+      allow update: if isAdmin()
+        && areImmutableFieldsUnchanged(['id', 'authorUid', 'source'])
+        && isValidBuilding(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -19,6 +19,7 @@ GraphicsManager="*res://scripts/core/graphics_manager.gd"
 AudioManager="*res://scripts/core/audio_manager.gd"
 WorldDatabase="*res://scripts/geography/world_database.gd"
 RoutePlanner="*res://scripts/roads/route_planner.gd"
+OnlineManager="*res://scripts/core/online_manager.gd"
 
 [display]
 

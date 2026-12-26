@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: $GODOT_SPLASH_COLOR;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCGgG-gFi7Bwypx9EEjnyzpr76xu7u-MNk",
+  authDomain: "triple-element-86t0w.firebaseapp.com",
+  projectId: "triple-element-86t0w",
+  storageBucket: "triple-element-86t0w.firebasestorage.app",
+  messagingSenderId: "931005182467",
+  appId: "1:931005182467:web:92cc0c09c0c3b0fa231436"
+};
+const DATABASE_ID = "darjeeling-3d-db";
+const OWNER_EMAIL = "shiwathr@gmail.com";
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app, DATABASE_ID);
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
+
+let unsubs = [];
+let playerDocReady = false;
+let lastSyncMs = 0;
+
+const state = {
+  available: true,
+  signedIn: false,
+  uid: "",
+  displayName: "",
+  email: "",
+  isOwner: false,
+  players: [],
+  chests: [],
+  finds: [],
+  lastError: ""
+};
+
+function recordError(err, operationType, path) {
+  const user = auth.currentUser;
+  const info = {
+    error: err?.message || String(err),
+    operationType,
+    path,
+    authInfo: user ? { uid: user.uid, emailVerified: !!user.emailVerified } : null
+  };
+  state.lastError = JSON.stringify(info);
+  console.error("FirestoreErrorInfo:", state.lastError);
+}
+
+function stopListeners() {
+  for (const u of unsubs) { try { u(); } catch (_) {} }
+  unsubs = [];
+  playerDocReady = false;
+}
+
+function startListeners(user, isOwner) {
+  stopListeners();
+  // Active chests only for non-admins (matches Firestore rules)
+  const chestsQ = isOwner
+    ? collection(db, "chests")
+    : query(collection(db, "chests"), where("active", "==", true));
+  unsubs.push(onSnapshot(chestsQ, (snap) => {
+    state.chests = snap.docs.map(d => {
+      const x = d.data();
+      return { id: x.id, name: x.name, hint: x.hint, x: x.x, y: x.y, z: x.z, rewardPoints: x.rewardPoints, active: !!x.active };
+    });
+  }, (err) => recordError(err, "list", "chests")));
+
+  unsubs.push(onSnapshot(collection(db, "players"), (snap) => {
+    state.players = snap.docs.map(d => {
+      const p = d.data();
+      return { uid: p.uid, displayName: p.displayName, avatarType: p.avatarType, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
+    });
+  }, (err) => recordError(err, "list", "players")));
+
+  unsubs.push(onSnapshot(collection(db, "chest_finds"), (snap) => {
+    state.finds = snap.docs.map(d => {
+      const f = d.data();
+      return { chestId: f.chestId, uid: f.uid, displayName: f.displayName, avatarType: f.avatarType, points: f.points };
+    });
+  }, (err) => recordError(err, "list", "chest_finds")));
+}
+
+async function ensureUserDocs(user) {
+  const email = (user.email || "").trim();
+  const isOwner = !!user.emailVerified && email.toLowerCase() === OWNER_EMAIL;
+  const safeName = (user.displayName || email.split("@")[0] || "Explorer").trim().slice(0, 80) || "Explorer";
+
+  // Private PII doc
+  const privRef = doc(db, "users_private", user.uid);
+  try {
+    const privSnap = await getDoc(privRef);
+    if (!privSnap.exists()) {
+      await setDoc(privRef, {
+        uid: user.uid,
+        email,
+        isOwnerAccount: isOwner,
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      await updateDoc(privRef, { updatedAt: serverTimestamp() });
+    }
+  } catch (err) {
+    recordError(err, "write", `users_private/${user.uid}`);
+  }
+
+  // Public PII-free player doc (initial spawn at Darjeeling Railway Station)
+  const pRef = doc(db, "players", user.uid);
+  try {
+    const pSnap = await getDoc(pRef);
+    if (!pSnap.exists()) {
+      await setDoc(pRef, {
+        uid: user.uid,
+        displayName: safeName,
+        avatarType: "car",
+        x: -39.6,
+        y: 2.4,
+        z: 62.8,
+        yaw: 0.0,
+        updatedAt: serverTimestamp()
+      });
+    }
+    playerDocReady = true;
+    lastSyncMs = Date.now();
+  } catch (err) {
+    recordError(err, "write", `players/${user.uid}`);
+  }
+}
+
+getRedirectResult(auth).catch((err) => {
+  if (err) recordError(err, "auth_redirect", "auth");
+});
+
+onAuthStateChanged(auth, async (user) => {
+  if (!user) {
+    stopListeners();
+    state.signedIn = false;
+    state.uid = "";
+    state.displayName = "";
+    state.email = "";
+    state.isOwner = false;
+    state.players = [];
+    state.chests = [];
+    state.finds = [];
+    return;
+  }
+  const email = (user.email || "").trim();
+  const isOwner = !!user.emailVerified && email.toLowerCase() === OWNER_EMAIL;
+  const safeName = (user.displayName || email.split("@")[0] || "Explorer").trim().slice(0, 80) || "Explorer";
+  state.signedIn = true;
+  state.uid = user.uid;
+  state.displayName = safeName;
+  state.email = email;
+  state.isOwner = isOwner;
+  state.lastError = "";
+
+  await ensureUserDocs(user);
+  startListeners(user, isOwner);
+});
+
+window.DarjeelingBridge = {
+  getStateJson() {
+    return JSON.stringify(state);
+  },
+  clearError() {
+    state.lastError = "";
+  },
+  async signInWithGoogle() {
+    state.lastError = "";
+    try {
+      await signInWithPopup(auth, googleProvider);
+      return true;
+    } catch (err) {
+      if (err?.code === "auth/popup-blocked") {
+        await signInWithRedirect(auth, googleProvider);
+        return true;
+      }
+      recordError(err, "auth_signin", "google");
+      return false;
+    }
+  },
+  async signOut() {
+    await signOut(auth);
+  },
+  async syncPlayer(x, y, z, yaw, avatarType, displayName) {
+    const user = auth.currentUser;
+    if (!user || !playerDocReady) return false;
+    const now = Date.now();
+    if (now - lastSyncMs < 950) return false;
+    lastSyncMs = now;
+    const safeAv = ["car", "man", "dog", "cat", "eagle"].includes(avatarType) ? avatarType : "car";
+    const safeName = String(displayName || state.displayName || "Explorer").trim().slice(0, 80) || "Explorer";
+    try {
+      await updateDoc(doc(db, "players", user.uid), {
+        displayName: safeName,
+        avatarType: safeAv,
+        x: Math.max(-5999, Math.min(5999, Number(x))),
+        y: Math.max(-1499, Math.min(2499, Number(y))),
+        z: Math.max(-5999, Math.min(5999, Number(z))),
+        yaw: Math.max(-359, Math.min(359, Number(yaw))),
+        updatedAt: serverTimestamp()
+      });
+      return true;
+    } catch (err) {
+      // Quietly ignore minor velocity-check rejection during fast teleports
+      if (!String(err?.message || "").includes("Missing or insufficient permissions")) {
+        recordError(err, "update", `players/${user.uid}`);
+      }
+      return false;
+    }
+  },
+  async claimChest(chestId, displayName, avatarType, points) {
+    const user = auth.currentUser;
+    if (!user) return false;
+    const findId = `${chestId}_${user.uid}`;
+    const safeAv = ["car", "man", "dog", "cat", "eagle"].includes(avatarType) ? avatarType : "car";
+    const safeName = String(displayName || state.displayName || "Explorer").trim().slice(0, 80) || "Explorer";
+    try {
+      await setDoc(doc(db, "chest_finds", findId), {
+        chestId: String(chestId),
+        uid: user.uid,
+        displayName: safeName,
+        avatarType: safeAv,
+        points: Math.round(Number(points)),
+        foundAt: serverTimestamp()
+      });
+      return true;
+    } catch (err) {
+      recordError(err, "create", `chest_finds/${findId}`);
+      return false;
+    }
+  },
+  async createChest(chestId, name, hint, x, y, z, rewardPoints) {
+    const user = auth.currentUser;
+    if (!user || !state.isOwner) return false;
+    const cleanId = String(chestId).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64) || ("chest_" + Date.now());
+    try {
+      await setDoc(doc(db, "chests", cleanId), {
+        id: cleanId,
+        name: String(name || "Darjeeling Chest").trim().slice(0, 100) || "Darjeeling Chest",
+        hint: String(hint || "Explore Darjeeling to find it!").slice(0, 240),
+        x: Number(x),
+        y: Number(y),
+        z: Number(z),
+        rewardPoints: Math.max(10, Math.min(1000, Math.round(Number(rewardPoints || 100)))),
+        active: true,
+        createdByUid: user.uid,
+        createdAt: serverTimestamp()
+      });
+      return true;
+    } catch (err) {
+      recordError(err, "create", `chests/${cleanId}`);
+      return false;
+    }
+  },
+  async deleteChest(chestId) {
+    const user = auth.currentUser;
+    if (!user || !state.isOwner) return false;
+    try {
+      await deleteDoc(doc(db, "chests", String(chestId)));
+      return true;
+    } catch (err) {
+      recordError(err, "delete", `chests/${chestId}`);
+      return false;
+    }
+  },
+  async seedDefaultChests(jsonStr) {
+    const user = auth.currentUser;
+    if (!user || !state.isOwner) return false;
+    try {
+      const list = JSON.parse(jsonStr);
+      for (const c of list) {
+        await window.DarjeelingBridge.createChest(c.id, c.name, c.hint, c.x, c.y, c.z, c.rewardPoints);
+      }
+      return true;
+    } catch (err) {
+      recordError(err, "seed", "chests");
+      return false;
+    }
+  }
+};
+</script>
+
+</body>
+</html>
