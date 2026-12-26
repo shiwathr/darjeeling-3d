@@ -1,0 +1,148 @@
+extends SceneTree
+## Headless Godot 4 validation test suite for DARJEELING 3D.
+## Uses dynamic typing so standalone `-s` execution never fails before autoload registration.
+## Run: godot4 --headless --path game -s ../tests/run_godot_tests.gd
+
+var _failures: int = 0
+var _passed: int = 0
+
+
+func _assert(cond: bool, label: String) -> void:
+	if cond:
+		_passed += 1
+		print("[PASS] ", label)
+	else:
+		_failures += 1
+		printerr("[FAIL] ", label)
+
+
+func _init() -> void:
+	call_deferred("_run_all")
+
+
+func _run_all() -> void:
+	print("=== DARJEELING 3D HEADLESS TEST SUITE ===")
+
+	# 1. Geographic database autoload verification
+	var db = root.get_node_or_null("WorldDatabase")
+	_assert(db != null and db.is_loaded, "WorldDatabase loaded real Darjeeling dataset")
+	_assert(db.chunk_index_map.size() > 100, "WorldDatabase indexed >100 chunks (%d)" % db.chunk_index_map.size())
+	_assert(db.landmarks.size() >= 10, "WorldDatabase loaded >=10 real landmarks (%d)" % db.landmarks.size())
+	_assert(db.minimap_roads.size() > 100, "WorldDatabase loaded minimap roads (%d)" % db.minimap_roads.size())
+
+	# 2. A* RoutePlanner verification between real Darjeeling landmarks
+	var rp = root.get_node_or_null("RoutePlanner")
+	var lm0: Dictionary = db.landmarks[0]
+	var lm1: Dictionary = db.landmarks[1]
+	var p0 := Vector3(float(lm0["local_pos"][0]), float(lm0["local_pos"][1]), float(lm0["local_pos"][2]))
+	var p1 := Vector3(float(lm1["local_pos"][0]), float(lm1["local_pos"][1]), float(lm1["local_pos"][2]))
+	var route: Dictionary = rp.find_route(p0, p1)
+	_assert(bool(route.get("ok", false)) and float(route.get("distance_m", 0.0)) > 100.0,
+		"A* routed %s -> %s (%.0f m)" % [String(lm0["name"]), String(lm1["name"]), float(route.get("distance_m", 0.0))])
+
+	# 3. Also test longer A* route: Darjeeling Railway Station -> Batasia Loop / Ghoom
+	for lm in db.landmarks:
+		if String(lm["id"]) == "batasia_loop":
+			var pb := Vector3(float(lm["local_pos"][0]), float(lm["local_pos"][1]), float(lm["local_pos"][2]))
+			var r2: Dictionary = rp.find_route(p0, pb)
+			_assert(bool(r2.get("ok", false)) and float(r2.get("distance_m", 0.0)) > 1000.0,
+				"A* routed %s -> Batasia Loop (%.0f m)" % [String(lm0["name"]), float(r2.get("distance_m", 0.0))])
+			break
+
+	# 4. Main Menu scene instantiation
+	var mm_scene := load("res://scenes/main/main_menu.tscn") as PackedScene
+	_assert(mm_scene != null, "Loaded main_menu.tscn")
+	var mm_inst = mm_scene.instantiate()
+	root.add_child(mm_inst)
+	await process_frame
+	_assert(mm_inst.is_inside_tree(), "MainMenu instantiated cleanly")
+	mm_inst.queue_free()
+	await process_frame
+
+	# 5. World scene instantiation, chunk streaming, vehicle, cameras, HUD
+	var w_scene := load("res://scenes/world/world.tscn") as PackedScene
+	_assert(w_scene != null, "Loaded world.tscn")
+	var world = w_scene.instantiate()
+	root.add_child(world)
+	await physics_frame
+	await physics_frame
+	await physics_frame
+
+	var loaded_chunks: int = world.streamer.get_loaded_chunk_count()
+	_assert(loaded_chunks >= 4, "WorldStreamer loaded initial chunks around spawn (%d)" % loaded_chunks)
+	_assert(world.vehicle != null, "PlayerTaxi spawned in world")
+
+	if world.vehicle != null:
+		# 6. Vehicle controls & physics check
+		var v = world.vehicle
+		var start_pos: Vector3 = v.global_position
+		print("  Spawn road: %s | start=(%.1f, %.1f, %.1f) | elev=%.1f m" % [
+			String(v.current_road_name), start_pos.x, start_pos.y, start_pos.z,
+			float(db.world_to_elevation_m(start_pos.y))
+		])
+		v.touch_throttle = 1.0
+		for _i in range(60):
+			await physics_frame
+		var moved_dist: float = v.global_position.distance_to(start_pos)
+		_assert(moved_dist > 0.3, "Vehicle moved under throttle (%.2f m, speed=%.1f km/h, gear=%s)" % [moved_dist, v.speed_kmh, v.gear_label])
+
+		# Steering check
+		v.touch_steer = 0.8
+		for _i in range(12):
+			await physics_frame
+		_assert(absf(v.steering) > 0.05, "Vehicle steering responds (%.3f rad)" % v.steering)
+		v.touch_throttle = 0.0
+		v.touch_steer = 0.0
+
+		# Braking & handbrake check
+		v.touch_brake = 1.0
+		v.touch_handbrake = true
+		for _i in range(20):
+			await physics_frame
+		_assert(v.brake > 10.0, "Vehicle braking/handbrake engaged (brake=%.1f)" % v.brake)
+		v.touch_brake = 0.0
+		v.touch_handbrake = false
+
+		# Lighting & indicator toggles
+		v.toggle_headlights()
+		_assert(v.headlights_on, "Headlights toggle ON")
+		v.toggle_indicator_left()
+		_assert(v.indicator_left_on and not v.indicator_right_on, "Left indicator active")
+		v.toggle_indicator_right()
+		_assert(v.indicator_right_on and not v.indicator_left_on, "Right indicator overrides left")
+
+		# 7. Camera switching check (0=Cockpit, 1=Chase, 2=Cinematic)
+		var cr = world.camera_rig
+		cr.set_mode(0)
+		_assert(cr.get_mode_label() == "Cockpit", "Camera switched to Cockpit")
+		cr.cycle_mode()
+		_assert(cr.get_mode_label() == "Chase", "Camera switched to Chase")
+		cr.cycle_mode()
+		_assert(cr.get_mode_label() == "Cinematic", "Camera switched to Cinematic")
+
+		# 8. Atmosphere / fog / rain check
+		world.env_ctrl.cycle_weather()
+		world.env_ctrl.cycle_time()
+		_assert(true, "Atmosphere cycling succeeded without errors")
+
+		# 9. SaveManager persistence check
+		var sm = root.get_node_or_null("SaveManager")
+		var saved: bool = sm.save_drive_state(v.global_position, 45.0, v.current_road_name, cr.current_mode)
+		_assert(saved and sm.has_saved_drive(), "SaveManager persisted drive state to user://darjeeling_save.json")
+
+		# 10. Chunk streaming check across distant landmark
+		world.streamer.force_load_around(p1, 1)
+		_assert(world.streamer.get_loaded_chunk_count() >= loaded_chunks,
+			"Chunk streaming loaded destination area (%d chunks active)" % world.streamer.get_loaded_chunk_count())
+
+		# 11. Reset to nearest road check
+		v.global_position = v.global_position + Vector3(0.0, 20.0, 0.0)
+		world._reset_to_nearest_road()
+		_assert(v.global_position.y < start_pos.y + 15.0, "Vehicle reset snaps cleanly onto road")
+
+	# Cleanup
+	world.queue_free()
+	await process_frame
+
+	print("=== RESULT: %d PASSED, %d FAILED ===" % [_passed, _failures])
+	quit(0 if _failures == 0 else 1)

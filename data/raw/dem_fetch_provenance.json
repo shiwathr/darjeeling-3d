@@ -1,0 +1,12 @@
+{
+  "source": "AWS Open Data / Mapzen Tilezen Terrain Tiles (Terrarium RGB)",
+  "url_template": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+  "zoom": 14,
+  "tiles_downloaded": 15,
+  "fetched_at_utc": "2026-12-26T00:50:43.711400+00:00",
+  "crs": "EPSG:32645",
+  "elevation_min_m": 667.3984375,
+  "elevation_max_m": 2582.92578125,
+  "elevation_mean_m": 1761.307373046875,
+  "resolution_m": 10.0
+}

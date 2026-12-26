@@ -1,0 +1,574 @@
+{
+  "landmarks": [
+    {
+      "id": "darjeeling_station",
+      "name": "Darjeeling Railway Station",
+      "osm_name": "Darjeeling Himalayan Railway",
+      "type": "railway_station",
+      "lat": 27.037405,
+      "lon": 88.262872,
+      "utm_e": 625260.57,
+      "utm_n": 2991205.83,
+      "elevation_m": 2076.29,
+      "local_pos": [
+        -29.79,
+        -4.37,
+        39.08
+      ],
+      "source": "osm_way_572594489",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "chowrasta",
+      "name": "Chowrasta",
+      "osm_name": "Chowrasta",
+      "type": "public_square",
+      "lat": 27.044688,
+      "lon": 88.267737,
+      "utm_e": 625735.07,
+      "utm_n": 2992017.45,
+      "elevation_m": 2127.4,
+      "local_pos": [
+        444.71,
+        46.74,
+        -772.55
+      ],
+      "source": "osm_node_4865096621",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "mall_road",
+      "name": "Mall Road",
+      "osm_name": "Mall Road",
+      "type": "historic_promenade",
+      "lat": 27.044862,
+      "lon": 88.267652,
+      "utm_e": 625726.44,
+      "utm_n": 2992036.57,
+      "elevation_m": 2127.72,
+      "local_pos": [
+        436.08,
+        47.06,
+        -791.66
+      ],
+      "source": "osm_node_6660765059",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "batasia_loop",
+      "name": "Batasia Loop",
+      "osm_name": "Batasia Loop and War Memorial",
+      "type": "viewpoint_loop",
+      "lat": 27.01668,
+      "lon": 88.247097,
+      "utm_e": 623718.49,
+      "utm_n": 2988894.34,
+      "elevation_m": 2187.18,
+      "local_pos": [
+        -1571.87,
+        106.52,
+        2350.56
+      ],
+      "source": "osm_node_343394666",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "ghoom",
+      "name": "Ghoom Railway Station",
+      "osm_name": "Ghoom Temple",
+      "type": "railway_station",
+      "lat": 27.011694,
+      "lon": 88.250317,
+      "utm_e": 624043.46,
+      "utm_n": 2988345.22,
+      "elevation_m": 2221.72,
+      "local_pos": [
+        -1246.9,
+        141.06,
+        2899.68
+      ],
+      "source": "osm_node_12369479590",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "observatory_hill",
+      "name": "Observatory Hill",
+      "osm_name": "Observatory Hill",
+      "type": "hilltop_landmark",
+      "lat": 27.047511,
+      "lon": 88.267854,
+      "utm_e": 625743.49,
+      "utm_n": 2992330.26,
+      "elevation_m": 2164.43,
+      "local_pos": [
+        453.13,
+        83.77,
+        -1085.36
+      ],
+      "source": "osm_node_14183256213",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "peace_pagoda",
+      "name": "Japanese Peace Pagoda",
+      "osm_name": "Peace Pagoda",
+      "type": "religious_monument",
+      "lat": 27.027571,
+      "lon": 88.259001,
+      "utm_e": 624887.52,
+      "utm_n": 2990112.58,
+      "elevation_m": 2223.48,
+      "local_pos": [
+        -402.84,
+        142.82,
+        1132.32
+      ],
+      "source": "osm_way_348905527",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "hmi",
+      "name": "Himalayan Mountaineering Institute",
+      "osm_name": "Himalayan Mountaineering Institute",
+      "type": "educational_museum",
+      "lat": 27.05837,
+      "lon": 88.253939,
+      "utm_e": 624351.3,
+      "utm_n": 2993519.39,
+      "elevation_m": 2087.11,
+      "local_pos": [
+        -939.06,
+        6.45,
+        -2274.49
+      ],
+      "source": "osm_node_2084522600",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "zoo",
+      "name": "Padmaja Naidu Himalayan Zoological Park",
+      "osm_name": "Padmaja Naidu Himalayan Zoological Park",
+      "type": "park_zoo",
+      "lat": 27.056836,
+      "lon": 88.255265,
+      "utm_e": 624484.6,
+      "utm_n": 2993350.76,
+      "elevation_m": 2078.74,
+      "local_pos": [
+        -805.76,
+        -1.92,
+        -2105.86
+      ],
+      "source": "osm_way_451951473",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "darjeeling_municipality",
+      "name": "Darjeeling Municipality",
+      "osm_name": "Darjeeling Municipality",
+      "type": "government",
+      "lat": 27.040537,
+      "lon": 88.265936,
+      "utm_e": 625561.03,
+      "utm_n": 2991555.81,
+      "elevation_m": 2118.52,
+      "local_pos": [
+        270.67,
+        37.86,
+        -310.91
+      ],
+      "source": "osm_node_3549108844",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_2084522598",
+      "name": "Gombu Rock",
+      "osm_name": "Gombu Rock",
+      "type": "viewpoint",
+      "lat": 27.057955,
+      "lon": 88.256243,
+      "utm_e": 624580.29,
+      "utm_n": 2993475.69,
+      "elevation_m": 1977.43,
+      "local_pos": [
+        -710.07,
+        -103.23,
+        -2230.79
+      ],
+      "source": "osm_node_2084522598",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_2084522608",
+      "name": "Darjeeling",
+      "osm_name": "Darjeeling",
+      "type": "station",
+      "lat": 27.038115,
+      "lon": 88.263061,
+      "utm_e": 625278.55,
+      "utm_n": 2991284.59,
+      "elevation_m": 2072.95,
+      "local_pos": [
+        -11.81,
+        -7.71,
+        -39.69
+      ],
+      "source": "osm_node_2084522608",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_2084522609",
+      "name": "Tenzing Rock",
+      "osm_name": "Tenzing Rock",
+      "type": "viewpoint",
+      "lat": 27.057936,
+      "lon": 88.256564,
+      "utm_e": 624612.23,
+      "utm_n": 2993473.9,
+      "elevation_m": 1955.84,
+      "local_pos": [
+        -678.13,
+        -124.82,
+        -2229.0
+      ],
+      "source": "osm_node_2084522609",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_2084544446",
+      "name": "Ghoom",
+      "osm_name": "Ghoom",
+      "type": "station",
+      "lat": 27.008363,
+      "lon": 88.253574,
+      "utm_e": 624370.21,
+      "utm_n": 2987979.45,
+      "elevation_m": 2260.55,
+      "local_pos": [
+        -920.15,
+        179.89,
+        3265.45
+      ],
+      "source": "osm_node_2084544446",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_3547309040",
+      "name": "Burdwan Palace",
+      "osm_name": "Burdwan Palace",
+      "type": "memorial",
+      "lat": 27.034626,
+      "lon": 88.254183,
+      "utm_e": 624401.76,
+      "utm_n": 2990889.3,
+      "elevation_m": 1997.88,
+      "local_pos": [
+        -888.6,
+        -82.78,
+        355.6
+      ],
+      "source": "osm_node_3547309040",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_4049655871",
+      "name": "Deshbandu Museum",
+      "osm_name": "Deshbandu Museum",
+      "type": "museum",
+      "lat": 27.046631,
+      "lon": 88.268739,
+      "utm_e": 625832.26,
+      "utm_n": 2992233.67,
+      "elevation_m": 2114.45,
+      "local_pos": [
+        541.9,
+        33.79,
+        -988.77
+      ],
+      "source": "osm_node_4049655871",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_4049697954",
+      "name": "Statue of Bhanu Bhakta Acharya",
+      "osm_name": "Statue of Bhanu Bhakta Acharya",
+      "type": "memorial",
+      "lat": 27.044974,
+      "lon": 88.267554,
+      "utm_e": 625716.55,
+      "utm_n": 2992048.89,
+      "elevation_m": 2126.82,
+      "local_pos": [
+        426.19,
+        46.16,
+        -803.98
+      ],
+      "source": "osm_node_4049697954",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_4056075533",
+      "name": "Tomb of General Lloyd",
+      "osm_name": "Tomb of General Lloyd",
+      "type": "monument",
+      "lat": 27.052676,
+      "lon": 88.258676,
+      "utm_e": 624827.49,
+      "utm_n": 2992893.24,
+      "elevation_m": 2038.5,
+      "local_pos": [
+        -462.88,
+        -42.16,
+        -1648.34
+      ],
+      "source": "osm_node_4056075533",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_4172563301",
+      "name": "Street Food Stalls",
+      "osm_name": "Street Food Stalls",
+      "type": "attraction",
+      "lat": 27.044005,
+      "lon": 88.267884,
+      "utm_e": 625750.42,
+      "utm_n": 2991941.93,
+      "elevation_m": 2126.75,
+      "local_pos": [
+        460.06,
+        46.09,
+        -697.03
+      ],
+      "source": "osm_node_4172563301",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_4175400389",
+      "name": "The Mall Market",
+      "osm_name": "The Mall Market",
+      "type": "attraction",
+      "lat": 27.045154,
+      "lon": 88.267375,
+      "utm_e": 625698.6,
+      "utm_n": 2992068.67,
+      "elevation_m": 2123.38,
+      "local_pos": [
+        408.24,
+        42.72,
+        -823.77
+      ],
+      "source": "osm_node_4175400389",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_4736645451",
+      "name": "Ghum railway museum",
+      "osm_name": "Ghum railway museum",
+      "type": "museum",
+      "lat": 27.00832,
+      "lon": 88.253885,
+      "utm_e": 624401.15,
+      "utm_n": 2987974.96,
+      "elevation_m": 2259.12,
+      "local_pos": [
+        -889.21,
+        178.46,
+        3269.94
+      ],
+      "source": "osm_node_4736645451",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_4787582025",
+      "name": "Alexander Csoma de K\u0151r\u00f6s memorial carve",
+      "osm_name": "Alexander Csoma de K\u0151r\u00f6s memorial carve",
+      "type": "memorial",
+      "lat": 27.048535,
+      "lon": 88.265873,
+      "utm_e": 625545.88,
+      "utm_n": 2992441.72,
+      "elevation_m": 2129.54,
+      "local_pos": [
+        255.52,
+        48.88,
+        -1196.81
+      ],
+      "source": "osm_node_4787582025",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_4787587221",
+      "name": "Tomb of Alexander Csoma de Koros",
+      "osm_name": "Tomb of Alexander Csoma de Koros",
+      "type": "monument",
+      "lat": 27.052279,
+      "lon": 88.259025,
+      "utm_e": 624862.54,
+      "utm_n": 2992849.68,
+      "elevation_m": 2036.9,
+      "local_pos": [
+        -427.82,
+        -43.76,
+        -1604.77
+      ],
+      "source": "osm_node_4787587221",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_4791898423",
+      "name": "Himalayan Tibet Museum",
+      "osm_name": "Himalayan Tibet Museum",
+      "type": "museum",
+      "lat": 27.039443,
+      "lon": 88.265887,
+      "utm_e": 625557.43,
+      "utm_n": 2991434.59,
+      "elevation_m": 2124.83,
+      "local_pos": [
+        267.07,
+        44.17,
+        -189.69
+      ],
+      "source": "osm_node_4791898423",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_4903119121",
+      "name": "Ava art gallery museum",
+      "osm_name": "Ava art gallery museum",
+      "type": "museum",
+      "lat": 27.029159,
+      "lon": 88.257425,
+      "utm_e": 624729.37,
+      "utm_n": 2990286.88,
+      "elevation_m": 2103.41,
+      "local_pos": [
+        -560.99,
+        22.75,
+        958.02
+      ],
+      "source": "osm_node_4903119121",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_6594068186",
+      "name": "Stunning views!",
+      "osm_name": "Stunning views!",
+      "type": "viewpoint",
+      "lat": 27.053631,
+      "lon": 88.257688,
+      "utm_e": 624728.37,
+      "utm_n": 2992998.12,
+      "elevation_m": 2025.69,
+      "local_pos": [
+        -561.99,
+        -54.97,
+        -1753.22
+      ],
+      "source": "osm_node_6594068186",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_6907508187",
+      "name": "old hotel overlooking city and tea",
+      "osm_name": "old hotel overlooking city and tea",
+      "type": "viewpoint",
+      "lat": 27.05019,
+      "lon": 88.262275,
+      "utm_e": 625187.18,
+      "utm_n": 2992621.46,
+      "elevation_m": 2066.21,
+      "local_pos": [
+        -103.18,
+        -14.45,
+        -1376.56
+      ],
+      "source": "osm_node_6907508187",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_10829030207",
+      "name": "Druk Museum",
+      "osm_name": "Druk Museum",
+      "type": "museum",
+      "lat": 27.023721,
+      "lon": 88.254344,
+      "utm_e": 624429.76,
+      "utm_n": 2989681.48,
+      "elevation_m": 2136.11,
+      "local_pos": [
+        -860.6,
+        55.45,
+        1563.42
+      ],
+      "source": "osm_node_10829030207",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_10829575006",
+      "name": "Tomb of Tenzing Norgay",
+      "osm_name": "Tomb of Tenzing Norgay",
+      "type": "attraction",
+      "lat": 27.058571,
+      "lon": 88.253909,
+      "utm_e": 624348.2,
+      "utm_n": 2993541.56,
+      "elevation_m": 2087.43,
+      "local_pos": [
+        -942.16,
+        6.77,
+        -2296.66
+      ],
+      "source": "osm_node_10829575006",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "poi_11175761143",
+      "name": "Natural history museum",
+      "osm_name": "Natural history museum",
+      "type": "museum",
+      "lat": 27.057635,
+      "lon": 88.254674,
+      "utm_e": 624425.08,
+      "utm_n": 2993438.65,
+      "elevation_m": 2092.13,
+      "local_pos": [
+        -865.28,
+        11.47,
+        -2193.75
+      ],
+      "source": "osm_node_11175761143",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    }
+  ]
+}

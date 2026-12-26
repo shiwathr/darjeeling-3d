@@ -1,0 +1,75 @@
+{
+  "project_name": "DARJEELING 3D",
+  "version": "1.0.0-alpha",
+  "source_crs": "EPSG:4326",
+  "metric_crs": "EPSG:32645",
+  "boundary": {
+    "status": "provisional",
+    "note": "Explicitly provisional WGS84 bounding box encompassing Darjeeling Town, Chowrasta, Darjeeling Railway Station, Observatory Hill, Peace Pagoda, Batasia Loop, Ghoom, HMI, and Padmaja Naidu Himalayan Zoological Park. Requires confirmation against an official Darjeeling Municipality boundary polygon.",
+    "south": 27.006,
+    "north": 27.060,
+    "west": 88.240,
+    "east": 88.275
+  },
+  "origin_wgs84": {
+    "lat": 27.0377554,
+    "lon": 88.2631760,
+    "label": "Central Darjeeling Town (OSM town node 3411073296, near Railway Station / Hill Cart Road)"
+  },
+  "world": {
+    "chunk_size_m": 250.0,
+    "terrain_grid_resolution": 25,
+    "road_sample_spacing_m": 12.0,
+    "dem_zoom": 14,
+    "spawn_hint": {
+      "label": "Hill Cart Road near Darjeeling Railway Station",
+      "lat": 27.0375,
+      "lon": 88.2625
+    }
+  },
+  "road_defaults": {
+    "trunk": { "width_m": 7.5, "category": "main", "drivable": true, "speed_limit_kmh": 45 },
+    "primary": { "width_m": 7.0, "category": "main", "drivable": true, "speed_limit_kmh": 40 },
+    "secondary": { "width_m": 6.0, "category": "secondary", "drivable": true, "speed_limit_kmh": 35 },
+    "tertiary": { "width_m": 5.5, "category": "secondary", "drivable": true, "speed_limit_kmh": 30 },
+    "unclassified": { "width_m": 4.8, "category": "residential", "drivable": true, "speed_limit_kmh": 25 },
+    "residential": { "width_m": 4.5, "category": "residential", "drivable": true, "speed_limit_kmh": 25 },
+    "living_street": { "width_m": 4.0, "category": "narrow_lane", "drivable": true, "speed_limit_kmh": 15 },
+    "service": { "width_m": 3.8, "category": "access", "drivable": true, "speed_limit_kmh": 15 },
+    "track": { "width_m": 3.2, "category": "access", "drivable": true, "speed_limit_kmh": 15 },
+    "pedestrian": { "width_m": 4.0, "category": "pedestrian_only", "drivable": false, "speed_limit_kmh": 0 },
+    "footway": { "width_m": 2.0, "category": "pedestrian_only", "drivable": false, "speed_limit_kmh": 0 },
+    "steps": { "width_m": 2.0, "category": "pedestrian_only", "drivable": false, "speed_limit_kmh": 0 },
+    "path": { "width_m": 1.6, "category": "pedestrian_only", "drivable": false, "speed_limit_kmh": 0 }
+  },
+  "building_height_estimates_m": {
+    "default_floor_height_m": 3.1,
+    "categories": {
+      "residential": 7.5,
+      "commercial": 10.5,
+      "hotel": 12.5,
+      "restaurant": 7.5,
+      "government": 10.0,
+      "educational": 10.0,
+      "religious": 9.5,
+      "public": 8.0
+    }
+  },
+  "overpass_mirrors": [
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass-api.de/api/interpreter"
+  ],
+  "target_landmarks": [
+    { "id": "darjeeling_station", "name": "Darjeeling Railway Station", "keywords": ["darjeeling", "station", "dhr"], "lat": 27.0375, "lon": 88.2618, "type": "railway_station" },
+    { "id": "chowrasta", "name": "Chowrasta", "keywords": ["chowrasta", "the mall"], "lat": 27.0439, "lon": 88.2673, "type": "public_square" },
+    { "id": "mall_road", "name": "Mall Road", "keywords": ["mall road"], "lat": 27.0458, "lon": 88.2659, "type": "historic_promenade" },
+    { "id": "batasia_loop", "name": "Batasia Loop", "keywords": ["batasia"], "lat": 27.0169, "lon": 88.2479, "type": "viewpoint_loop" },
+    { "id": "ghoom", "name": "Ghoom Railway Station", "keywords": ["ghoom", "ghum"], "lat": 27.0094, "lon": 88.2435, "type": "railway_station" },
+    { "id": "observatory_hill", "name": "Observatory Hill", "keywords": ["observatory hill", "mahakal"], "lat": 27.0467, "lon": 88.2665, "type": "hilltop_landmark" },
+    { "id": "peace_pagoda", "name": "Japanese Peace Pagoda", "keywords": ["peace pagoda"], "lat": 27.0285, "lon": 88.2587, "type": "religious_monument" },
+    { "id": "hmi", "name": "Himalayan Mountaineering Institute", "keywords": ["himalayan mountaineering", "hmi"], "lat": 27.0574, "lon": 88.2542, "type": "educational_museum" },
+    { "id": "zoo", "name": "Padmaja Naidu Himalayan Zoological Park", "keywords": ["padmaja naidu", "zoological"], "lat": 27.0581, "lon": 88.2535, "type": "park_zoo" },
+    { "id": "darjeeling_municipality", "name": "Darjeeling Municipality", "keywords": ["darjeeling municipality"], "lat": 27.0408, "lon": 88.2640, "type": "government" }
+  ]
+}

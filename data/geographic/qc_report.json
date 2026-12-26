@@ -1,0 +1,97 @@
+{
+  "generated_at_utc": "2026-12-26T00:50:56.797250+00:00",
+  "crs_validation": {
+    "source_crs": "EPSG:4326",
+    "metric_crs": "EPSG:32645",
+    "origin_elevation_m": 2080.66
+  },
+  "boundary": {
+    "status": "provisional",
+    "area_sq_km": 20.53,
+    "note": "Explicitly provisional WGS84 bounding box encompassing Darjeeling Town, Chowrasta, Darjeeling Railway Station, Observatory Hill, Peace Pagoda, Batasia Loop, Ghoom, HMI, and Padmaja Naidu Himalayan Zoological Park. Requires confirmation against an official Darjeeling Municipality boundary polygon. (Note: 2 OSM administrative relation(s) present in bbox for future verification.)"
+  },
+  "terrain": {
+    "elevation_min_m": 1217.69,
+    "elevation_max_m": 2391.38,
+    "relief_m": 1173.69,
+    "chunks_total": 375,
+    "chunk_size_m": 250.0,
+    "terrain_grid_resolution": 25
+  },
+  "roads": {
+    "segments_total": 465,
+    "drivable_segments": 187,
+    "pedestrian_segments": 278,
+    "total_length_km": 143.14,
+    "drivable_length_km": 88.65,
+    "max_drivable_gradient_pct": 37.34,
+    "class_breakdown": {
+      "path": 162,
+      "residential": 85,
+      "footway": 56,
+      "steps": 48,
+      "unclassified": 46,
+      "service": 26,
+      "trunk": 12,
+      "pedestrian": 12,
+      "road": 6,
+      "secondary": 4,
+      "tertiary": 3,
+      "primary": 2,
+      "living_street": 2,
+      "track": 1
+    },
+    "nav_graph_nodes": 429,
+    "nav_graph_edges": 454,
+    "nav_connected_components": 5,
+    "largest_component_pct": 87.9
+  },
+  "buildings": {
+    "footprints_total": 4927,
+    "categories": {
+      "residential": 4862,
+      "educational": 19,
+      "hotel": 18,
+      "commercial": 10,
+      "religious": 7,
+      "government": 5,
+      "public": 4,
+      "restaurant": 2
+    },
+    "height_sources": {
+      "estimated_category_default": 4912,
+      "verified_levels": 14,
+      "verified_height": 1
+    }
+  },
+  "landmarks": {
+    "total": 30,
+    "osm_verified": 30,
+    "reference_pending_tag": 0,
+    "inside_provisional_boundary": 30
+  },
+  "vegetation_features": {
+    "forest_polygons": 278,
+    "park_polygons": 13,
+    "waterway_lines": 56,
+    "retaining_wall_lines": 0,
+    "scattered_trees": 1874
+  },
+  "spawn": {
+    "pos": [
+      -39.64,
+      2.13,
+      62.78
+    ],
+    "yaw_deg": 129.2,
+    "road_name": "Hill Cart Road",
+    "road_id": "R_350291476",
+    "distance_to_hint_m": 43.4
+  },
+  "limitations": [
+    "Development boundary is explicitly provisional pending official Darjeeling Municipality polygon confirmation.",
+    "Buildings without OSM height/levels tags use clearly labelled category-default estimated heights.",
+    "Road widths without OSM width tags use classification defaults.",
+    "DEM resolution is ~10m (zoom 14 Terrarium tiles); very steep narrow roadside cuttings and individual retaining walls require future survey refinement."
+  ]
+}

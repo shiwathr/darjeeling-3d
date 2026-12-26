@@ -1,0 +1,327 @@
+class_name GameHUD
+extends CanvasLayer
+## Minimal, sophisticated adaptive HUD for Windows PC & Android touch screens.
+
+signal camera_pressed
+signal headlights_pressed
+signal ind_left_pressed
+signal ind_right_pressed
+signal reset_pressed
+signal time_pressed
+signal weather_pressed
+signal taxi_pressed
+signal resume_pressed
+signal main_menu_pressed
+signal save_pressed
+
+var _vehicle: VehicleBase
+var minimap: MinimapControl
+
+var _speed_lbl: Label
+var _gear_lbl: Label
+var _rpm_bar: ProgressBar
+var _road_lbl: Label
+var _elev_lbl: Label
+var _mission_title: Label
+var _mission_detail: Label
+var _toast_lbl: Label
+var _toast_timer: float = 0.0
+var _pause_panel: PanelContainer
+var _touch_root: Control
+var _cam_btn: Button
+var _time_btn: Button
+var _weather_btn: Button
+var _lights_btn: Button
+var _ind_l_btn: Button
+var _ind_r_btn: Button
+var _hb_active: bool = false
+
+
+func _ready() -> void:
+	layer = 5
+	_build_ui()
+
+
+func setup(vehicle: VehicleBase) -> void:
+	_vehicle = vehicle
+	if _vehicle != null:
+		_vehicle.telemetry_updated.connect(_on_telemetry)
+	_touch_root.visible = GameConfig.show_touch_controls
+
+
+func set_camera_label(label_txt: String) -> void:
+	if _cam_btn != null:
+		_cam_btn.text = "Cam: %s [C]" % label_txt
+
+
+func set_atmosphere_labels(t_lbl: String, w_lbl: String) -> void:
+	if _time_btn != null:
+		_time_btn.text = t_lbl
+	if _weather_btn != null:
+		_weather_btn.text = w_lbl
+
+
+func set_location_info(road_name: String, elev_m: float, lat_lon: Vector2) -> void:
+	if _road_lbl != null:
+		_road_lbl.text = road_name
+	if _elev_lbl != null:
+		_elev_lbl.text = "%.0f m  |  %.4f°N %.4f°E" % [elev_m, lat_lon.x, lat_lon.y]
+
+
+func set_mission_info(title: String, detail: String, _dist_m: float) -> void:
+	if _mission_title != null:
+		_mission_title.text = title
+	if _mission_detail != null:
+		_mission_detail.text = detail
+
+
+func show_toast(msg: String) -> void:
+	if _toast_lbl != null:
+		_toast_lbl.text = msg
+		_toast_lbl.visible = true
+		_toast_timer = 3.2
+
+
+func set_paused(paused: bool) -> void:
+	if _pause_panel != null:
+		_pause_panel.visible = paused
+
+
+func set_touch_visible(vis: bool) -> void:
+	if _touch_root != null:
+		_touch_root.visible = vis
+
+
+func _process(delta: float) -> void:
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0 and _toast_lbl != null:
+			_toast_lbl.visible = false
+	if _vehicle != null and minimap != null:
+		var fwd := _vehicle.global_transform.basis.z
+		var yaw := atan2(fwd.x, fwd.z)
+		minimap.update_state(_vehicle.global_position, yaw)
+
+
+func _on_telemetry(speed_kmh: float, gear_txt: String, rpm_norm: float) -> void:
+	if _speed_lbl != null:
+		_speed_lbl.text = "%d" % int(round(speed_kmh))
+	if _gear_lbl != null:
+		_gear_lbl.text = gear_txt
+	if _rpm_bar != null:
+		_rpm_bar.value = rpm_norm * 100.0
+
+
+func _make_card_style(bg: Color, border: Color = Color(0.82, 0.70, 0.38, 0.45)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(10)
+	return sb
+
+
+func _build_ui() -> void:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	# --- TOP LEFT: Minimap + Zoom ---
+	var map_box := VBoxContainer.new()
+	map_box.position = Vector2(14, 14)
+	root.add_child(map_box)
+	minimap = MinimapControl.new()
+	map_box.add_child(minimap)
+	var zoom_row := HBoxContainer.new()
+	var z_in := Button.new(); z_in.text = "+"; z_in.custom_minimum_size = Vector2(36, 28)
+	z_in.pressed.connect(func(): minimap.zoom_in())
+	var z_out := Button.new(); z_out.text = "−"; z_out.custom_minimum_size = Vector2(36, 28)
+	z_out.pressed.connect(func(): minimap.zoom_out())
+	var taxi_btn := Button.new(); taxi_btn.text = "Taxi [T]"; taxi_btn.custom_minimum_size = Vector2(88, 28)
+	taxi_btn.pressed.connect(func(): emit_signal("taxi_pressed"))
+	zoom_row.add_child(z_in); zoom_row.add_child(z_out); zoom_row.add_child(taxi_btn)
+	map_box.add_child(zoom_row)
+
+	# --- TOP CENTER: Location & Mission Banner ---
+	var top_center := PanelContainer.new()
+	top_center.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.12, 0.80)))
+	top_center.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_center.offset_left = 220
+	top_center.offset_right = -260
+	top_center.offset_top = 14
+	top_center.offset_bottom = 86
+	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top_center)
+
+	var tc_v := VBoxContainer.new()
+	tc_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_center.add_child(tc_v)
+	_road_lbl = Label.new(); _road_lbl.text = "Hill Cart Road"; _road_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_road_lbl.add_theme_font_size_override("font_size", 16)
+	_elev_lbl = Label.new(); _elev_lbl.text = "2076 m | Darjeeling Town"; _elev_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_elev_lbl.add_theme_font_size_override("font_size", 12)
+	_elev_lbl.modulate = Color(0.84, 0.88, 0.90)
+	_mission_title = Label.new(); _mission_title.text = "Free Drive"; _mission_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mission_title.add_theme_font_size_override("font_size", 14)
+	_mission_title.modulate = Color(0.96, 0.80, 0.34)
+	_mission_detail = Label.new(); _mission_detail.text = "Explore Darjeeling freely"; _mission_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mission_detail.add_theme_font_size_override("font_size", 12)
+	tc_v.add_child(_road_lbl); tc_v.add_child(_elev_lbl); tc_v.add_child(_mission_title); tc_v.add_child(_mission_detail)
+
+	# --- TOP RIGHT: Quick Utility Bar ---
+	var tr_panel := VBoxContainer.new()
+	tr_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	tr_panel.offset_left = -245; tr_panel.offset_right = -14; tr_panel.offset_top = 14
+	root.add_child(tr_panel)
+
+	var row1 := HBoxContainer.new()
+	_cam_btn = Button.new(); _cam_btn.text = "Cam: Chase [C]"; _cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cam_btn.pressed.connect(func(): emit_signal("camera_pressed"))
+	var pause_btn := Button.new(); pause_btn.text = "Pause"; pause_btn.custom_minimum_size = Vector2(68, 32)
+	pause_btn.pressed.connect(func(): emit_signal("resume_pressed"))
+	row1.add_child(_cam_btn); row1.add_child(pause_btn)
+	tr_panel.add_child(row1)
+
+	var row2 := HBoxContainer.new()
+	_time_btn = Button.new(); _time_btn.text = GameConfig.get_time_label(); _time_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_time_btn.pressed.connect(func(): emit_signal("time_pressed"))
+	_weather_btn = Button.new(); _weather_btn.text = GameConfig.get_weather_label(); _weather_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_weather_btn.pressed.connect(func(): emit_signal("weather_pressed"))
+	row2.add_child(_time_btn); row2.add_child(_weather_btn)
+	tr_panel.add_child(row2)
+
+	var row3 := HBoxContainer.new()
+	_ind_l_btn = Button.new(); _ind_l_btn.text = "◄"; _ind_l_btn.pressed.connect(func(): emit_signal("ind_left_pressed"))
+	_lights_btn = Button.new(); _lights_btn.text = "Lights [F]"; _lights_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lights_btn.pressed.connect(func(): emit_signal("headlights_pressed"))
+	_ind_r_btn = Button.new(); _ind_r_btn.text = "►"; _ind_r_btn.pressed.connect(func(): emit_signal("ind_right_pressed"))
+	var rst_btn := Button.new(); rst_btn.text = "Reset [R]"; rst_btn.pressed.connect(func(): emit_signal("reset_pressed"))
+	row3.add_child(_ind_l_btn); row3.add_child(_lights_btn); row3.add_child(_ind_r_btn); row3.add_child(rst_btn)
+	tr_panel.add_child(row3)
+
+	# --- BOTTOM RIGHT: Speedometer & Gear Gauge ---
+	var gauge := PanelContainer.new()
+	gauge.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.11, 0.84)))
+	gauge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	gauge.offset_left = -182; gauge.offset_right = -16; gauge.offset_top = -120; gauge.offset_bottom = -16
+	gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(gauge)
+
+	var gv := VBoxContainer.new()
+	gauge.add_child(gv)
+	var gh := HBoxContainer.new()
+	_speed_lbl = Label.new(); _speed_lbl.text = "0"
+	_speed_lbl.add_theme_font_size_override("font_size", 42)
+	_speed_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var unit_v := VBoxContainer.new()
+	_gear_lbl = Label.new(); _gear_lbl.text = "N"
+	_gear_lbl.add_theme_font_size_override("font_size", 24)
+	_gear_lbl.modulate = Color(0.96, 0.80, 0.30)
+	_gear_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var kmh_lbl := Label.new(); kmh_lbl.text = "KM/H"; kmh_lbl.add_theme_font_size_override("font_size", 11)
+	kmh_lbl.modulate = Color(0.75, 0.80, 0.84)
+	unit_v.add_child(_gear_lbl); unit_v.add_child(kmh_lbl)
+	gh.add_child(_speed_lbl); gh.add_child(unit_v)
+	gv.add_child(gh)
+
+	_rpm_bar = ProgressBar.new()
+	_rpm_bar.min_value = 0; _rpm_bar.max_value = 100; _rpm_bar.value = 15
+	_rpm_bar.show_percentage = false
+	_rpm_bar.custom_minimum_size = Vector2(140, 8)
+	gv.add_child(_rpm_bar)
+
+	# --- TOAST NOTIFICATION ---
+	_toast_lbl = Label.new()
+	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast_lbl.offset_left = -220; _toast_lbl.offset_right = 220; _toast_lbl.offset_top = 98
+	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_lbl.add_theme_font_size_override("font_size", 18)
+	_toast_lbl.modulate = Color(1.0, 0.92, 0.56)
+	_toast_lbl.visible = false
+	root.add_child(_toast_lbl)
+
+	# --- ANDROID TOUCH CONTROLS OVERLAY ---
+	_touch_root = Control.new()
+	_touch_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_touch_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_touch_root)
+
+	var left_steer := Button.new(); left_steer.text = "◀"; left_steer.custom_minimum_size = Vector2(82, 74)
+	left_steer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	left_steer.offset_left = 18; left_steer.offset_top = -100; left_steer.offset_right = 100; left_steer.offset_bottom = -26
+	left_steer.button_down.connect(func(): if _vehicle: _vehicle.touch_steer = 1.0)
+	left_steer.button_up.connect(func(): if _vehicle: _vehicle.touch_steer = 0.0)
+	_touch_root.add_child(left_steer)
+
+	var right_steer := Button.new(); right_steer.text = "▶"; right_steer.custom_minimum_size = Vector2(82, 74)
+	right_steer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	right_steer.offset_left = 112; right_steer.offset_top = -100; right_steer.offset_right = 194; right_steer.offset_bottom = -26
+	right_steer.button_down.connect(func(): if _vehicle: _vehicle.touch_steer = -1.0)
+	right_steer.button_up.connect(func(): if _vehicle: _vehicle.touch_steer = 0.0)
+	_touch_root.add_child(right_steer)
+
+	var gas_btn := Button.new(); gas_btn.text = "GAS"
+	gas_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	gas_btn.offset_left = -280; gas_btn.offset_right = -196; gas_btn.offset_top = -120; gas_btn.offset_bottom = -26
+	gas_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_throttle = 1.0)
+	gas_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_throttle = 0.0)
+	_touch_root.add_child(gas_btn)
+
+	var brk_btn := Button.new(); brk_btn.text = "BRK"
+	brk_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	brk_btn.offset_left = -372; brk_btn.offset_right = -288; brk_btn.offset_top = -120; brk_btn.offset_bottom = -26
+	brk_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_brake = 1.0)
+	brk_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_brake = 0.0)
+	_touch_root.add_child(brk_btn)
+
+	var rev_btn := Button.new(); rev_btn.text = "REV"
+	rev_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	rev_btn.offset_left = -372; rev_btn.offset_right = -288; rev_btn.offset_top = -176; rev_btn.offset_bottom = -128
+	rev_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_reverse = true)
+	rev_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_reverse = false)
+	_touch_root.add_child(rev_btn)
+
+	var hb_btn := Button.new(); hb_btn.text = "P-BRK"
+	hb_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	hb_btn.offset_left = -280; hb_btn.offset_right = -196; hb_btn.offset_top = -176; hb_btn.offset_bottom = -128
+	hb_btn.pressed.connect(func():
+		_hb_active = not _hb_active
+		if _vehicle:
+			_vehicle.touch_handbrake = _hb_active
+		hb_btn.text = "P-ON" if _hb_active else "P-BRK"
+	)
+	_touch_root.add_child(hb_btn)
+
+	# --- PAUSE MENU OVERLAY ---
+	_pause_panel = PanelContainer.new()
+	_pause_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.11, 0.94)))
+	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_pause_panel.offset_left = -160; _pause_panel.offset_right = 160; _pause_panel.offset_top = -150; _pause_panel.offset_bottom = 150
+	_pause_panel.visible = false
+	root.add_child(_pause_panel)
+
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 10)
+	_pause_panel.add_child(pv)
+	var ptitle := Label.new(); ptitle.text = "PAUSED — DARJEELING 3D"; ptitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ptitle.add_theme_font_size_override("font_size", 18)
+	pv.add_child(ptitle)
+
+	var btn_res := Button.new(); btn_res.text = "Resume Drive"; btn_res.pressed.connect(func(): emit_signal("resume_pressed"))
+	var btn_save := Button.new(); btn_save.text = "Save Position"; btn_save.pressed.connect(func(): emit_signal("save_pressed"))
+	var btn_touch := Button.new(); btn_touch.text = "Toggle Touch Controls"
+	btn_touch.pressed.connect(func():
+		GameConfig.show_touch_controls = not GameConfig.show_touch_controls
+		set_touch_visible(GameConfig.show_touch_controls)
+	)
+	var btn_menu := Button.new(); btn_menu.text = "Return to Main Menu"; btn_menu.pressed.connect(func(): emit_signal("main_menu_pressed"))
+	pv.add_child(btn_res); pv.add_child(btn_save); pv.add_child(btn_touch); pv.add_child(btn_menu)
+
+	var attr := Label.new()
+	attr.text = "© OpenStreetMap contributors (ODbL)"
+	attr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	attr.add_theme_font_size_override("font_size", 11)
+	attr.modulate = Color(0.68, 0.72, 0.75)
+	pv.add_child(attr)

@@ -1,0 +1,250 @@
+class_name VehicleBase
+extends VehicleBody3D
+## Modular mountain-road vehicle physics controller for DARJEELING 3D.
+## Supports PC keyboard inputs and Android touch controls, 5-speed + reverse gearbox,
+## hill-climb torque scaling, downhill engine braking, lighting, and wet-road grip.
+
+signal camera_switch_requested
+signal telemetry_updated(speed_kmh: float, gear_label: String, rpm_norm: float)
+
+@export var max_engine_force: float = 3400.0
+@export var max_brake_force: float = 72.0
+@export var handbrake_force: float = 110.0
+@export var max_steer_deg: float = 38.0
+@export var steer_speed: float = 3.2
+@export var max_speed_kmh: float = 95.0
+
+## Touch input overrides (driven by HUD touch controls on Android / testing)
+var touch_throttle: float = 0.0
+var touch_brake: float = 0.0
+var touch_reverse: bool = false
+var touch_steer: float = 0.0
+var touch_handbrake: bool = false
+
+## External modifiers
+var wet_grip_multiplier: float = 1.0
+var current_road_name: String = "Hill Cart Road"
+
+## Lighting & driver state
+var headlights_on: bool = false
+var indicator_left_on: bool = false
+var indicator_right_on: bool = false
+var _blink_timer: float = 0.0
+var _blink_state: bool = false
+
+## Telemetry
+var speed_kmh: float = 0.0
+var gear: int = 1  # -1 = R, 0 = N, 1..5 = forward gears
+var gear_label: String = "1"
+var rpm_norm: float = 0.14
+var is_reversing: bool = false
+
+## Gear ratios & speed bands (km/h) for hill-tuned hatchback taxi
+const GEAR_TORQUE_MULT := [1.0, 1.55, 1.22, 0.96, 0.78, 0.62]
+const GEAR_SPEED_THRESH := [0.0, 16.0, 32.0, 50.0, 72.0, 110.0]
+
+var _visuals: Node3D
+var _wheels: Array[VehicleWheel3D] = []
+var _front_wheels: Array[VehicleWheel3D] = []
+var _rear_wheels: Array[VehicleWheel3D] = []
+var _headlights: Array[SpotLight3D] = []
+
+
+func _ready() -> void:
+	mass = 980.0
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = Vector3(0.0, -0.22, 0.05)
+
+	for child in get_children():
+		if child is VehicleWheel3D:
+			var w := child as VehicleWheel3D
+			_wheels.append(w)
+			if w.use_as_steering:
+				_front_wheels.append(w)
+			else:
+				_rear_wheels.append(w)
+
+	_visuals = get_node_or_null("Visuals") as Node3D
+	if _visuals != null and _visuals.has_method("build_taxi_meshes"):
+		_visuals.call("build_taxi_meshes", GameConfig.get_paint_info())
+		for h in _visuals.find_children("HeadlightBeam*", "SpotLight3D", true, false):
+			_headlights.append(h as SpotLight3D)
+
+	apply_wet_grip(GameConfig.weather_preset == GameConfig.WeatherPreset.RAIN)
+	_apply_lights(false)
+
+
+func _physics_process(delta: float) -> void:
+	var throttle_in := maxf(Input.get_action_strength("throttle"), touch_throttle)
+	var brake_in := maxf(Input.get_action_strength("brake"), touch_brake)
+	var steer_in := clampf(
+		Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right") + touch_steer,
+		-1.0,
+		1.0
+	) * GameConfig.steering_sensitivity
+	var hb_in := Input.is_action_pressed("handbrake") or touch_handbrake
+
+	# Compute forward speed along vehicle +Z axis (Godot VehicleBody3D forward)
+	var fwd_dir := global_transform.basis.z.normalized()
+	var fwd_speed_ms := linear_velocity.dot(fwd_dir)
+	speed_kmh = absf(fwd_speed_ms) * 3.6
+
+	# Speed-sensitive steering (tight turning radius at slow Darjeeling speeds)
+	var speed_factor := lerpf(1.0, 0.42, clampf(speed_kmh / 70.0, 0.0, 1.0))
+	var target_steer := clampf(steer_in, -1.0, 1.0) * deg_to_rad(max_steer_deg) * speed_factor
+	steering = move_toward(steering, target_steer, steer_speed * delta)
+
+	# Determine forward vs reverse intent
+	var drive_force := 0.0
+	var brake_val := 0.0
+	is_reversing = false
+
+	if hb_in:
+		brake_val = handbrake_force
+		drive_force = 0.0
+	elif touch_reverse:
+		is_reversing = true
+		drive_force = -max_engine_force * 0.68 * maxf(0.4, throttle_in if throttle_in > 0.05 else 1.0)
+	elif brake_in > 0.05 and fwd_speed_ms > 0.7:
+		# Service braking while moving forward
+		brake_val = max_brake_force * brake_in
+	elif brake_in > 0.05 and fwd_speed_ms <= 0.7:
+		# Auto-reverse when stopped and holding S / Down
+		is_reversing = true
+		if speed_kmh < 28.0:
+			drive_force = -max_engine_force * 0.62 * brake_in
+	elif throttle_in > 0.05:
+		if fwd_speed_ms < -0.6:
+			brake_val = max_brake_force * throttle_in
+		else:
+			_update_gear(speed_kmh)
+			var g_mult: float = float(GEAR_TORQUE_MULT[clampi(gear, 1, 5)])
+			# Extra uphill torque assist when climbing steep Himalayan grades
+			var pitch_up := clampf(-fwd_dir.y, 0.0, 0.35)  # +Z tilted upward means +fwd_dir.y > 0
+			pitch_up = clampf(fwd_dir.y, 0.0, 0.35)
+			var hill_assist := 1.0 + pitch_up * 2.1
+			if speed_kmh < max_speed_kmh:
+				drive_force = max_engine_force * throttle_in * g_mult * hill_assist
+	else:
+		# Downhill engine braking on steep Darjeeling slopes
+		if fwd_speed_ms > 2.0 and fwd_dir.y < -0.04:
+			brake_val = 14.0
+		elif absf(fwd_speed_ms) > 0.3:
+			brake_val = 4.5
+
+	engine_force = drive_force
+	brake = brake_val
+
+	# Ensure handbrake strongly locks rear wheels
+	for rw in _rear_wheels:
+		rw.brake = handbrake_force if hb_in else brake_val * 0.55
+	for fw in _front_wheels:
+		fw.brake = brake_val * 0.85
+
+	# Update gear label & RPM
+	if is_reversing:
+		gear = -1
+		gear_label = "R"
+	elif speed_kmh < 0.8 and throttle_in < 0.05:
+		gear = 0
+		gear_label = "N"
+	else:
+		_update_gear(speed_kmh)
+		gear_label = str(gear)
+
+	var g_max := float(GEAR_SPEED_THRESH[clampi(absi(gear), 1, 5)])
+	var g_min := float(GEAR_SPEED_THRESH[maxi(0, absi(gear) - 1)])
+	rpm_norm = clampf(0.18 + ((speed_kmh - g_min) / maxf(8.0, g_max - g_min)) * 0.72 + throttle_in * 0.12, 0.14, 1.0)
+
+	# Blink indicators
+	_blink_timer += delta
+	if _blink_timer >= 0.42:
+		_blink_timer = 0.0
+		_blink_state = not _blink_state
+
+	_update_visuals(brake_in > 0.05 or hb_in, is_reversing)
+	AudioManager.set_engine_state(speed_kmh, maxf(throttle_in, brake_in * 0.4 if is_reversing else 0.0))
+	AudioManager.set_horn(Input.is_action_pressed("horn"))
+
+	emit_signal("telemetry_updated", speed_kmh, gear_label, rpm_norm)
+
+
+func _update_gear(spd_kmh: float) -> void:
+	if spd_kmh < 16.0:
+		gear = 1
+	elif spd_kmh < 32.0:
+		gear = 2
+	elif spd_kmh < 50.0:
+		gear = 3
+	elif spd_kmh < 72.0:
+		gear = 4
+	else:
+		gear = 5
+
+
+func apply_wet_grip(is_rain: bool) -> void:
+	wet_grip_multiplier = 0.72 if is_rain else 1.0
+	for w in _wheels:
+		w.wheel_friction_slip = (3.4 if w.use_as_traction else 3.1) * wet_grip_multiplier
+
+
+func toggle_headlights() -> void:
+	headlights_on = not headlights_on
+	_apply_lights(false)
+
+
+func toggle_indicator_left() -> void:
+	indicator_left_on = not indicator_left_on
+	if indicator_left_on:
+		indicator_right_on = false
+
+
+func toggle_indicator_right() -> void:
+	indicator_right_on = not indicator_right_on
+	if indicator_right_on:
+		indicator_left_on = false
+
+
+func set_paint(paint_info: Dictionary) -> void:
+	if _visuals != null and _visuals.has_method("apply_paint"):
+		_visuals.call("apply_paint", paint_info)
+
+
+func reset_to_pose(pos: Vector3, yaw_deg: float) -> void:
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	engine_force = 0.0
+	brake = 0.0
+	steering = 0.0
+	global_position = pos
+	global_rotation = Vector3(0.0, deg_to_rad(yaw_deg + 180.0), 0.0)
+
+
+func _apply_lights(braking: bool) -> void:
+	for hl in _headlights:
+		hl.visible = headlights_on
+	if _visuals != null and _visuals.has_method("update_lights"):
+		_visuals.call(
+			"update_lights",
+			headlights_on,
+			braking,
+			is_reversing,
+			indicator_left_on and _blink_state,
+			indicator_right_on and _blink_state
+		)
+
+
+func _update_visuals(braking: bool, reversing: bool) -> void:
+	if _visuals == null:
+		return
+	if _visuals.has_method("update_lights"):
+		_visuals.call(
+			"update_lights",
+			headlights_on,
+			braking,
+			reversing,
+			indicator_left_on and _blink_state,
+			indicator_right_on and _blink_state
+		)
+	if _visuals.has_method("set_steering_visual"):
+		_visuals.call("set_steering_visual", steering)

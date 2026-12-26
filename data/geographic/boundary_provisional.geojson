@@ -1,0 +1,49 @@
+{
+  "type": "FeatureCollection",
+  "name": "darjeeling_development_boundary",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Darjeeling Town Development Boundary (PROVISIONAL)",
+        "status": "provisional",
+        "note": "Explicitly provisional WGS84 bounding box encompassing Darjeeling Town, Chowrasta, Darjeeling Railway Station, Observatory Hill, Peace Pagoda, Batasia Loop, Ghoom, HMI, and Padmaja Naidu Himalayan Zoological Park. Requires confirmation against an official Darjeeling Municipality boundary polygon. (Note: 2 OSM administrative relation(s) present in bbox for future verification.)",
+        "metric_crs": "EPSG:32645",
+        "area_sq_km": 20.53
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              88.275,
+              27.006
+            ],
+            [
+              88.275,
+              27.06
+            ],
+            [
+              88.24,
+              27.06
+            ],
+            [
+              88.24,
+              27.006
+            ],
+            [
+              88.275,
+              27.006
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

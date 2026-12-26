@@ -1,0 +1,36 @@
+# Godot 4
+.godot/
+*.import
+*.translation
+export_presets.cfg.bak
+
+# Builds
+builds/android/*.apk
+builds/android/*.aab
+builds/android/*.idsig
+builds/windows/*.exe
+builds/windows/*.pck
+
+# Python & GIS environment
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Raw/large unprocessed geographic downloads (reproducible via pipeline)
+data/raw/*.pbf
+data/raw/*.osm
+data/raw/*.tif
+data/raw/*.tiff
+data/raw/*.hgt
+data/raw/tiles/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+.idea/
+*.blend1
+*.blend2

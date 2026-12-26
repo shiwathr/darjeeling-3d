@@ -1,0 +1,18 @@
+{
+  "fetched_at_utc": "2026-12-26T00:50:43.400815+00:00",
+  "bbox": {
+    "status": "provisional",
+    "note": "Explicitly provisional WGS84 bounding box encompassing Darjeeling Town, Chowrasta, Darjeeling Railway Station, Observatory Hill, Peace Pagoda, Batasia Loop, Ghoom, HMI, and Padmaja Naidu Himalayan Zoological Park. Requires confirmation against an official Darjeeling Municipality boundary polygon.",
+    "south": 27.006,
+    "north": 27.06,
+    "west": 88.24,
+    "east": 88.275
+  },
+  "license": "ODbL 1.0",
+  "attribution": "\u00a9 OpenStreetMap contributors",
+  "files": {
+    "osm_roads.json": 1361795,
+    "osm_buildings.json": 2274007,
+    "osm_landmarks_and_features.json": 2597333
+  }
+}

@@ -1,0 +1,182 @@
+extends Node
+## Central Geographic World Database for DARJEELING 3D.
+## Loads processed real OSM & DEM metadata independent of which chunks are streamed.
+
+var is_loaded: bool = false
+var manifest: Dictionary = {}
+var landmarks: Array = []
+var road_graph: Dictionary = {}
+var minimap_roads: Array = []
+var chunk_index_map: Dictionary = {}
+var _chunk_cache: Dictionary = {}
+
+var chunk_size_m: float = 250.0
+var terrain_res: int = 25
+
+
+func _ready() -> void:
+	load_database()
+
+
+func load_database() -> bool:
+	manifest = _read_json_dict("res://data/world_manifest.json")
+	if manifest.is_empty():
+		push_warning("WorldDatabase: world_manifest.json not found — run tools/python/run_pipeline.py")
+		return false
+
+	chunk_size_m = float(manifest.get("chunk_size_m", 250.0))
+	terrain_res = int(manifest.get("terrain_grid_resolution", 25))
+	chunk_index_map.clear()
+	for entry in manifest.get("chunks", []):
+		chunk_index_map[String(entry["key"])] = entry
+
+	var lm_dict := _read_json_dict("res://data/landmarks.json")
+	landmarks = lm_dict.get("landmarks", [])
+
+	road_graph = _read_json_dict("res://data/road_graph.json")
+
+	var mm_dict := _read_json_dict("res://data/minimap_roads.json")
+	minimap_roads = mm_dict.get("roads", [])
+
+	is_loaded = true
+	return true
+
+
+func get_chunk_coords(world_pos: Vector3) -> Vector2i:
+	return Vector2i(int(floor(world_pos.x / chunk_size_m)), int(floor(world_pos.z / chunk_size_m)))
+
+
+func get_chunk_key(cx: int, cz: int) -> String:
+	return "%d_%d" % [cx, cz]
+
+
+func has_chunk(cx: int, cz: int) -> bool:
+	return chunk_index_map.has(get_chunk_key(cx, cz))
+
+
+func load_chunk_data(cx: int, cz: int) -> Dictionary:
+	var key := get_chunk_key(cx, cz)
+	if _chunk_cache.has(key):
+		return _chunk_cache[key]
+	if not chunk_index_map.has(key):
+		return {}
+	var path := String(chunk_index_map[key]["file"])
+	var data := _read_json_dict(path)
+	if not data.is_empty():
+		# Keep cache bounded for mid-range Android memory budgets
+		if _chunk_cache.size() > 64:
+			var oldest: Variant = _chunk_cache.keys()[0]
+			_chunk_cache.erase(oldest)
+		_chunk_cache[key] = data
+	return data
+
+
+func get_spawn_info() -> Dictionary:
+	if manifest.has("spawn"):
+		return manifest["spawn"]
+	return {"pos": [0.0, 2.0, 0.0], "yaw_deg": 0.0, "road_name": "Default Origin"}
+
+
+func get_ground_height(x: float, z: float) -> float:
+	var cc := get_chunk_coords(Vector3(x, 0.0, z))
+	var chunk := load_chunk_data(cc.x, cc.y)
+	if chunk.is_empty():
+		return 0.0
+	var heights: Array = chunk.get("heights", [])
+	var res := int(chunk.get("res", terrain_res))
+	if heights.size() < res * res:
+		return 0.0
+	var origin: Array = chunk.get("origin_xz", [cc.x * chunk_size_m, cc.y * chunk_size_m])
+	var u := clampf((x - float(origin[0])) / chunk_size_m, 0.0, 0.9999) * float(res - 1)
+	var v := clampf((z - float(origin[1])) / chunk_size_m, 0.0, 0.9999) * float(res - 1)
+	var i0 := int(floor(u))
+	var j0 := int(floor(v))
+	var i1 := mini(i0 + 1, res - 1)
+	var j1 := mini(j0 + 1, res - 1)
+	var fu := u - float(i0)
+	var fv := v - float(j0)
+	var h00 := float(heights[j0 * res + i0])
+	var h10 := float(heights[j0 * res + i1])
+	var h01 := float(heights[j1 * res + i0])
+	var h11 := float(heights[j1 * res + i1])
+	return lerpf(lerpf(h00, h10, fu), lerpf(h01, h11, fu), fv)
+
+
+func get_nearest_road_point(world_pos: Vector3, drivable_only: bool = true) -> Dictionary:
+	var cc := get_chunk_coords(world_pos)
+	var best := {"found": false, "pos": world_pos, "yaw_deg": 0.0, "road_name": "Darjeeling Road", "dist": 1e9}
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var chunk := load_chunk_data(cc.x + dx, cc.y + dz)
+			if chunk.is_empty():
+				continue
+			for r in chunk.get("roads", []):
+				if drivable_only and not bool(r.get("drivable", false)):
+					continue
+				var pts: Array = r.get("points", [])
+				for i in range(pts.size()):
+					var p: Array = pts[i]
+					var pv := Vector3(float(p[0]), float(p[1]), float(p[2]))
+					var d := Vector2(pv.x - world_pos.x, pv.z - world_pos.z).length()
+					if d < float(best["dist"]):
+						var yaw := 0.0
+						if i < pts.size() - 1:
+							var pn: Array = pts[i + 1]
+							yaw = rad_to_deg(atan2(-(float(pn[0]) - pv.x), -(float(pn[2]) - pv.z)))
+						elif i > 0:
+							var pp: Array = pts[i - 1]
+							yaw = rad_to_deg(atan2(-(pv.x - float(pp[0])), -(pv.z - float(pp[2]))))
+						best = {
+							"found": true,
+							"pos": pv,
+							"yaw_deg": yaw,
+							"road_name": String(r.get("name", "")) if String(r.get("name", "")) != "" else String(r.get("highway", "Road")).capitalize(),
+							"category": String(r.get("category", "secondary")),
+							"dist": d,
+						}
+	return best
+
+
+func get_nearest_graph_node(world_pos: Vector3) -> String:
+	var nodes: Dictionary = road_graph.get("nodes", {})
+	var best_id := ""
+	var best_d := 1e12
+	var main_ids: Array = road_graph.get("main_component_node_ids", [])
+	var search_keys: Array = main_ids if main_ids.size() > 0 else nodes.keys()
+	for nid in search_keys:
+		if not nodes.has(nid):
+			continue
+		var p: Array = nodes[nid]
+		var d := Vector2(float(p[0]) - world_pos.x, float(p[2]) - world_pos.z).length_squared()
+		if d < best_d:
+			best_d = d
+			best_id = String(nid)
+	return best_id
+
+
+func world_to_elevation_m(local_y: float) -> float:
+	var orig: Dictionary = manifest.get("origin", {})
+	return float(orig.get("elevation_m", 2042.0)) + local_y
+
+
+func world_to_wgs84_approx(local_pos: Vector3) -> Vector2:
+	var orig: Dictionary = manifest.get("origin", {})
+	var lat0 := float(orig.get("lat", 27.037755))
+	var lon0 := float(orig.get("lon", 88.263176))
+	var m_per_lat := 110800.0
+	var m_per_lon := 111320.0 * cos(deg_to_rad(lat0))
+	return Vector2(lat0 - local_pos.z / m_per_lat, lon0 + local_pos.x / m_per_lon)
+
+
+func _read_json_dict(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var txt := f.get_as_text()
+	f.close()
+	var parsed: Variant = JSON.parse_string(txt)
+	if typeof(parsed) == TYPE_DICTIONARY:
+		return parsed
+	return {}
