@@ -2,6 +2,9 @@
 
 **Realistic Open-World Driving Simulator — V1.0**
 
+**Play Online (Live WebGL2 Build):** https://shiwathr.github.io/darjeeling-3d/  
+**Source Repository:** https://github.com/shiwathr/darjeeling-3d
+
 Geographically grounded 3D driving simulator based on **Darjeeling Town, West Bengal, India**, built with **Godot 4**, **Python GIS (GeoPandas / Shapely / PyProj / Rasterio)**, and **OpenStreetMap + AWS Terrain Tiles** elevation data.
 
 ## Quick Start

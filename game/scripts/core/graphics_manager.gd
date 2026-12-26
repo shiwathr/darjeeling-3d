@@ -51,7 +51,10 @@ func apply_preset(preset: GameConfig.GraphicsPreset, sun: DirectionalLight3D = n
 	var vp := get_viewport()
 	if vp != null and DisplayServer.get_name() != "headless":
 		vp.scaling_3d_scale = float(spec["render_scale"])
-		vp.msaa_3d = spec["msaa"]
+		if OS.has_feature("web"):
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+		else:
+			vp.msaa_3d = spec["msaa"]
 	if sun != null:
 		sun.shadow_enabled = bool(spec["shadows_enabled"])
 		sun.directional_shadow_max_distance = float(spec["shadow_distance"])

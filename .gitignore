@@ -10,6 +10,7 @@ builds/android/*.aab
 builds/android/*.idsig
 builds/windows/*.exe
 builds/windows/*.pck
+builds/web/
 
 # Python & GIS environment
 .venv/
