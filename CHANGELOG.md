@@ -19,6 +19,8 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
+- Phones: one joystick drives and walks, and one large button changes with the situation (punch, talk, get in, next, horn). The Menu can bring the other buttons back.
+- Tapping the small map opens a large one that can be dragged and zoomed. The game waits meanwhile.
 - The town no longer freezes the game while it loads: map pieces are built on a background thread (not on the web, which has no threads).
 - Android: back button, pausing when another app opens, an app icon, and frame-rate, traffic and people limits for Low, Medium and High.
 - Settings has "Show speed test numbers" for testing on real phones.

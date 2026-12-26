@@ -49,12 +49,12 @@ func set_rain_level(level: float) -> void:
 	_rain_level = clampf(level, 0.0, 1.0)
 
 
-## Plays a short generated sound: "bell", "shutter" or "birds".
+## Plays a short generated sound: "bell", "shutter", "punch" or "birds".
 func play_sound(id: String) -> void:
 	if not _audio_active:
 		return
 	var rate := 22050
-	var seconds: float = {"bell": 2.6, "shutter": 0.16, "birds": 2.4}[id]
+	var seconds: float = {"bell": 2.6, "shutter": 0.16, "punch": 0.18, "birds": 2.4}[id]
 	var bytes := PackedByteArray()
 	bytes.resize(int(seconds * rate) * 2)
 	for i in range(int(seconds * rate)):
@@ -65,6 +65,8 @@ func play_sound(id: String) -> void:
 				s = (sin(t * TAU * 392.0) * 0.5 + sin(t * TAU * 784.0 * 1.19) * 0.28 + sin(t * TAU * 1568.0) * 0.12) * exp(-t * 1.9)
 			"shutter":
 				s = randf_range(-1.0, 1.0) * (exp(-t * 90.0) + 0.7 * exp(-absf(t - 0.09) * 160.0))
+			"punch":
+				s = (sin(TAU * (150.0 * t - 280.0 * t * t)) * 0.9 + randf_range(-0.4, 0.4) * exp(-t * 70.0)) * exp(-t * 24.0)
 			"birds":
 				# Three short falling chirps, then two more
 				var c := fmod(t, 0.24)

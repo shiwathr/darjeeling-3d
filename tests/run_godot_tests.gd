@@ -640,6 +640,7 @@ func _check_story() -> void:
 	await _check_touch(world)
 	await _check_phone_signals(world)
 	await _check_quality(world)
+	_check_simple_controls(world)
 
 	# Taking someone else's car
 	s.enter_free_roam()
@@ -768,7 +769,15 @@ func _check_phone_layout(cfg) -> void:
 	var view := Rect2(Vector2.ZERO, root.get_visible_rect().size)
 	var point: float = view.size.y / 342.0
 	var bad: Array = []
-	for screen in ["car", "walk", "eagle", "menu", "choice"]:
+	var was_simple: bool = cfg.simple_controls
+	for screen in ["car", "walk", "eagle", "menu", "choice", "map", "simple"]:
+		cfg.simple_controls = screen == "simple"
+		if screen == "map":
+			hud.hide_trip_result()
+			hud.open_map()
+		elif screen == "simple":
+			hud.close_map()
+			hud._vehicle = load("res://scripts/vehicles/vehicle_base.gd").new()
 		hud._is_car_mode = screen == "car"
 		hud._is_eagle_mode = screen == "eagle"
 		hud.set_touch_visible(true)
@@ -777,7 +786,7 @@ func _check_phone_layout(cfg) -> void:
 			hud.show_choice({"ask": ["Question?", "Question?"], "options": [{"label": "One"}, {"label": "Two"}]})
 		await process_frame
 		await process_frame
-		var top: Node = hud._pause_panel if screen == "menu" else (hud._result_panel if screen == "choice" else hud)
+		var top: Node = hud._pause_panel if screen == "menu" else (hud._result_panel if screen == "choice" else (hud._map_window if screen == "map" else hud))
 		var list: Array = []
 		_visible_buttons(top, list)
 		if list.size() < 2:
@@ -793,6 +802,11 @@ func _check_phone_layout(cfg) -> void:
 			for j in range(i):
 				if b.grow(-1.0).intersects(list[j].get_global_rect()):
 					bad.append("%s: %s covers %s" % [screen, list[i].text, list[j].text])
+		if screen == "simple":
+			_assert(list.size() == 3, "Simple controls show one button for playing, with Camera and Menu %s" % [list.map(func(b): return b.text)])
+	hud._vehicle.free()
+	hud._vehicle = null
+	cfg.simple_controls = was_simple
 	_assert(bad.is_empty(), "Phone buttons are large, on the screen and never overlap %s" % [bad])
 	hud.queue_free()
 	cfg.is_phone = was_phone
@@ -912,6 +926,59 @@ func _check_phone_signals(world) -> void:
 	world._toggle_pause()
 	hud._is_car_mode = false
 	_assert(not paused, "Resume goes on with the game after a call")
+
+
+## One joystick, one button that changes with the situation, and the large map. Starts on foot beside the car.
+func _check_simple_controls(world) -> void:
+	var hud = world.hud
+	var cfg = root.get_node("GameConfig")
+	var av = world.avatar_mgr.avatar
+	var v = world.vehicle
+	cfg.is_phone = true
+	cfg.simple_controls = true
+	var said: Array = []
+	for prompt in ["", "TALK\nMother [E]", "NEXT\n[E]"]:
+		hud.set_action(prompt)
+		hud._update_main_btn()
+		said.append(hud._main_btn.text)
+	_assert(said == ["PUNCH", "TALK\nMother", "NEXT"], "The one button says what it does now %s" % [said])
+	hud.set_action("")
+	hud._is_car_mode = true
+	hud._update_main_btn()
+	_assert(hud._main_btn.text == "HORN", "In the car the one button is the horn")
+	hud._drive_with_stick(Vector2(0, 1))
+	_assert(v.touch_throttle == 1.0 and v.touch_brake == 0.0, "Joystick up is gas")
+	hud._drive_with_stick(Vector2(0.6, -0.8))
+	_assert(v.touch_throttle == 0.0 and v.touch_brake == 1.0 and v.touch_steer < 0.0, "Joystick down and right brakes and steers right")
+	hud._drive_with_stick(Vector2.ZERO)
+	_assert(v.touch_throttle == 0.0 and v.touch_brake == 0.0 and v.touch_steer == 0.0, "Letting go of the joystick lets go of the car")
+	hud._is_car_mode = false
+
+	var person: Dictionary = {"node": world.life_mgr._make_person_mesh(), "speed": 1.0, "phase": 0.0, "path": PackedVector3Array([Vector3.ZERO]), "path_i": 0}
+	world.life_mgr.add_child(person["node"])
+	world.life_mgr._people.append(person)
+	person["node"].global_position = av.global_position + av.global_transform.basis.z * 1.5
+	world._punch()
+	_assert(float(person.get("down", 0.0)) > 0.0, "A punch knocks down the person in front")
+	world.life_mgr._people.erase(person)
+	person["node"].queue_free()
+	world.police.reset()
+
+	hud.open_map()
+	_assert(paused and hud.is_map_open(), "The map opens over the whole screen and the game waits")
+	var mid: Vector2 = hud._big_map.look_at_xz
+	var from: Vector2 = hud._big_map.get_global_rect().get_center()
+	_touch(0, from, true)
+	var slide := InputEventScreenDrag.new()
+	slide.position = from - Vector2(100, 0)
+	slide.relative = Vector2(-100, 0)
+	root.push_input(slide, true)
+	_touch(0, slide.position, false)
+	_assert(hud._big_map.look_at_xz.x > mid.x, "Dragging moves the map")
+	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	_assert(not paused and not hud.is_map_open(), "The back button closes the map and the game goes on")
+	cfg.is_phone = false
+	hud._update_main_btn()
 
 
 ## Low, Medium and High really change what they say, as they would on Android.

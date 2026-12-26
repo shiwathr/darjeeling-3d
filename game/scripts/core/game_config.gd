@@ -45,6 +45,8 @@ var graphics_preset: GraphicsPreset = GraphicsPreset.MEDIUM
 var time_preset: TimePreset = TimePreset.DAY
 var weather_preset: WeatherPreset = WeatherPreset.MISTY_FOG
 var show_touch_controls: bool = true
+## Phones: the joystick drives and walks, and one button changes with the situation
+var simple_controls: bool = true
 var traffic_enabled: bool = true
 var traffic_density: int = 6
 var steering_sensitivity: float = 1.0

@@ -32,6 +32,8 @@ var touch_stick: Vector2 = Vector2.ZERO
 ## True while the joystick steers. The camera then follows slowly instead of staying right behind.
 var free_view: bool = false
 var _stick_time: float = 0.0
+var _blocked_time: float = 0.0
+var _punch_wait: float = 0.0
 var touch_ascend: float = 0.0           # Eagle vertical lift (+1 up, -1 down)
 var touch_skill_pressed: bool = false
 var touch_sprint: bool = false
@@ -210,6 +212,36 @@ func trigger_jump() -> bool:
 	return false
 
 
+func can_punch() -> bool:
+	return kind == Kind.MAN
+
+
+func punch() -> bool:
+	if not can_punch() or _punch_wait > 0.0:
+		return false
+	_punch_wait = 0.45
+	is_sitting = false
+	if _person != null:
+		_person.punch()
+	return true
+
+
+## With the joystick there is no jump button, so pushing against something low hops over it.
+func _hop_over(delta: float) -> void:
+	var fwd := global_transform.basis.z.normalized()
+	if touch_stick.length() < 0.6 or not is_on_wall() or not is_on_floor() or get_wall_normal().dot(fwd) > -0.6:
+		_blocked_time = 0.0
+		return
+	_blocked_time += delta
+	if _blocked_time < 0.4:
+		return
+	_blocked_time = 0.0
+	var from := global_position + Vector3.UP * 1.15
+	var ray := PhysicsRayQueryParameters3D.create(from, from + fwd * 1.0, collision_mask, [get_rid()])
+	if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		trigger_jump()
+
+
 func toggle_sit() -> bool:
 	is_sitting = not is_sitting
 	var lbl := ("Perch" if is_sitting else "Soar") if is_flying else ("Sit" if is_sitting else "Stand")
@@ -316,6 +348,7 @@ func _physics_process(delta: float) -> void:
 
 	if not visible:
 		return
+	_punch_wait = maxf(0.0, _punch_wait - delta)
 	if skill_cooldown > 0.0:
 		skill_cooldown = maxf(0.0, skill_cooldown - delta)
 	if fire_cooldown > 0.0:
@@ -415,6 +448,9 @@ func _physics_process(delta: float) -> void:
 			global_position.y = ground_y + 0.6
 			velocity.y = 0.0
 
+	if not is_flying and GameConfig.is_phone and GameConfig.simple_controls:
+		_hop_over(delta)
+
 	_animate(delta, Vector2(velocity.x, velocity.z).length() * (1.35 if is_sprinting else 1.0))
 
 	if _pulse_timer > 0.0:
@@ -462,6 +498,8 @@ func _animate(delta: float, horiz_speed: float) -> void:
 	for i in range(_limb_nodes.size()):
 		var dir := 1.0 if (i % 2 == 0) else -1.0
 		_limb_nodes[i].rotation.x = swing * dir
+	if can_punch() and _punch_wait > 0.13:
+		_limb_nodes[2].rotation.x = -1.6 * sin(PI * (_punch_wait - 0.13) / 0.32)
 	if _tail_node != null:
 		_tail_node.rotation.y = sin(_anim_phase * 2.1) * (0.45 if kind == Kind.DOG else 0.22)
 

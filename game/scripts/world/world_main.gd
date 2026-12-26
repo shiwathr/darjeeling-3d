@@ -227,6 +227,7 @@ func _ready() -> void:
 	)
 	hud.avatar_selected.connect(func(kind: int): avatar_mgr.switch_to(kind))
 	hud.skill_pressed.connect(func(): avatar_mgr.trigger_active_skill())
+	hud.punch_pressed.connect(_punch)
 	hud.car_fire_pressed.connect(_trigger_car_flare)
 	hud.custom_action_triggered.connect(func(aid: String, pressed: bool):
 		if pressed and aid == "avatar_cycle":
@@ -490,7 +491,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				avatar_mgr.avatar.trigger_fire()
 
 	if event.is_action_pressed("pause"):
-		_toggle_pause()
+		if hud.is_map_open():
+			hud.close_map()
+		else:
+			_toggle_pause()
 	elif event.is_action_pressed("camera_switch"):
 		camera_rig.cycle_mode()
 	elif event.is_action_pressed("headlights"):
@@ -589,6 +593,20 @@ func _notification(what: int) -> void:
 			_save_place()  # Android may close the game while it is out of sight
 		if not get_tree().paused:
 			_toggle_pause()
+
+
+func _punch() -> void:
+	var av := avatar_mgr.avatar
+	if not av.punch():
+		return
+	var at := av.global_position
+	if not life_mgr.knock_down(at, av.global_transform.basis.z):
+		return
+	AudioManager.play_sound("punch")
+	GameConfig.trigger_rumble(0.3, 0.5, 0.1)
+	# The person who was hit doesn't count as a witness
+	if police != null and life_mgr.count_people_within(at, StoryManager.WITNESS_RADIUS_M) > 1:
+		police.add_star("Someone saw you hit them!")
 
 
 func _save_place() -> void:

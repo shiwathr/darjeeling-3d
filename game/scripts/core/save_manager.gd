@@ -19,6 +19,7 @@ var data: Dictionary = {
 	"controller_pref_v2": false,
 	"graphics_chosen": false,
 	"show_stats": false,
+	"simple_controls": true,
 	"spent_inr": 0,
 	"taxi_trips": {},
 	"story_finished": [],
@@ -53,6 +54,7 @@ func load_game() -> Dictionary:
 		GameConfig.selected_paint_index = int(data.get("paint_index", 0))
 		if data.has("graphics_preset") and (bool(data["graphics_chosen"]) or not GameConfig.is_phone):
 			GameConfig.graphics_preset = clampi(int(data["graphics_preset"]), 0, 2) as GameConfig.GraphicsPreset
+		GameConfig.simple_controls = bool(data["simple_controls"])
 		if OS.has_feature("mobile"):
 			GameConfig.show_touch_controls = true
 		elif bool(data.get("controller_pref_v2", false)) and data.has("show_touch_controls"):
@@ -176,6 +178,7 @@ func save_settings() -> void:
 func _write() -> bool:
 	data["graphics_preset"] = int(GameConfig.graphics_preset)
 	data["paint_index"] = GameConfig.selected_paint_index
+	data["simple_controls"] = GameConfig.simple_controls
 	data["show_touch_controls"] = GameConfig.show_touch_controls
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
