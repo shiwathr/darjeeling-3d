@@ -575,8 +575,16 @@ func _check_story() -> void:
 	save.data["total_fare_inr"] = 500
 	save.data["spent_inr"] = 0
 	var story_data = load("res://scripts/gameplay/story_missions.gd")
-	_check_story_data(story_data, cfg, 3)
-	_assert(range(3).all(func(m): return story_data.is_unlocked(m)), "Each lead's first mission is open from the start")
+	_check_story_data(story_data, cfg, 8)
+	_assert(range(8).filter(func(m): return story_data.is_unlocked(m)) == [0, 1, 2], "Only the three 1980 missions are open at the start")
+	var years_ok := true
+	for done in range(8):
+		var open: Array = range(8).filter(func(m): return story_data.is_unlocked(m) and not story_data.is_done(m))
+		years_ok = years_ok and not open.is_empty() and open.all(func(m): return story_data.get_mission(m)["year"] == story_data.get_mission(open[0])["year"])
+		if not open.is_empty():  # Finish them in the least helpful order
+			save.data["story_finished"].append(story_data.get_mission(open[-1])["id"])
+	_assert(years_ok and story_data.finished() == 8, "All missions open in turn, one year at a time")
+	save.data["story_finished"] = []
 	await _check_opening_missions(story_data, save, cfg)
 
 	# Chases and the police are tested with missions kept for later acts
@@ -659,6 +667,7 @@ func _check_story() -> void:
 	_assert(av._person.name.contains("maya") and s._car_kind == "hatch", "The third mission is played as Maya, in Maya's own car")
 	s.start_mission(1)
 	_assert(s._car_kind == "taxi", "Karan drives the taxi")
+	s.start_mission(3)  # This one is about losing the police
 	p.set_wanted(2)
 	var fails: Array = []
 	s.mission_failed.connect(func(_i, why): fails.append(why))
@@ -666,7 +675,7 @@ func _check_story() -> void:
 	p._add_jeep(PackedVector3Array([v.global_position + Vector3(6, 0, 0), v.global_position + Vector3(7, 0, 0)]), -1)
 	v.linear_velocity = Vector3.ZERO
 	p._update_caught(3.1)
-	_assert(p.stars == 0 and fails.size() == 1 and save.get_wallet_inr() == before - 100, "Being caught fails the mission and costs a fine")
+	_assert(p.stars == 0 and fails.size() == 1 and save.get_wallet_inr() == before - 100, "Being caught fails a police mission and costs a fine")
 	save.data["total_fare_inr"] = int(save.data["spent_inr"]) + 30
 	_assert(save.pay_fine(150) == 30 and save.get_wallet_inr() == 0, "A fine never takes more than you have")
 
@@ -754,6 +763,7 @@ func _check_story_data(story_data, cfg, expected: int) -> void:
 	var people: Array = story_data.character_ids()
 	var kinds := ["drive", "talk", "use", "photo", "choice", "chase", "race", "lose_police"]
 	var bad: Array = []
+	var choices := {}  # Lines may depend on a choice from this mission or an earlier one
 	for i in range(story_data.count()):
 		var m: Dictionary = story_data.get_mission(i)
 		var here := String(m["id"])
@@ -764,7 +774,6 @@ func _check_story_data(story_data, cfg, expected: int) -> void:
 			if not places.has(c["at"]) or not (c.has("prop") or people.has(c["id"])):
 				bad.append("%s cast %s" % [here, c["id"]])
 		var lines: Array = m["intro"] + m["outro"]
-		var choices := {}
 		for step in m["steps"]:
 			var at := "%s %s" % [here, step.get("text", step.get("id", "?"))]
 			if not step["type"] in kinds or (step["type"] != "choice" and String(step.get("text", "")) == ""):
@@ -810,6 +819,7 @@ func _check_opening_missions(story_data, save, cfg) -> void:
 		av.global_position = node.global_position + node.global_transform.basis.z * metres + Vector3(0, 0.4, 0)
 		var to: Vector3 = node.global_position - av.global_position
 		av.rotation.y = atan2(to.x, to.z)
+	_assert(s._lines.all(func(line): return line[0] == "narrator"), "Nobody speaks before you walk up to them")
 	av.global_position = s._cast["mira"]["pos"] + Vector3(0, 1, 30)
 	s.press_action()
 	_assert(not s._talking, "People out of reach can't be spoken to")
@@ -842,6 +852,10 @@ func _check_opening_missions(story_data, save, cfg) -> void:
 	s.press_action()
 	_assert(s._photo_i == 1 and s.step_i == 4, "Each photo moves on to the next subject")
 
+	world.police.set_wanted(1)
+	world.police.busted.emit(1)
+	_assert(s.state == s.State.MISSION and s.step_i == 4, "Being caught in a mission without police costs a fine, not the mission")
+	world.police.reset()
 	_assert(s._hero == "maya", "The second mission is played as Maya")
 	s.switch_lead()
 	_assert(s._hero == "maya", "Leads can't be switched during a mission")

@@ -11,15 +11,23 @@ A crime drama by Darjeeling Web Studio, played on the real map of Darjeeling. Th
 - The political events of 1986-1988 are real. Show how they affect daily life, never as a gang plot.
 - No smartphones, internet, CCTV or modern organisations in the 1980s.
 
-## Built: 1980
+## Built: Act I (1980-1982)
 | Mission | Lead | Choice it remembers |
 |---|---|---|
 | A New Morning | Aarav | Join Pema at once, or ask Devendra first |
 | The First Assignment | Maya | Tell the editor where the names came from, or protect the man |
 | The First Ride | Karan | Keep the folded paper, or give it back |
+| A Business Proposal (1981) | Aarav | Refuse the plot sold twice, or pay half price and stay quiet |
+| The Missing Passenger (1981) | Karan | Tell Inspector Tashi Lepcha about the jeep, or say nothing |
+| The Photograph (1982) | Maya | Print the photograph now, or wait for proof |
+| A Family Dispute (1982) | Aarav | How to take Rohan's loan, and whether to stay with Devendra |
+| The Delivery (1982) | Karan | Look inside the box, or leave it closed |
 
-## Next: the rest of Act I (1981-1982)
-A Business Proposal, The Missing Passenger, The Photograph, A Family Dispute, The Delivery.
+Each year opens when every mission of the year before is done. The Delivery comes last.
+Choices return later: for example, Rohan knows what Aarav did about the plot, and Roshan knows what Karan told the inspector.
+
+## Next: Act II, The Hidden Network (1983-1985)
+Twelve missions. The plan has the storyline by year, but no mission list yet.
 
 ## Not built
 - Acts II to V, and the endings: The Truth, The New Order, The Fall, The Hills Remember (secret).
@@ -32,5 +40,7 @@ A Business Proposal, The Missing Passenger, The Photograph, A Family Dispute, Th
 
 ## To settle in the plan
 - It names "four major endings and one secret" but lists four in total.
-- The passenger disappears in 1981 in the mission list, and in 1983 in the storyline.
-- Is the 1981 passenger with the locked briefcase the same man as in The First Ride?
+
+## How the game reads the plan
+- The 1981 passenger vanishes for an evening, then says his briefcase was stolen. The businessman who disappears in 1983 is someone else.
+- The 1981 passenger is not the man from The First Ride.

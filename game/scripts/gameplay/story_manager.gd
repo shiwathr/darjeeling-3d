@@ -273,7 +273,8 @@ func _begin_step(i: int) -> void:
 	_step = steps[i]
 	_catch = 0.0
 	guide.clear()
-	_say(_step.get("lines", []))
+	if String(_step["type"]) != "talk":  # A conversation waits until the player walks up
+		_say(_step.get("lines", []))
 	if _step.has("stars"):
 		_world.police.set_wanted(int(_step["stars"]))
 	match String(_step["type"]):
@@ -359,7 +360,8 @@ func _on_escaped() -> void:
 func _on_busted(stars: int) -> void:
 	var fine := SaveManager.pay_fine(FINE_PER_STAR_INR * stars)
 	var text := "Caught by the police. Fine: ₹%d" % fine
-	if state == State.MISSION:
+	# Only missions about escaping the police end here. Otherwise pay and carry on
+	if state == State.MISSION and _mission["steps"].any(func(step): return step.has("stars")):
 		fail(text)
 	else:
 		_world.hud.show_toast(text)

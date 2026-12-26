@@ -14,6 +14,26 @@ static func create(id: String) -> Node3D:
 			_buckets(root, 2, 0.5)
 		"buckets":
 			_buckets(root, 6, 0.0)
+		"stakes":
+			for x in [-1.8, -0.6, 0.6, 1.8]:
+				_box(root, Vector3(0.08, 0.9, 0.08), Vector3(x, 0.45, 0), Color(0.62, 0.45, 0.28))
+				_box(root, Vector3(0.10, 0.14, 0.10), Vector3(x, 0.86, 0), Color(0.78, 0.18, 0.14))
+			_box(root, Vector3(3.6, 0.03, 0.03), Vector3(0, 0.62, 0), Color(0.88, 0.85, 0.76))
+		"signboard":
+			for x in [-1.1, 1.1]:
+				_box(root, Vector3(0.10, 2.3, 0.10), Vector3(x, 1.15, 0), Color(0.35, 0.26, 0.18))
+			_box(root, Vector3(2.7, 0.85, 0.08), Vector3(0, 1.85, 0), Color(0.16, 0.27, 0.24))
+			var text := Label3D.new()
+			text.text = "TRADING CO.\nGODOWN"
+			text.font_size = 56
+			text.pixel_size = 0.0052
+			text.modulate = Color(0.92, 0.84, 0.62)
+			text.position = Vector3(0, 1.85, 0.06)
+			root.add_child(text)
+		"crates":
+			for at in [Vector3(-0.8, 0.4, 0), Vector3(0.1, 0.4, 0.1), Vector3(1.0, 0.4, 0), Vector3(-0.3, 1.2, 0)]:
+				_box(root, Vector3(0.78, 0.78, 0.78), at, Color(0.55, 0.41, 0.26))
+				_box(root, Vector3(0.82, 0.10, 0.82), at, Color(0.40, 0.29, 0.18))
 	return root
 
 

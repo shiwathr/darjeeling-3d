@@ -238,6 +238,7 @@ func _init() -> void:
 			m.emission_enabled = false
 			m.emission_texture = t_fac_e
 			m.emission = Color(1.0, 0.84, 0.52)
+			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY  # Only the windows glow, not the wall
 			m.emission_energy_multiplier = 0.0
 		m.roughness = 0.84
 		facade_mats.append(m)

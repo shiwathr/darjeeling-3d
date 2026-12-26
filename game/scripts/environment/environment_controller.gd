@@ -145,6 +145,9 @@ func apply_atmosphere() -> void:
 	var is_night := tp == GameConfig.TimePreset.NIGHT
 	var is_rain := wp == GameConfig.WeatherPreset.RAIN
 
+	# The night sky is too dark to light people, so moonlight has its own colour
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if is_night else Environment.AMBIENT_SOURCE_SKY
+	_env.ambient_light_color = Color(0.55, 0.66, 0.88)
 	match tp:
 		GameConfig.TimePreset.DAY:
 			sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
@@ -166,22 +169,22 @@ func apply_atmosphere() -> void:
 			_env.fog_light_color = Color(0.86, 0.66, 0.52)
 		GameConfig.TimePreset.SUNSET:
 			sun.rotation_degrees = Vector3(-12.0, -108.0, 0.0)
-			sun.light_color = Color(1.0, 0.50, 0.24)
-			sun.light_energy = 1.45
-			_sky_mat.sky_top_color = Color(0.12, 0.16, 0.38)
-			_sky_mat.sky_horizon_color = Color(0.94, 0.44, 0.28)
+			sun.light_color = Color(1.0, 0.76, 0.55)
+			sun.light_energy = 1.25
+			_sky_mat.sky_top_color = Color(0.20, 0.26, 0.46)
+			_sky_mat.sky_horizon_color = Color(0.80, 0.54, 0.42)
 			_sky_mat.ground_bottom_color = Color(0.12, 0.10, 0.14)
-			_env.ambient_light_energy = 0.36
-			_env.fog_light_color = Color(0.74, 0.48, 0.42)
+			_env.ambient_light_energy = 0.62
+			_env.fog_light_color = Color(0.66, 0.53, 0.50)
 		GameConfig.TimePreset.NIGHT:
 			sun.rotation_degrees = Vector3(-42.0, 125.0, 0.0)
-			sun.light_color = Color(0.42, 0.56, 0.88)
-			sun.light_energy = 0.44
-			_sky_mat.sky_top_color = Color(0.02, 0.04, 0.09)
-			_sky_mat.sky_horizon_color = Color(0.07, 0.11, 0.18)
+			sun.light_color = Color(0.58, 0.68, 0.90)
+			sun.light_energy = 0.95
+			_sky_mat.sky_top_color = Color(0.05, 0.08, 0.15)
+			_sky_mat.sky_horizon_color = Color(0.13, 0.18, 0.27)
 			_sky_mat.ground_bottom_color = Color(0.03, 0.04, 0.05)
-			_env.ambient_light_energy = 0.22
-			_env.fog_light_color = Color(0.07, 0.10, 0.16)
+			_env.ambient_light_energy = 0.42
+			_env.fog_light_color = Color(0.12, 0.16, 0.23)
 
 	# Darjeeling's signature mountain mist & fog density (crisper contrast in Misty mode)
 	match wp:

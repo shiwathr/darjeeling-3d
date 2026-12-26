@@ -10,6 +10,8 @@ Put a model here and the game uses it instead of the simple stand-in figure. No 
 | `mira.glb`, `devendra.glb`, `aditi.glb`, `pema.glb` | Mission 1 |
 | `editor.glb`, `ritesh.glb`, `resident_a.glb`, `resident_b.glb`, `buyer.glb`, `agent.glb` | Mission 2 |
 | `nisha.glb`, `tenzing.glb`, `suman.glb` | Mission 3 (Tenzing is drawn at 62% size) |
+| `second_buyer.glb`, `businessman.glb`, `dawa.glb`, `driver.glb`, `tashi.glb` | Missions 4 and 5 |
+| `sister.glb`, `father.glb`, `milan.glb`, `rohan.glb`, `watchman.glb`, `roshan.glb` | Missions 6 to 8 |
 | `passenger.glb` | Taxi passengers, and the stranger in mission 3 |
 
 Each model needs:

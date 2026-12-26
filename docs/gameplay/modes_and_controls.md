@@ -19,7 +19,7 @@ Follow the green arrows, stop beside the passenger, drive them to their stop, th
 Trips, stops and passenger lines live in `game/data/taxi_trips.json`. If fares or the number of trips change, update the score limits in `firestore.rules` as well; a test checks they match.
 
 ## Story
-The first mission of each lead (Aarav, Maya and Karan) is open from the start. Play them from the main menu, or choose "Free roam" and go to the yellow marker.
+The first mission of each lead (Aarav, Maya and Karan) is open from the start. The 1981 missions open when all three are done, then 1982. Play them from the main menu, or choose "Free roam" and go to the yellow marker.
 
 - **Action button** (`E`, controller `A`, or on screen): talk, go to the next line, take a photo, repair, pick up. Beside a car it gets in or out.
 - **Photos**: stand 3 to 16 m away and face the subject.
@@ -29,12 +29,12 @@ The first mission of each lead (Aarav, Maya and Karan) is open from the start. P
 - **Get in / out**: `E`, controller `A`, or the on-screen button. The car has to be nearly still.
 - **Any parked car** can be taken. If someone within 25 m sees it, you get a star.
 - **Dangerous driving** (over 30 km/h right beside people) also earns a star. People jump clear and are never hurt.
-- **Losing the police**: stay out of their sight for 9, 12 or 15 seconds with 1, 2 or 3 stars. The stars blink while you are hidden. Fog, rain, night with the lights off, and going on foot all help.
+- **Losing the police**: stay out of their sight for 9, 12 or 15 seconds with 1, 2 or 3 stars. The stars blink while you are hidden. Fog, rain, night with the lights off, and going on foot all help. Getting caught costs a fine. It only ends the mission when that mission is about escaping the police.
 - **Getting caught**: a jeep close by while you are slow or on foot fills the red bar. It costs ₹50 per star and fails the mission.
 - **Money** is shared with the taxi game. Taxi trips can be driven as a side job from free roam.
 - Story mode is single-player and sends nothing to Firebase.
 
-The story is data: characters, dialogue, places, choices and rewards are in `game/data/story_missions.json`. Chases, races and police escapes are used by the drafts for later acts in `tests/data/story_drafts.json`. For character models see `game/assets/characters/README.md`.
+The story is data: characters, dialogue, places, choices and rewards are in `game/data/story_missions.json`. Longer chases and races are kept in the drafts for later acts, in `tests/data/story_drafts.json`. For character models see `game/assets/characters/README.md`.
 
 ## Controls
 - **PC**: `WASD`/Arrows drive, `Space` handbrake, `C` camera switch, `F` headlights, `Q`/`E` indicators, `H` horn, `R` reset onto nearest road, `N` cycle time of day, `M` cycle weather (Clear / Misty Fog / Heavy Fog / Rain), `T` next taxi trip, `Esc` pause, Mouse Wheel chase camera distance.
