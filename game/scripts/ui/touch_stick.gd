@@ -18,17 +18,6 @@ var accent: Color = Color(0.95, 0.78, 0.30)
 var _finger: int = NONE
 
 
-## Turns the stick into walking: up walks, sideways turns while walking, down steps back.
-static func to_walk(stick: Vector2) -> Vector2:
-	var push := stick.length()
-	if push < 0.01:
-		return Vector2.ZERO
-	var angle := atan2(stick.x, stick.y)
-	if absf(angle) > deg_to_rad(140.0):
-		return Vector2(0.0, -push)
-	return Vector2(clampf(angle / deg_to_rad(60.0), -1.0, 1.0) * push, push)
-
-
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 

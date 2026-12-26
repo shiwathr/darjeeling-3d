@@ -809,12 +809,35 @@ func _check_touch(world) -> void:
 	drag.index = 0
 	drag.position = c - Vector2(0, 90)
 	root.push_input(drag, true)
-	_assert(av.touch_move.y > 0.95 and absf(av.touch_move.x) < 0.05, "Pushing the joystick up walks forward")
+	_assert(av.touch_stick.y > 0.95 and absf(av.touch_stick.x) < 0.05, "Pushing the joystick up walks forward")
 	drag.position = c + Vector2(0, 90)
 	root.push_input(drag, true)
-	_assert(av.touch_move.y < -0.95, "Pulling the joystick down steps back")
+	_assert(av.touch_stick.y < -0.95, "Pulling the joystick down walks towards the camera")
 	_touch(0, c, false)
-	_assert(av.touch_move == Vector2.ZERO, "Letting go of the joystick stops the walk")
+	_assert(av.touch_stick == Vector2.ZERO, "Letting go of the joystick stops the walk")
+
+	# Turning on foot: a tap changes nothing, and holding sideways faces that way without spinning
+	for i in range(30):
+		await physics_frame
+	var stood: Transform3D = av.global_transform
+	var yaw: float = av.rotation.y
+	_touch(0, c + Vector2(70, 0), true)
+	for i in range(4):
+		await physics_frame
+	_touch(0, c, false)
+	await physics_frame
+	_assert(absf(angle_difference(yaw, av.rotation.y)) < 0.02, "A tap on the joystick does not turn the person")
+	_touch(0, c + Vector2(70, 0), true)
+	var turned := 0.0
+	for i in range(120):
+		yaw = av.rotation.y
+		await physics_frame
+		turned += angle_difference(yaw, av.rotation.y)
+	_touch(0, c, false)
+	_assert(turned < -1.2 and turned > -3.4, "Holding the joystick right for two seconds turns right without spinning (%.0f degrees)" % rad_to_deg(turned))
+	av.global_transform = stood  # Back beside the car
+	av.velocity = Vector3.ZERO
+	await physics_frame
 
 	world.story.press_action()
 	await process_frame

@@ -944,7 +944,7 @@ func _build_ui() -> void:
 	root.add_child(_touch_avatar_root)
 
 	var walk_stick := _make_stick(_touch_avatar_root, "EAGLE CONTROLS", Color(0.40, 0.88, 0.96))
-	walk_stick.moved.connect(func(v: Vector2): if _avatar: _avatar.touch_move = TouchStick.to_walk(v))
+	walk_stick.moved.connect(func(v: Vector2): if _avatar: _avatar.touch_stick = v)
 	_ctrl_badge_lbl = walk_stick.get_node("Caption")
 
 	_btn_sprint = _create_custom_btn("av_sprint", _touch_avatar_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-452, -164, 84, 66), "avatar_sprint", "SPRINT", Color(0.62, 0.42, 0.08))

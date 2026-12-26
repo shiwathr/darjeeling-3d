@@ -15,6 +15,10 @@ enum Kind {
 	EAGLE = 4,
 }
 
+const TAP_SEC := 0.1  # A shorter touch on the joystick does nothing
+const STICK_TURN := 9.0  # Radians per second
+const STICK_TURN_FLYING := 3.2
+
 var kind: int = Kind.MAN
 var move_speed: float = 5.8
 var jump_velocity: float = 6.2
@@ -23,6 +27,11 @@ var is_flying: bool = false
 
 ## Touch / external input overrides
 var touch_move: Vector2 = Vector2.ZERO  # x = steer/strafe (+right, -left), y = forward (+1) / back (-1)
+## The joystick: x = right, y = up. The character faces where it is pushed, as seen on the screen.
+var touch_stick: Vector2 = Vector2.ZERO
+## True while the joystick steers. The camera then follows slowly instead of staying right behind.
+var free_view: bool = false
+var _stick_time: float = 0.0
 var touch_ascend: float = 0.0           # Eagle vertical lift (+1 up, -1 down)
 var touch_skill_pressed: bool = false
 var touch_sprint: bool = false
@@ -97,6 +106,7 @@ func set_person(id: String, look: Dictionary) -> void:
 
 func stop_input() -> void:
 	touch_move = Vector2.ZERO
+	touch_stick = Vector2.ZERO
 	touch_sprint = false
 	touch_jump_pressed = false
 	touch_climb = false
@@ -116,6 +126,7 @@ func get_kind_label() -> String:
 
 
 func configure(new_kind: int) -> void:
+	free_view = false  # Start with the camera behind
 	kind = new_kind
 	is_sitting = false
 	touch_climb = false
@@ -315,19 +326,19 @@ func _physics_process(delta: float) -> void:
 	# Gather keyboard / gamepad / touch input
 	var fwd_in := Input.get_action_strength("throttle") - Input.get_action_strength("brake") + touch_move.y
 	var turn_in := Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right") - touch_move.x
+	var stick := touch_stick
 	if GameConfig.gamepad_connected:
 		var pad := Vector2(Input.get_joy_axis(GameConfig.gamepad_device_id, JOY_AXIS_LEFT_X), -Input.get_joy_axis(GameConfig.gamepad_device_id, JOY_AXIS_LEFT_Y))
 		if pad.length() > 0.2:
-			var walk := TouchStick.to_walk(pad.limit_length(1.0))
-			fwd_in += walk.y
-			turn_in = -walk.x  # The stick's sideways part is already in steer_left and steer_right
+			stick = pad.limit_length(1.0)
+			turn_in = 0.0  # The stick's sideways part is already in steer_left and steer_right
 	fwd_in = clampf(fwd_in, -1.0, 1.0)
 	turn_in = clampf(turn_in, -1.0, 1.0)
 
 	var is_sprinting := touch_sprint or (InputMap.has_action("avatar_sprint") and Input.is_action_pressed("avatar_sprint"))
 	var is_climbing := (touch_climb or (InputMap.has_action("avatar_climb") and Input.is_action_pressed("avatar_climb"))) and not is_ordinary
 
-	if absf(fwd_in) > 0.15 or is_climbing or is_sprinting:
+	if absf(fwd_in) > 0.15 or stick != Vector2.ZERO or is_climbing or is_sprinting:
 		is_sitting = false
 
 	if touch_jump_pressed or (InputMap.has_action("avatar_jump") and Input.is_action_just_pressed("avatar_jump")):
@@ -340,9 +351,16 @@ func _physics_process(delta: float) -> void:
 		else:
 			trigger_skill()
 
-	# Smooth turning around Y (yaw)
-	var turn_rate := 2.9 if kind != Kind.EAGLE else 2.2
-	rotation.y += turn_in * turn_rate * delta
+	if stick != Vector2.ZERO:
+		var steer := _steer_with_stick(stick, delta)
+		turn_in = steer.x
+		fwd_in = steer.y
+	else:
+		_stick_time = 0.0
+		if absf(turn_in) > 0.05 or absf(fwd_in) > 0.05:
+			free_view = false
+		var turn_rate := 2.9 if kind != Kind.EAGLE else 2.2
+		rotation.y += turn_in * turn_rate * delta
 
 	var speed_mult := 1.0
 	if _skill_boost_timer > 0.0 and (kind == Kind.MAN or kind == Kind.EAGLE):
@@ -406,6 +424,25 @@ func _physics_process(delta: float) -> void:
 		_pulse_ring.scale = Vector3(sc, 1.0, sc)
 		if _pulse_timer <= 0.0:
 			_pulse_ring.visible = false
+
+
+## Turns towards the joystick's direction and stops there. Returns how hard to turn and to walk.
+func _steer_with_stick(stick: Vector2, delta: float) -> Vector2:
+	var cam := get_viewport().get_camera_3d()
+	var rig := cam.get_parent() as CameraRig if cam != null else null
+	if rig != null and rig.current_mode == CameraRig.Mode.COCKPIT:
+		# The view turns with the character here, so sideways has to be a gentle turn
+		rotation.y -= stick.x * 1.6 * delta
+		return Vector2(-stick.x, stick.y)
+	free_view = true
+	_stick_time += delta
+	if _stick_time < TAP_SEC:
+		return Vector2.ZERO
+	var view := -cam.global_transform.basis.z if cam != null else global_transform.basis.z
+	var left := angle_difference(rotation.y, atan2(view.x, view.z) - atan2(stick.x, stick.y))
+	var most := (STICK_TURN if not is_flying else STICK_TURN_FLYING) * delta
+	rotation.y += clampf(left, -most, most)
+	return Vector2(clampf(left, -1.0, 1.0), stick.length() * maxf(0.0, cos(left)))
 
 
 func _animate(delta: float, horiz_speed: float) -> void:

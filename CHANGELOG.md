@@ -19,6 +19,7 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
+- On foot, the person faces where the joystick points instead of spinning, and the camera follows gently.
 - Phone screens: large driving buttons under the thumbs, one Menu for everything else, and windows that cover the controls instead of mixing with them.
 - Names in the town keep one readable size, never overlap, and no longer break up in the distance. The station and taxi signs can be read.
 - Empty boxes where the fonts lacked a symbol, keyboard hints on phones, and unclear wording across all menus.

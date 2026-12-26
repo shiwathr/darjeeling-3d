@@ -20,6 +20,8 @@ enum Mode {
 @export var bird_height: float = 195.0
 @export var bird_tilt_z: float = 95.0
 
+const FOLLOW_TURN := 0.7  # Radians per second at most
+
 var current_mode: int = Mode.CHASE
 var target: Node3D
 var camera: Camera3D
@@ -27,6 +29,7 @@ var user_input_blocked: bool = false  # True while editor tap places a building
 
 var _orbit_angle: float = 0.0
 var _user_yaw_offset: float = 0.0
+var _heading: float = 0.0  # Where the chase camera looks, as a turn around the up axis
 var _bird_pan: Vector3 = Vector3.ZERO
 var _smooth_pos: Vector3
 var _smooth_look: Vector3
@@ -135,6 +138,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _touches.size() < 2:
 				_prev_pinch_dist = -1.0
 	elif event is InputEventScreenDrag:
+		if not _touches.has(event.index):
+			return  # This finger started on a button
 		_touches[event.index] = event.position
 		if _touches.size() == 1:
 			_handle_drag(event.relative)
@@ -191,10 +196,20 @@ func _process(delta: float) -> void:
 			camera.look_at(eye_pos + fwd * 25.0 - up * 0.5, Vector3.UP if not is_car else up)
 		Mode.CHASE:
 			camera.fov = 66.0
-			_user_yaw_offset = lerpf(_user_yaw_offset, 0.0, clampf(delta * 0.45, 0.0, 1.0))
 			var dist := chase_distance if is_car else maxf(3.8, chase_distance * 0.72)
 			var h := chase_height if is_car else 2.2
-			var orbit_fwd := fwd.rotated(Vector3.UP, _user_yaw_offset)
+			if not is_car and target.get("free_view") == true:
+				# Come round gently while walking sideways. Walking towards the camera does not turn it
+				_heading += _user_yaw_offset
+				_user_yaw_offset = 0.0
+				var speed: float = Vector2(target.velocity.x, target.velocity.z).length()
+				_heading += sin(angle_difference(_heading, target.global_rotation.y)) * FOLLOW_TURN * minf(speed / 4.0, 1.0) * delta
+			else:
+				_user_yaw_offset = lerpf(_user_yaw_offset, 0.0, clampf(delta * 0.45, 0.0, 1.0))
+				_heading = atan2(fwd.x, fwd.z) + _user_yaw_offset
+			var orbit_fwd := Vector3(sin(_heading), 0.0, cos(_heading))
+			if is_car:
+				orbit_fwd = fwd.rotated(Vector3.UP, _user_yaw_offset)
 			var pivot := target.global_position + Vector3(0.0, 1.5 if is_car else 1.0, 0.0)
 			var desired := pivot - orbit_fwd * dist + Vector3(0.0, h, 0.0)
 			var space := get_world_3d().direct_space_state
