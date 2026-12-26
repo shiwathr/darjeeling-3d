@@ -1,8 +1,13 @@
 class_name GameHUD
 extends CanvasLayer
-## Minimal, sophisticated adaptive HUD for Windows PC & Android touch screens.
+## Adaptive touch-responsive HUD for DARJEELING 3D.
+## Supports Car, Man, Dog, Cat & Eagle avatars with Skills, Bird's-Eye view,
+## Place Names toggle, and the Editable/Addable Building Editor panel.
 
 signal camera_pressed
+signal bird_eye_pressed
+signal labels_pressed
+signal build_mode_pressed
 signal headlights_pressed
 signal ind_left_pressed
 signal ind_right_pressed
@@ -10,11 +15,20 @@ signal reset_pressed
 signal time_pressed
 signal weather_pressed
 signal taxi_pressed
+signal avatar_selected(kind: int)
+signal skill_pressed
 signal resume_pressed
 signal main_menu_pressed
 signal save_pressed
+signal editor_save_pressed
+signal editor_export_pressed
+signal editor_action(action: String)
 
 var _vehicle: VehicleBase
+var _avatar: AvatarController
+var _editor: WorldEditor
+var _is_car_mode: bool = true
+var _is_eagle_mode: bool = false
 var minimap: MinimapControl
 
 var _speed_lbl: Label
@@ -27,8 +41,14 @@ var _mission_detail: Label
 var _toast_lbl: Label
 var _toast_timer: float = 0.0
 var _pause_panel: PanelContainer
-var _touch_root: Control
+var _editor_panel: PanelContainer
+var _touch_car_root: Control
+var _touch_avatar_root: Control
+var _touch_eagle_alt: Control
 var _cam_btn: Button
+var _bird_btn: Button
+var _labels_btn: Button
+var _build_btn: Button
 var _time_btn: Button
 var _weather_btn: Button
 var _lights_btn: Button
@@ -36,7 +56,16 @@ var _ind_l_btn: Button
 var _ind_r_btn: Button
 var _pad_lbl: Label
 var _btn_resume: Button
+var _skill_btn: Button
+var _avatar_btns: Array[Button] = []
+var _ed_cat_btn: Button
+var _ed_floors_lbl: Label
+var _ed_roof_btn: Button
+var _ed_name_edit: LineEdit
+var _ed_sel_lbl: Label
+var _ed_count_lbl: Label
 var _hb_active: bool = false
+var _follow_node: Node3D
 
 
 func _ready() -> void:
@@ -44,18 +73,37 @@ func _ready() -> void:
 	_build_ui()
 
 
-func setup(vehicle: VehicleBase) -> void:
+func setup(vehicle: VehicleBase, avatar: AvatarController = null, editor: WorldEditor = null) -> void:
 	_vehicle = vehicle
+	_avatar = avatar
+	_editor = editor
+	_follow_node = vehicle
 	if _vehicle != null:
 		_vehicle.telemetry_updated.connect(_on_telemetry)
-	_touch_root.visible = GameConfig.show_touch_controls
+	set_touch_visible(GameConfig.show_touch_controls)
 	set_controller_status(GameConfig.gamepad_connected, GameConfig.gamepad_name)
+
+
+func set_active_avatar(kind: int, _label: String, skill_name: String, active_node: Node3D) -> void:
+	_follow_node = active_node
+	_is_car_mode = (kind == 0)
+	_is_eagle_mode = (kind == 4)
+	if _skill_btn != null:
+		_skill_btn.text = "Skill: %s [X]" % skill_name
+	for i in range(_avatar_btns.size()):
+		_avatar_btns[i].modulate = Color(1.0, 0.88, 0.36) if i == kind else Color(0.84, 0.88, 0.90)
+	if _touch_car_root != null:
+		_touch_car_root.visible = GameConfig.show_touch_controls and _is_car_mode
+	if _touch_avatar_root != null:
+		_touch_avatar_root.visible = GameConfig.show_touch_controls and not _is_car_mode
+	if _touch_eagle_alt != null:
+		_touch_eagle_alt.visible = GameConfig.show_touch_controls and _is_eagle_mode
 
 
 func set_controller_status(connected: bool, pad_name: String) -> void:
 	if _pad_lbl != null:
 		_pad_lbl.visible = connected
-		_pad_lbl.text = "PAD: %s" % (pad_name.left(20) if pad_name != "" else "Connected")
+		_pad_lbl.text = "PAD: %s" % (pad_name.left(18) if pad_name != "" else "Connected")
 
 
 func set_camera_label(label_txt: String) -> void:
@@ -70,11 +118,11 @@ func set_atmosphere_labels(t_lbl: String, w_lbl: String) -> void:
 		_weather_btn.text = w_lbl
 
 
-func set_location_info(road_name: String, elev_m: float, lat_lon: Vector2) -> void:
+func set_location_info(road_name: String, elev_m: float, lat_lon: Vector2, temp_c: float = 15.0, wind_kmh: float = 10.0) -> void:
 	if _road_lbl != null:
 		_road_lbl.text = road_name
 	if _elev_lbl != null:
-		_elev_lbl.text = "%.0f m  |  %.4f°N %.4f°E" % [elev_m, lat_lon.x, lat_lon.y]
+		_elev_lbl.text = "%.0f m  |  %.1f°C  |  Wind %.0f km/h  |  %.4f°N %.4f°E" % [elev_m, temp_c, wind_kmh, lat_lon.x, lat_lon.y]
 
 
 func set_mission_info(title: String, detail: String, _dist_m: float) -> void:
@@ -82,6 +130,24 @@ func set_mission_info(title: String, detail: String, _dist_m: float) -> void:
 		_mission_title.text = title
 	if _mission_detail != null:
 		_mission_detail.text = detail
+
+
+func set_editor_visible(vis: bool) -> void:
+	if _editor_panel != null:
+		_editor_panel.visible = vis
+	if _build_btn != null:
+		_build_btn.text = "Build: ON [B]" if vis else "Build [B]"
+		_build_btn.modulate = Color(0.55, 0.96, 1.0) if vis else Color(1, 1, 1)
+
+
+func update_editor_selection(rec: Dictionary, total_count: int) -> void:
+	if _ed_count_lbl != null:
+		_ed_count_lbl.text = "Authored Buildings: %d" % total_count
+	if _ed_sel_lbl != null:
+		if rec.is_empty():
+			_ed_sel_lbl.text = "Tap/click ground to add building"
+		else:
+			_ed_sel_lbl.text = "Selected: %s (%s, %d fl)" % [String(rec.get("name", "")), String(rec.get("category", "")), int(rec.get("floors", 1))]
 
 
 func show_toast(msg: String) -> void:
@@ -99,8 +165,12 @@ func set_paused(paused: bool) -> void:
 
 
 func set_touch_visible(vis: bool) -> void:
-	if _touch_root != null:
-		_touch_root.visible = vis
+	if _touch_car_root != null:
+		_touch_car_root.visible = vis and _is_car_mode
+	if _touch_avatar_root != null:
+		_touch_avatar_root.visible = vis and not _is_car_mode
+	if _touch_eagle_alt != null:
+		_touch_eagle_alt.visible = vis and _is_eagle_mode
 
 
 func _process(delta: float) -> void:
@@ -108,13 +178,20 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_lbl != null:
 			_toast_lbl.visible = false
-	if _vehicle != null and minimap != null:
-		var fwd := _vehicle.global_transform.basis.z
-		var yaw := atan2(fwd.x, fwd.z)
-		minimap.update_state(_vehicle.global_position, yaw)
+	if _follow_node != null and minimap != null:
+		var fwd := _follow_node.global_transform.basis.z
+		minimap.update_state(_follow_node.global_position, atan2(fwd.x, fwd.z))
+	if not _is_car_mode and _avatar != null:
+		var hspd := Vector2(_avatar.velocity.x, _avatar.velocity.z).length() * 3.6
+		_speed_lbl.text = "%d" % int(round(hspd))
+		_gear_lbl.text = _avatar.get_kind_label().to_upper().left(3)
+		var cd_pct := 100.0 if _avatar.skill_cooldown <= 0.0 else (1.0 - _avatar.skill_cooldown / maxf(0.1, _avatar.skill_max_cooldown)) * 100.0
+		_rpm_bar.value = cd_pct
 
 
 func _on_telemetry(speed_kmh: float, gear_txt: String, rpm_norm: float) -> void:
+	if not _is_car_mode:
+		return
 	if _speed_lbl != null:
 		_speed_lbl.text = "%d" % int(round(speed_kmh))
 	if _gear_lbl != null:
@@ -139,7 +216,7 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	# --- TOP LEFT: Minimap + Zoom ---
+	# --- TOP LEFT: Minimap + Zoom + PAD ---
 	var map_box := VBoxContainer.new()
 	map_box.position = Vector2(14, 14)
 	root.add_child(map_box)
@@ -162,14 +239,14 @@ func _build_ui() -> void:
 	_pad_lbl.visible = false
 	map_box.add_child(_pad_lbl)
 
-	# --- TOP CENTER: Location & Mission Banner ---
+	# --- TOP CENTER: Location, Climate & Mission Banner ---
 	var top_center := PanelContainer.new()
 	top_center.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.12, 0.80)))
 	top_center.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_center.offset_left = 220
-	top_center.offset_right = -260
+	top_center.offset_left = 206
+	top_center.offset_right = -278
 	top_center.offset_top = 14
-	top_center.offset_bottom = 86
+	top_center.offset_bottom = 90
 	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_center)
 
@@ -177,30 +254,40 @@ func _build_ui() -> void:
 	tc_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_center.add_child(tc_v)
 	_road_lbl = Label.new(); _road_lbl.text = "Hill Cart Road"; _road_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_road_lbl.add_theme_font_size_override("font_size", 16)
+	_road_lbl.add_theme_font_size_override("font_size", 15)
 	_elev_lbl = Label.new(); _elev_lbl.text = "2076 m | Darjeeling Town"; _elev_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_elev_lbl.add_theme_font_size_override("font_size", 12)
+	_elev_lbl.add_theme_font_size_override("font_size", 11)
 	_elev_lbl.modulate = Color(0.84, 0.88, 0.90)
 	_mission_title = Label.new(); _mission_title.text = "Free Drive"; _mission_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mission_title.add_theme_font_size_override("font_size", 14)
+	_mission_title.add_theme_font_size_override("font_size", 13)
 	_mission_title.modulate = Color(0.96, 0.80, 0.34)
 	_mission_detail = Label.new(); _mission_detail.text = "Explore Darjeeling freely"; _mission_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mission_detail.add_theme_font_size_override("font_size", 12)
+	_mission_detail.add_theme_font_size_override("font_size", 11)
 	tc_v.add_child(_road_lbl); tc_v.add_child(_elev_lbl); tc_v.add_child(_mission_title); tc_v.add_child(_mission_detail)
 
 	# --- TOP RIGHT: Quick Utility Bar ---
 	var tr_panel := VBoxContainer.new()
 	tr_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	tr_panel.offset_left = -245; tr_panel.offset_right = -14; tr_panel.offset_top = 14
+	tr_panel.offset_left = -266; tr_panel.offset_right = -14; tr_panel.offset_top = 14
 	root.add_child(tr_panel)
 
 	var row1 := HBoxContainer.new()
 	_cam_btn = Button.new(); _cam_btn.text = "Cam: Chase [C]"; _cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cam_btn.pressed.connect(func(): emit_signal("camera_pressed"))
-	var pause_btn := Button.new(); pause_btn.text = "Pause"; pause_btn.custom_minimum_size = Vector2(68, 32)
+	var pause_btn := Button.new(); pause_btn.text = "Pause"; pause_btn.custom_minimum_size = Vector2(62, 30)
 	pause_btn.pressed.connect(func(): emit_signal("resume_pressed"))
 	row1.add_child(_cam_btn); row1.add_child(pause_btn)
 	tr_panel.add_child(row1)
+
+	var row_views := HBoxContainer.new()
+	_bird_btn = Button.new(); _bird_btn.text = "Bird [G]"; _bird_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bird_btn.pressed.connect(func(): emit_signal("bird_eye_pressed"))
+	_labels_btn = Button.new(); _labels_btn.text = "Names [L]"; _labels_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_labels_btn.pressed.connect(func(): emit_signal("labels_pressed"))
+	_build_btn = Button.new(); _build_btn.text = "Build [B]"; _build_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_build_btn.pressed.connect(func(): emit_signal("build_mode_pressed"))
+	row_views.add_child(_bird_btn); row_views.add_child(_labels_btn); row_views.add_child(_build_btn)
+	tr_panel.add_child(row_views)
 
 	var row2 := HBoxContainer.new()
 	_time_btn = Button.new(); _time_btn.text = GameConfig.get_time_label(); _time_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -219,11 +306,41 @@ func _build_ui() -> void:
 	row3.add_child(_ind_l_btn); row3.add_child(_lights_btn); row3.add_child(_ind_r_btn); row3.add_child(rst_btn)
 	tr_panel.add_child(row3)
 
-	# --- BOTTOM RIGHT: Speedometer & Gear Gauge ---
+	# --- BOTTOM CENTER: Avatar Switcher & Skill Bar ---
+	var av_bar := PanelContainer.new()
+	av_bar.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.12, 0.84)))
+	av_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	av_bar.offset_left = -225; av_bar.offset_right = 225; av_bar.offset_top = -84; av_bar.offset_bottom = -12
+	root.add_child(av_bar)
+
+	var av_v := VBoxContainer.new()
+	av_v.add_theme_constant_override("separation", 4)
+	av_bar.add_child(av_v)
+	var av_row := HBoxContainer.new()
+	av_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var av_names := ["Car", "Man", "Dog", "Cat", "Eagle"]
+	_avatar_btns.clear()
+	for i in range(av_names.size()):
+		var b := Button.new()
+		b.text = av_names[i]
+		b.custom_minimum_size = Vector2(72, 28)
+		b.pressed.connect(func(): emit_signal("avatar_selected", i))
+		av_row.add_child(b)
+		_avatar_btns.append(b)
+	_avatar_btns[0].modulate = Color(1.0, 0.88, 0.36)
+	av_v.add_child(av_row)
+
+	_skill_btn = Button.new()
+	_skill_btn.text = "Skill: Turbo Horn [X]"
+	_skill_btn.custom_minimum_size = Vector2(0, 26)
+	_skill_btn.pressed.connect(func(): emit_signal("skill_pressed"))
+	av_v.add_child(_skill_btn)
+
+	# --- BOTTOM RIGHT: Speedometer & Gear / Avatar Gauge ---
 	var gauge := PanelContainer.new()
 	gauge.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.11, 0.84)))
 	gauge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	gauge.offset_left = -182; gauge.offset_right = -16; gauge.offset_top = -120; gauge.offset_bottom = -16
+	gauge.offset_left = -168; gauge.offset_right = -16; gauge.offset_top = -116; gauge.offset_bottom = -14
 	gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(gauge)
 
@@ -231,14 +348,14 @@ func _build_ui() -> void:
 	gauge.add_child(gv)
 	var gh := HBoxContainer.new()
 	_speed_lbl = Label.new(); _speed_lbl.text = "0"
-	_speed_lbl.add_theme_font_size_override("font_size", 42)
+	_speed_lbl.add_theme_font_size_override("font_size", 38)
 	_speed_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var unit_v := VBoxContainer.new()
 	_gear_lbl = Label.new(); _gear_lbl.text = "N"
-	_gear_lbl.add_theme_font_size_override("font_size", 24)
+	_gear_lbl.add_theme_font_size_override("font_size", 20)
 	_gear_lbl.modulate = Color(0.96, 0.80, 0.30)
 	_gear_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var kmh_lbl := Label.new(); kmh_lbl.text = "KM/H"; kmh_lbl.add_theme_font_size_override("font_size", 11)
+	var kmh_lbl := Label.new(); kmh_lbl.text = "KM/H"; kmh_lbl.add_theme_font_size_override("font_size", 10)
 	kmh_lbl.modulate = Color(0.75, 0.80, 0.84)
 	unit_v.add_child(_gear_lbl); unit_v.add_child(kmh_lbl)
 	gh.add_child(_speed_lbl); gh.add_child(unit_v)
@@ -247,88 +364,202 @@ func _build_ui() -> void:
 	_rpm_bar = ProgressBar.new()
 	_rpm_bar.min_value = 0; _rpm_bar.max_value = 100; _rpm_bar.value = 15
 	_rpm_bar.show_percentage = false
-	_rpm_bar.custom_minimum_size = Vector2(140, 8)
+	_rpm_bar.custom_minimum_size = Vector2(128, 8)
 	gv.add_child(_rpm_bar)
+
+	# --- BUILDING EDITOR PANEL (right side, toggled by Build [B]) ---
+	_editor_panel = PanelContainer.new()
+	_editor_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.10, 0.14, 0.94), Color(0.26, 0.86, 1.0, 0.72)))
+	_editor_panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	_editor_panel.offset_left = -270; _editor_panel.offset_right = -14; _editor_panel.offset_top = -170; _editor_panel.offset_bottom = 175
+	_editor_panel.visible = false
+	root.add_child(_editor_panel)
+
+	var ev := VBoxContainer.new()
+	ev.add_theme_constant_override("separation", 6)
+	_editor_panel.add_child(ev)
+	var et := Label.new(); et.text = "DARJEELING BUILDER (EDIT MODE)"
+	et.add_theme_font_size_override("font_size", 13); et.modulate = Color(0.45, 0.92, 1.0)
+	ev.add_child(et)
+
+	_ed_sel_lbl = Label.new(); _ed_sel_lbl.text = "Tap/click ground to add building"
+	_ed_sel_lbl.add_theme_font_size_override("font_size", 11); _ed_sel_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	ev.add_child(_ed_sel_lbl)
+
+	_ed_count_lbl = Label.new(); _ed_count_lbl.text = "Authored Buildings: 0"
+	_ed_count_lbl.add_theme_font_size_override("font_size", 11); _ed_count_lbl.modulate = Color(0.84, 0.90, 0.94)
+	ev.add_child(_ed_count_lbl)
+
+	_ed_name_edit = LineEdit.new()
+	_ed_name_edit.placeholder_text = "Optional building name..."
+	_ed_name_edit.text_changed.connect(func(txt: String): if _editor: _editor.next_name = txt)
+	ev.add_child(_ed_name_edit)
+
+	_ed_cat_btn = Button.new(); _ed_cat_btn.text = "Type: Residential"
+	_ed_cat_btn.pressed.connect(func():
+		if _editor == null: return
+		var cats := WorldEditor.CATEGORIES
+		var idx := (cats.find(_editor.next_category) + 1) % cats.size()
+		_editor.next_category = cats[idx]
+		_ed_cat_btn.text = "Type: %s" % _editor.next_category.capitalize()
+	)
+	ev.add_child(_ed_cat_btn)
+
+	var fl_row := HBoxContainer.new()
+	var fm := Button.new(); fm.text = "−Fl"; fm.pressed.connect(func():
+		if _editor: _editor.next_floors = maxi(1, _editor.next_floors - 1); _ed_floors_lbl.text = "Floors: %d" % _editor.next_floors
+	)
+	_ed_floors_lbl = Label.new(); _ed_floors_lbl.text = "Floors: 3"; _ed_floors_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _ed_floors_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var fp := Button.new(); fp.text = "+Fl"; fp.pressed.connect(func():
+		if _editor: _editor.next_floors = mini(10, _editor.next_floors + 1); _ed_floors_lbl.text = "Floors: %d" % _editor.next_floors
+	)
+	fl_row.add_child(fm); fl_row.add_child(_ed_floors_lbl); fl_row.add_child(fp)
+	ev.add_child(fl_row)
+
+	_ed_roof_btn = Button.new(); _ed_roof_btn.text = "Roof: Pitched Tin"
+	_ed_roof_btn.pressed.connect(func():
+		if _editor == null: return
+		_editor.next_roof_style = "flat_terrace" if _editor.next_roof_style == "pitched" else "pitched"
+		_ed_roof_btn.text = "Roof: %s" % ("Pitched Tin" if _editor.next_roof_style == "pitched" else "Flat Terrace")
+	)
+	ev.add_child(_ed_roof_btn)
+
+	var ed_acts1 := HBoxContainer.new()
+	var b_rot := Button.new(); b_rot.text = "Rot+15°"; b_rot.pressed.connect(func(): emit_signal("editor_action", "rotate"))
+	var b_col := Button.new(); b_col.text = "Color"; b_col.pressed.connect(func(): emit_signal("editor_action", "color"))
+	var b_rf := Button.new(); b_rf.text = "FlipRoof"; b_rf.pressed.connect(func(): emit_signal("editor_action", "roof"))
+	ed_acts1.add_child(b_rot); ed_acts1.add_child(b_col); ed_acts1.add_child(b_rf)
+	ev.add_child(ed_acts1)
+
+	var ed_acts2 := HBoxContainer.new()
+	var b_fh := Button.new(); b_fh.text = "+1Fl"; b_fh.pressed.connect(func(): emit_signal("editor_action", "floor_up"))
+	var b_fl := Button.new(); b_fl.text = "−1Fl"; b_fl.pressed.connect(func(): emit_signal("editor_action", "floor_down"))
+	var b_del := Button.new(); b_del.text = "Delete"; b_del.modulate = Color(1.0, 0.56, 0.56)
+	b_del.pressed.connect(func(): emit_signal("editor_action", "delete"))
+	ed_acts2.add_child(b_fh); ed_acts2.add_child(b_fl); ed_acts2.add_child(b_del)
+	ev.add_child(ed_acts2)
+
+	var ed_acts3 := HBoxContainer.new()
+	var b_sv := Button.new(); b_sv.text = "Save Edits"; b_sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_sv.pressed.connect(func(): emit_signal("editor_save_pressed"))
+	var b_ex := Button.new(); b_ex.text = "Export JSON"
+	b_ex.pressed.connect(func(): emit_signal("editor_export_pressed"))
+	ed_acts3.add_child(b_sv); ed_acts3.add_child(b_ex)
+	ev.add_child(ed_acts3)
 
 	# --- TOAST NOTIFICATION ---
 	_toast_lbl = Label.new()
 	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_lbl.offset_left = -220; _toast_lbl.offset_right = 220; _toast_lbl.offset_top = 98
+	_toast_lbl.offset_left = -240; _toast_lbl.offset_right = 240; _toast_lbl.offset_top = 100
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.add_theme_font_size_override("font_size", 18)
+	_toast_lbl.add_theme_font_size_override("font_size", 17)
 	_toast_lbl.modulate = Color(1.0, 0.92, 0.56)
 	_toast_lbl.visible = false
 	root.add_child(_toast_lbl)
 
-	# --- ANDROID TOUCH CONTROLS OVERLAY ---
-	_touch_root = Control.new()
-	_touch_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_touch_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_touch_root)
+	# --- ANDROID / TOUCH CONTROLS: CAR ---
+	_touch_car_root = Control.new()
+	_touch_car_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_touch_car_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_touch_car_root)
 
-	var left_steer := Button.new(); left_steer.text = "◀"; left_steer.custom_minimum_size = Vector2(82, 74)
-	left_steer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	left_steer.offset_left = 18; left_steer.offset_top = -100; left_steer.offset_right = 100; left_steer.offset_bottom = -26
+	var left_steer := Button.new(); left_steer.text = "◀"; left_steer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	left_steer.offset_left = 16; left_steer.offset_top = -152; left_steer.offset_right = 92; left_steer.offset_bottom = -92
 	left_steer.button_down.connect(func(): if _vehicle: _vehicle.touch_steer = 1.0)
 	left_steer.button_up.connect(func(): if _vehicle: _vehicle.touch_steer = 0.0)
-	_touch_root.add_child(left_steer)
+	_touch_car_root.add_child(left_steer)
 
-	var right_steer := Button.new(); right_steer.text = "▶"; right_steer.custom_minimum_size = Vector2(82, 74)
-	right_steer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	right_steer.offset_left = 112; right_steer.offset_top = -100; right_steer.offset_right = 194; right_steer.offset_bottom = -26
+	var right_steer := Button.new(); right_steer.text = "▶"; right_steer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	right_steer.offset_left = 100; right_steer.offset_top = -152; right_steer.offset_right = 176; right_steer.offset_bottom = -92
 	right_steer.button_down.connect(func(): if _vehicle: _vehicle.touch_steer = -1.0)
 	right_steer.button_up.connect(func(): if _vehicle: _vehicle.touch_steer = 0.0)
-	_touch_root.add_child(right_steer)
+	_touch_car_root.add_child(right_steer)
 
-	var gas_btn := Button.new(); gas_btn.text = "GAS"
-	gas_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	gas_btn.offset_left = -280; gas_btn.offset_right = -196; gas_btn.offset_top = -120; gas_btn.offset_bottom = -26
+	var gas_btn := Button.new(); gas_btn.text = "GAS"; gas_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	gas_btn.offset_left = -266; gas_btn.offset_right = -182; gas_btn.offset_top = -176; gas_btn.offset_bottom = -112
 	gas_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_throttle = 1.0)
 	gas_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_throttle = 0.0)
-	_touch_root.add_child(gas_btn)
+	_touch_car_root.add_child(gas_btn)
 
-	var brk_btn := Button.new(); brk_btn.text = "BRK"
-	brk_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	brk_btn.offset_left = -372; brk_btn.offset_right = -288; brk_btn.offset_top = -120; brk_btn.offset_bottom = -26
+	var brk_btn := Button.new(); brk_btn.text = "BRK"; brk_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	brk_btn.offset_left = -356; brk_btn.offset_right = -274; brk_btn.offset_top = -176; brk_btn.offset_bottom = -112
 	brk_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_brake = 1.0)
 	brk_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_brake = 0.0)
-	_touch_root.add_child(brk_btn)
+	_touch_car_root.add_child(brk_btn)
 
-	var rev_btn := Button.new(); rev_btn.text = "REV"
-	rev_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	rev_btn.offset_left = -372; rev_btn.offset_right = -288; rev_btn.offset_top = -176; rev_btn.offset_bottom = -128
+	var rev_btn := Button.new(); rev_btn.text = "REV"; rev_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	rev_btn.offset_left = -356; rev_btn.offset_right = -274; rev_btn.offset_top = -226; rev_btn.offset_bottom = -182
 	rev_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_reverse = true)
 	rev_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_reverse = false)
-	_touch_root.add_child(rev_btn)
+	_touch_car_root.add_child(rev_btn)
 
-	var hb_btn := Button.new(); hb_btn.text = "P-BRK"
-	hb_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	hb_btn.offset_left = -280; hb_btn.offset_right = -196; hb_btn.offset_top = -176; hb_btn.offset_bottom = -128
+	var hb_btn := Button.new(); hb_btn.text = "P-BRK"; hb_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	hb_btn.offset_left = -266; hb_btn.offset_right = -182; hb_btn.offset_top = -226; hb_btn.offset_bottom = -182
 	hb_btn.pressed.connect(func():
 		_hb_active = not _hb_active
-		if _vehicle:
-			_vehicle.touch_handbrake = _hb_active
+		if _vehicle: _vehicle.touch_handbrake = _hb_active
 		hb_btn.text = "P-ON" if _hb_active else "P-BRK"
 	)
-	_touch_root.add_child(hb_btn)
+	_touch_car_root.add_child(hb_btn)
+
+	# --- ANDROID / TOUCH CONTROLS: MAN / DOG / CAT / EAGLE ---
+	_touch_avatar_root = Control.new()
+	_touch_avatar_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_touch_avatar_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_avatar_root.visible = false
+	root.add_child(_touch_avatar_root)
+
+	var a_l := Button.new(); a_l.text = "◀"; a_l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	a_l.offset_left = 16; a_l.offset_top = -152; a_l.offset_right = 88; a_l.offset_bottom = -96
+	a_l.button_down.connect(func(): if _avatar: _avatar.touch_move.x = -1.0)
+	a_l.button_up.connect(func(): if _avatar: _avatar.touch_move.x = 0.0)
+	var a_r := Button.new(); a_r.text = "▶"; a_r.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	a_r.offset_left = 96; a_r.offset_top = -152; a_r.offset_right = 168; a_r.offset_bottom = -96
+	a_r.button_down.connect(func(): if _avatar: _avatar.touch_move.x = 1.0)
+	a_r.button_up.connect(func(): if _avatar: _avatar.touch_move.x = 0.0)
+	var a_f := Button.new(); a_f.text = "GO"; a_f.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	a_f.offset_left = 56; a_f.offset_top = -212; a_f.offset_right = 128; a_f.offset_bottom = -158
+	a_f.button_down.connect(func(): if _avatar: _avatar.touch_move.y = 1.0)
+	a_f.button_up.connect(func(): if _avatar: _avatar.touch_move.y = 0.0)
+	var a_b := Button.new(); a_b.text = "BACK"; a_b.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	a_b.offset_left = 56; a_b.offset_top = -90; a_b.offset_right = 128; a_b.offset_bottom = -36
+	a_b.button_down.connect(func(): if _avatar: _avatar.touch_move.y = -1.0)
+	a_b.button_up.connect(func(): if _avatar: _avatar.touch_move.y = 0.0)
+	_touch_avatar_root.add_child(a_l); _touch_avatar_root.add_child(a_r)
+	_touch_avatar_root.add_child(a_f); _touch_avatar_root.add_child(a_b)
+
+	_touch_eagle_alt = Control.new()
+	_touch_eagle_alt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_touch_eagle_alt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_eagle_alt.visible = false
+	root.add_child(_touch_eagle_alt)
+	var e_up := Button.new(); e_up.text = "UP"; e_up.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	e_up.offset_left = -266; e_up.offset_right = -190; e_up.offset_top = -226; e_up.offset_bottom = -172
+	e_up.button_down.connect(func(): if _avatar: _avatar.touch_ascend = 1.0)
+	e_up.button_up.connect(func(): if _avatar: _avatar.touch_ascend = 0.0)
+	var e_dn := Button.new(); e_dn.text = "DN"; e_dn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	e_dn.offset_left = -266; e_dn.offset_right = -190; e_dn.offset_top = -166; e_dn.offset_bottom = -112
+	e_dn.button_down.connect(func(): if _avatar: _avatar.touch_ascend = -1.0)
+	e_dn.button_up.connect(func(): if _avatar: _avatar.touch_ascend = 0.0)
+	_touch_eagle_alt.add_child(e_up); _touch_eagle_alt.add_child(e_dn)
 
 	# --- PAUSE MENU OVERLAY ---
 	_pause_panel = PanelContainer.new()
 	_pause_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.11, 0.94)))
 	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_pause_panel.offset_left = -160; _pause_panel.offset_right = 160; _pause_panel.offset_top = -150; _pause_panel.offset_bottom = 150
+	_pause_panel.offset_left = -168; _pause_panel.offset_right = 168; _pause_panel.offset_top = -170; _pause_panel.offset_bottom = 170
 	_pause_panel.visible = false
 	root.add_child(_pause_panel)
 
 	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 10)
+	pv.add_theme_constant_override("separation", 8)
 	_pause_panel.add_child(pv)
 	var ptitle := Label.new(); ptitle.text = "PAUSED — DARJEELING 3D"; ptitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ptitle.add_theme_font_size_override("font_size", 18)
 	pv.add_child(ptitle)
 
-	_btn_resume = Button.new(); _btn_resume.text = "Resume Drive"; _btn_resume.pressed.connect(func(): emit_signal("resume_pressed"))
-	var btn_save := Button.new(); btn_save.text = "Save Position"; btn_save.pressed.connect(func(): emit_signal("save_pressed"))
+	_btn_resume = Button.new(); _btn_resume.text = "Resume"; _btn_resume.pressed.connect(func(): emit_signal("resume_pressed"))
+	var btn_save := Button.new(); btn_save.text = "Save Position & Edits"; btn_save.pressed.connect(func(): emit_signal("save_pressed"))
 	var btn_touch := Button.new(); btn_touch.text = "Toggle Touch Controls"
 	btn_touch.pressed.connect(func():
 		GameConfig.show_touch_controls = not GameConfig.show_touch_controls
@@ -338,7 +569,7 @@ func _build_ui() -> void:
 	pv.add_child(_btn_resume); pv.add_child(btn_save); pv.add_child(btn_touch); pv.add_child(btn_menu)
 
 	var pad_legend := Label.new()
-	pad_legend.text = "Gamepad: RT/LT Gas & Brake · L-Stick Steer\nB Handbrake · Y Cam · X Reset · Start Pause"
+	pad_legend.text = "Keys: C Cam · G Bird-Eye · L Names · B Build\nV Avatar · X Skill · Touch Drag/Pinch supported"
 	pad_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pad_legend.add_theme_font_size_override("font_size", 10)
 	pad_legend.modulate = Color(0.76, 0.84, 0.86)

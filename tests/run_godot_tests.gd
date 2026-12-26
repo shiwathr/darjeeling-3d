@@ -197,6 +197,52 @@ func _run_all() -> void:
 		_assert(has_r_pmat, "MainRoadCollision uses asphalt PhysicsMaterial")
 		_assert(v.contact_monitor and v.max_contacts_reported >= 2, "PlayerTaxi monitors barrier/building contacts for impact physics")
 
+		# 14. Bird's-Eye camera & Place Names Overlay
+		cr.set_mode(3)
+		_assert(cr.get_mode_label() == "Bird-Eye", "Camera switched to Bird-Eye aerial view")
+		var h_before: float = cr.bird_height
+		cr.adjust_distance(2.0)
+		_assert(cr.bird_height > h_before, "Bird-Eye pinch/scroll zoom updates altitude")
+		_assert(world.place_labels != null and world.place_labels.get_label_count() >= 30,
+			"PlaceLabelsOverlay loaded real OSM landmarks & road names (%d)" % world.place_labels.get_label_count())
+		world._toggle_labels()
+		_assert(not world.place_labels.visible, "Place labels toggle OFF cleanly")
+		world._toggle_labels()
+		_assert(world.place_labels.visible, "Place labels toggle ON cleanly")
+
+		# 15. Editable & Addable Buildings (WorldEditor CRUD + JSON export)
+		var ed = world.editor
+		var b_start: int = ed.get_building_count()
+		var added_rec: Dictionary = ed.add_building_at(start_pos + Vector3(18.0, 0.0, 12.0), "Test Cafe")
+		var orig_floors: int = int(added_rec.get("floors", 0))
+		_assert(String(added_rec.get("source", "")) == "user_authored_edit" and ed.get_building_count() == b_start + 1,
+			"WorldEditor added user_authored_edit building")
+		ed.modify_selected(1, 15.0, true, true)
+		var mod_rec: Dictionary = ed.get_selected_record()
+		_assert(int(mod_rec.get("floors", 0)) == orig_floors + 1 and is_equal_approx(float(mod_rec.get("yaw_deg", 0.0)), 15.0),
+			"WorldEditor edited building height, rotation & roof")
+		var exported: String = ed.export_edits_json()
+		_assert(exported.find("user_authored_edit") >= 0 and exported.find("Test Cafe") >= 0,
+			"WorldEditor exported valid JSON payload")
+		_assert(ed.delete_selected() and ed.get_building_count() == b_start, "WorldEditor deleted selected building cleanly")
+
+		# 16. Avatars (Car, Man, Dog, Cat, Eagle) & Skills
+		var am = world.avatar_mgr
+		for spec in [[1, "Man", "Sprint Leap"], [2, "Dog", "Bark & Sense"], [3, "Cat", "High Pounce"], [4, "Eagle", "Thermal Boost"]]:
+			am.switch_to(int(spec[0]))
+			_assert(am.get_label() == String(spec[1]) and am.get_skill_label() == String(spec[2]),
+				"Switched avatar to %s (skill: %s)" % [String(spec[1]), String(spec[2])])
+			var used: bool = am.trigger_active_skill()
+			_assert(used, "%s executed unique skill %s" % [String(spec[1]), String(spec[2])])
+		am.switch_to(0)
+		_assert(am.get_label() == "Car", "Switched cleanly back to Car avatar")
+
+		# 17. Living world & mountain climate factors
+		var counts: Dictionary = world.life_mgr.get_entity_counts()
+		_assert(int(counts.get("animals", 0)) >= 4, "Ambient Himalayan eagles spawned (%d)" % int(counts.get("animals", 0)))
+		var temp_c: float = gc.get_temperature_c(2080.0)
+		_assert(temp_c > 2.0 and temp_c < 22.0, "Realistic Darjeeling lapse-rate temperature computed (%.1f C)" % temp_c)
+
 	# Cleanup
 	world.queue_free()
 	await process_frame

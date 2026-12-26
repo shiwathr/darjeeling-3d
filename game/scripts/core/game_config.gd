@@ -52,6 +52,28 @@ var gamepad_name: String = ""
 var gamepad_vibration: bool = true
 var gamepad_deadzone: float = 0.14
 
+## Dynamic living-world environmental factors
+var wind_kmh: float = 12.0
+var crowd_enabled: bool = true
+var crowd_count: int = 30
+var place_labels_visible: bool = true
+
+
+func get_temperature_c(elevation_m: float) -> float:
+	# Approximate Himalayan lapse rate (~6.5°C per 1000m) + time/weather offset
+	var base := 28.0 - (elevation_m / 1000.0) * 6.5
+	if time_preset == TimePreset.NIGHT:
+		base -= 5.5
+	elif time_preset == TimePreset.SUNRISE:
+		base -= 3.2
+	elif time_preset == TimePreset.SUNSET:
+		base -= 1.8
+	if weather_preset == WeatherPreset.RAIN:
+		base -= 2.4
+	elif weather_preset == WeatherPreset.HEAVY_FOG:
+		base -= 1.8
+	return snappedf(clampf(base, -2.0, 26.0), 0.1)
+
 ## Extensible vehicle catalogue (Wagon R-inspired hatchback active in V1; future hill vehicles ready).
 const VEHICLE_CATALOG := [
 	{

@@ -1,11 +1,17 @@
 extends Node3D
-## Main playable 3D world controller for DARJEELING 3D.
+## Main playable 3D world & digital twin controller for DARJEELING 3D.
+## Coordinates streaming terrain/roads/buildings/landmarks, living crowds & wildlife,
+## Car/Man/Dog/Cat/Eagle avatars with skills, Bird's-Eye view, 3D Place Names, and Building Editor.
 
 const TAXI_SCENE := preload("res://scenes/vehicles/taxi_wagon.tscn")
 
 var streamer: WorldStreamer
 var env_ctrl: EnvironmentController
 var traffic: TrafficManager
+var life_mgr: WorldLifeManager
+var place_labels: PlaceLabelsOverlay
+var editor: WorldEditor
+var avatar_mgr: AvatarManager
 var missions: MissionManager
 var camera_rig: CameraRig
 var hud: GameHUD
@@ -28,6 +34,15 @@ func _ready() -> void:
 	streamer.mats = mats
 	add_child(streamer)
 
+	place_labels = PlaceLabelsOverlay.new()
+	place_labels.name = "PlaceLabelsOverlay"
+	add_child(place_labels)
+
+	editor = WorldEditor.new()
+	editor.name = "WorldEditor"
+	editor.mats = mats
+	add_child(editor)
+
 	env_ctrl = EnvironmentController.new()
 	env_ctrl.name = "EnvironmentController"
 	add_child(env_ctrl)
@@ -35,6 +50,14 @@ func _ready() -> void:
 	traffic = TrafficManager.new()
 	traffic.name = "TrafficManager"
 	add_child(traffic)
+
+	life_mgr = WorldLifeManager.new()
+	life_mgr.name = "WorldLifeManager"
+	add_child(life_mgr)
+
+	avatar_mgr = AvatarManager.new()
+	avatar_mgr.name = "AvatarManager"
+	add_child(avatar_mgr)
 
 	missions = MissionManager.new()
 	missions.name = "MissionManager"
@@ -59,14 +82,12 @@ func _ready() -> void:
 		_spawn_pos = Vector3(float(sp[0]), float(sp[1]) + 0.7, float(sp[2]))
 		_spawn_yaw = float(sinfo.get("yaw_deg", 0.0))
 
-	# Load immediate surrounding terrain/roads synchronously before vehicle physics ticks
 	streamer.force_load_around(_spawn_pos, 1)
 
 	vehicle = TAXI_SCENE.instantiate() as VehicleBase
 	vehicle.name = "PlayerTaxi"
 	add_child(vehicle)
 	vehicle.reset_to_pose(_spawn_pos, _spawn_yaw)
-	# Ensure vehicle sits cleanly above the road deck
 	var road_hit := WorldDatabase.get_nearest_road_point(_spawn_pos, true)
 	if bool(road_hit.get("found", false)) and float(road_hit["dist"]) < 40.0:
 		var rp: Vector3 = road_hit["pos"]
@@ -74,25 +95,54 @@ func _ready() -> void:
 		if not GameConfig.resume_from_save:
 			vehicle.reset_to_pose(rp + Vector3(0.0, 1.35, 0.0), float(road_hit["yaw_deg"]))
 
+	avatar_mgr.setup(vehicle)
+	editor.setup(camera_rig.camera, mats)
 	streamer.set_target(vehicle)
 	env_ctrl.setup(vehicle, mats)
 	traffic.setup(vehicle)
+	life_mgr.setup(vehicle)
+
 	var init_cam := int(SaveManager.data.get("camera_mode", CameraRig.Mode.CHASE)) if GameConfig.resume_from_save else CameraRig.Mode.CHASE
 	camera_rig.setup(vehicle, init_cam)
-	hud.setup(vehicle)
+	hud.setup(vehicle, avatar_mgr.avatar, editor)
 	hud.set_camera_label(camera_rig.get_mode_label())
 	hud.set_atmosphere_labels(GameConfig.get_time_label(), GameConfig.get_weather_label())
-
+	hud.update_editor_selection(editor.get_selected_record(), editor.get_building_count())
 	GraphicsManager.apply_preset(GameConfig.graphics_preset, env_ctrl.sun, camera_rig.camera)
 
-	# Wire signals
-	camera_rig.mode_changed.connect(func(_m: int, lbl: String): hud.set_camera_label(lbl))
+	# Signals
+	camera_rig.mode_changed.connect(func(m: int, lbl: String):
+		hud.set_camera_label(lbl)
+		place_labels.set_bird_eye_scale(m == CameraRig.Mode.BIRD_EYE)
+	)
 	env_ctrl.atmosphere_changed.connect(func(tl: String, wl: String): hud.set_atmosphere_labels(tl, wl))
 	missions.mission_updated.connect(func(t: String, d: String, dm: float): hud.set_mission_info(t, d, dm))
 	missions.route_changed.connect(func(pts: PackedVector2Array, dest: Vector2, act: bool): hud.minimap.set_route(pts, dest, act))
 	missions.mission_completed.connect(func(msg: String): hud.show_toast(msg))
 
+	avatar_mgr.avatar_changed.connect(func(kind: int, lbl: String, skill_lbl: String, active_node: Node3D):
+		camera_rig.set_target(active_node)
+		streamer.set_target(active_node)
+		life_mgr.set_target(active_node)
+		hud.set_active_avatar(kind, lbl, skill_lbl, active_node)
+		hud.show_toast("Avatar: %s  |  Skill: %s [X]" % [lbl, skill_lbl])
+	)
+	avatar_mgr.avatar.skill_triggered.connect(func(lbl: String, skill_lbl: String):
+		hud.show_toast("%s used %s!" % [lbl, skill_lbl])
+	)
+	avatar_mgr.avatar.bark_pulse.connect(func(_pos: Vector3):
+		place_labels.set_labels_visible(true)
+	)
+
+	editor.selection_changed.connect(func(rec: Dictionary): hud.update_editor_selection(rec, editor.get_building_count()))
+	editor.edits_updated.connect(func(cnt: int): hud.update_editor_selection(editor.get_selected_record(), cnt))
+
 	hud.camera_pressed.connect(func(): camera_rig.cycle_mode())
+	hud.bird_eye_pressed.connect(_toggle_bird_eye)
+	hud.labels_pressed.connect(_toggle_labels)
+	hud.build_mode_pressed.connect(_toggle_build_mode)
+	hud.avatar_selected.connect(func(kind: int): avatar_mgr.switch_to(kind))
+	hud.skill_pressed.connect(func(): avatar_mgr.trigger_active_skill())
 	hud.headlights_pressed.connect(func():
 		vehicle.toggle_headlights()
 		hud.show_toast("Headlights ON" if vehicle.headlights_on else "Headlights OFF")
@@ -105,13 +155,26 @@ func _ready() -> void:
 	hud.taxi_pressed.connect(func(): missions.start_taxi_mission())
 	hud.resume_pressed.connect(_toggle_pause)
 	hud.save_pressed.connect(func():
-		SaveManager.save_drive_state(vehicle.global_position, rad_to_deg(vehicle.global_rotation.y) - 180.0, vehicle.current_road_name, camera_rig.current_mode)
-		hud.show_toast("Drive saved!")
+		var active := avatar_mgr.get_active_node()
+		SaveManager.save_drive_state(active.global_position, rad_to_deg(active.global_rotation.y) - 180.0, vehicle.current_road_name, camera_rig.current_mode)
+		editor.save_edits()
+		hud.show_toast("Saved position & %d building edit(s)!" % editor.get_building_count())
 	)
 	hud.main_menu_pressed.connect(func():
 		get_tree().paused = false
 		get_tree().change_scene_to_file("res://scenes/main/main_menu.tscn")
 	)
+	hud.editor_save_pressed.connect(func():
+		var ok := editor.save_edits()
+		hud.show_toast("Edits saved (%d buildings)" % editor.get_building_count() if ok else "Failed to save edits")
+	)
+	hud.editor_export_pressed.connect(func():
+		var js := editor.export_edits_json()
+		DisplayServer.clipboard_set(js)
+		hud.show_toast("Exported %d building(s) JSON to clipboard!" % editor.get_building_count())
+	)
+	hud.editor_action.connect(_on_editor_action)
+
 	GameConfig.controller_changed.connect(func(connected: bool, pad_name: String):
 		hud.set_controller_status(connected, pad_name)
 		hud.show_toast("Controller connected: %s" % pad_name if connected else "Controller disconnected")
@@ -121,7 +184,63 @@ func _ready() -> void:
 	hud.show_toast("Welcome to Darjeeling (%s)" % vehicle.current_road_name)
 
 
+func _toggle_bird_eye() -> void:
+	if camera_rig.current_mode == CameraRig.Mode.BIRD_EYE:
+		camera_rig.set_mode(CameraRig.Mode.CHASE)
+	else:
+		camera_rig.set_mode(CameraRig.Mode.BIRD_EYE)
+		hud.show_toast("Bird's-Eye View · Drag to pan, Pinch/Scroll to zoom")
+
+
+func _toggle_labels() -> void:
+	var vis := not place_labels.visible
+	place_labels.set_labels_visible(vis)
+	hud.show_toast("Place Names ON" if vis else "Place Names OFF")
+
+
+func _toggle_build_mode() -> void:
+	var on := not editor.edit_mode
+	editor.set_edit_mode(on)
+	hud.set_editor_visible(on)
+	if on and camera_rig.current_mode != CameraRig.Mode.BIRD_EYE:
+		camera_rig.set_mode(CameraRig.Mode.BIRD_EYE)
+	hud.show_toast("Build Mode ON — Tap/click ground to add or select" if on else "Build Mode OFF")
+
+
+func _on_editor_action(act: String) -> void:
+	match act:
+		"rotate": editor.modify_selected(0, 15.0)
+		"color": editor.modify_selected(0, 0.0, false, true)
+		"roof": editor.modify_selected(0, 0.0, true)
+		"floor_up": editor.modify_selected(1)
+		"floor_down": editor.modify_selected(-1)
+		"delete":
+			if editor.delete_selected():
+				hud.show_toast("Deleted authored building")
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	# Tap/click placement & selection while in Build/Edit Mode
+	if editor.edit_mode:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			var res := editor.handle_screen_tap(event.position)
+			if res.has("action"):
+				hud.show_toast("%s: %s" % [String(res["action"]).capitalize(), String(res["record"].get("name", ""))])
+			return
+		elif event is InputEventScreenTouch and event.pressed:
+			var res := editor.handle_screen_tap(event.position)
+			if res.has("action"):
+				hud.show_toast("%s: %s" % [String(res["action"]).capitalize(), String(res["record"].get("name", ""))])
+			return
+
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_G: _toggle_bird_eye()
+			KEY_L: _toggle_labels()
+			KEY_B: _toggle_build_mode()
+			KEY_V: avatar_mgr.cycle_avatar()
+			KEY_X: avatar_mgr.trigger_active_skill()
+
 	if event.is_action_pressed("pause"):
 		_toggle_pause()
 	elif event.is_action_pressed("camera_switch"):
@@ -144,28 +263,32 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	if vehicle == null:
+	var active := avatar_mgr.get_active_node()
+	if active == null:
 		return
 	_loc_timer += delta
 	if _loc_timer >= 0.45:
 		_loc_timer = 0.0
-		var nr := WorldDatabase.get_nearest_road_point(vehicle.global_position, true)
+		var nr := WorldDatabase.get_nearest_road_point(active.global_position, true)
 		if bool(nr.get("found", false)):
 			vehicle.current_road_name = String(nr["road_name"])
-		var elev := WorldDatabase.world_to_elevation_m(vehicle.global_position.y)
-		var ll := WorldDatabase.world_to_wgs84_approx(vehicle.global_position)
-		hud.set_location_info("%s · %s" % [vehicle.current_road_name, vehicle.current_surface_name], elev, ll)
+		var elev := WorldDatabase.world_to_elevation_m(active.global_position.y)
+		var temp_c := GameConfig.get_temperature_c(elev)
+		var ll := WorldDatabase.world_to_wgs84_approx(active.global_position)
+		var extra := vehicle.current_surface_name if avatar_mgr.current_type == AvatarManager.AvatarType.CAR else "%s Avatar" % avatar_mgr.get_label()
+		hud.set_location_info("%s · %s" % [vehicle.current_road_name, extra], elev, ll, temp_c, GameConfig.wind_kmh)
 
 
 func _reset_to_nearest_road() -> void:
-	var nr := WorldDatabase.get_nearest_road_point(vehicle.global_position, true)
-	if bool(nr.get("found", false)):
-		var rp: Vector3 = nr["pos"]
-		vehicle.reset_to_pose(rp + Vector3(0.0, 1.4, 0.0), float(nr["yaw_deg"]))
-		hud.show_toast("Reset to %s" % String(nr["road_name"]))
+	var active := avatar_mgr.get_active_node()
+	var nr := WorldDatabase.get_nearest_road_point(active.global_position, true)
+	var rp := (nr["pos"] as Vector3) if bool(nr.get("found", false)) else _spawn_pos
+	var yaw := float(nr["yaw_deg"]) if bool(nr.get("found", false)) else _spawn_yaw
+	if avatar_mgr.current_type == AvatarManager.AvatarType.CAR:
+		vehicle.reset_to_pose(rp + Vector3(0.0, 1.4, 0.0), yaw)
 	else:
-		vehicle.reset_to_pose(_spawn_pos, _spawn_yaw)
-		hud.show_toast("Reset to start")
+		active.global_position = rp + Vector3(0.0, 12.0 if avatar_mgr.current_type == AvatarManager.AvatarType.EAGLE else 1.1, 0.0)
+	hud.show_toast("Reset to %s" % (String(nr["road_name"]) if bool(nr.get("found", false)) else "start"))
 
 
 func _toggle_pause() -> void:
