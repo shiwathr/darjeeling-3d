@@ -229,13 +229,15 @@ func _build_trips_panel() -> void:
 
 func _build_story_panel() -> void:
 	var list := _make_panel("story", StoryMissions.title().to_upper())
+	list.add_child(_label(StoryMissions.chapter(), 16))
 	for i in range(StoryMissions.count()):
 		var mission := StoryMissions.get_mission(i)
 		var state := "Done" if i < StoryMissions.finished() else ("" if StoryMissions.is_unlocked(i) else "Locked")
-		var b := _button("%d. %s   %s\n₹%d" % [i + 1, String(mission["title"]), state, int(mission["reward_inr"])], 58, func(): _launch_story(i))
+		var b := _button("%d. %s   %s\nPlay as %s  ·  ₹%d" % [i + 1, String(mission["title"]), state, String(StoryMissions.character(String(mission["hero"]))["name"]), int(mission["reward_inr"])], 58, func(): _launch_story(i))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = not StoryMissions.is_unlocked(i)
 		list.add_child(b)
+	list.add_child(_label(StoryMissions.notice(), 12, Color(0.72, 0.78, 0.82)))
 
 
 func _refresh_garage() -> void:

@@ -1,71 +1,192 @@
 {
-  "title": "Hill Town Stories",
+  "title": "Shadows of the Hills",
+  "chapter": "Chapter 1: The Return",
+  "notice": "A work of fiction. The people, companies and events are invented.",
   "characters": {
-    "hero": {"name": "Kiran", "jacket": "24487a"},
-    "sister": {"name": "Maya", "jacket": "b8324a"},
-    "rival": {"name": "Dorje", "jacket": "d79a1e"},
-    "villain": {"name": "Bikram", "jacket": "2b2b30"},
-    "inspector": {"name": "Inspector Tamang", "jacket": "8a7748"}
+    "aarav": {"name": "Aarav", "jacket": "24487a"},
+    "maya": {"name": "Maya", "jacket": "b8324a"},
+    "karan": {"name": "Karan", "jacket": "d79a1e"},
+    "rohan": {"name": "Rohan Chettri", "jacket": "e8e4da"},
+    "vikram": {"name": "Vikram Singh", "jacket": "5a5f68"},
+    "roshan": {"name": "Roshan Rai", "jacket": "2b2b30"},
+    "director": {"name": "Unknown voice", "jacket": "17171a"}
   },
   "missions": [
     {
-      "id": "home_again", "title": "Home Again", "start": "station", "on_foot": true, "npc": "sister",
-      "reward_inr": 200, "time": "DAY", "weather": "CLEAR",
+      "id": "the_return",
+      "title": "The Return",
+      "start": "station",
+      "on_foot": true,
+      "hero": "aarav",
+      "car": {"kind": "jeep", "color": "4f6b4a"},
+      "npc": "karan",
+      "reward_inr": 200,
+      "time": "DAY",
+      "weather": "CLEAR",
       "intro": [
-        ["sister", "Kiran! You are home at last. No time to rest, I need your help.", "किरण! बल्ल घर आइपुग्यौ। आराम गर्ने समय छैन, मलाई सहयोग चाहियो।"],
-        ["sister", "Take this tea to the Municipality. Your taxi is parked just there.", "यो चिया नगरपालिकामा पुर्‍याइदेऊ। तिम्रो ट्याक्सी त्यहीँ छ।"]
+        ["karan", "Aarav? I am Karan. I drove your father many times. I am sorry.", "आरभ? म करण हुँ। तिम्रो बुबालाई मैले धेरै पटक पुर्‍याएको छु। दुःख लाग्यो।"],
+        ["karan", "His old jeep is there. A journalist is waiting at the Municipality. Go.", "उहाँको पुरानो जीप त्यहीँ छ। नगरपालिकामा एक जना पत्रकार पर्खिरहेकी छन्। जाऊ।"]
       ],
       "steps": [
-        {"type": "drive", "to": "municipality", "text": "Drive the tea to the Municipality"},
-        {"type": "walk", "to": "municipality", "npc": "inspector", "text": "Get out and hand over the tea"}
+        {
+          "type": "drive",
+          "to": "municipality",
+          "text": "Drive to the Municipality"
+        },
+        {
+          "type": "walk",
+          "to": "municipality",
+          "npc": "maya",
+          "text": "Get out and meet Maya"
+        }
       ],
       "outro": [
-        ["inspector", "Your sister's tea? The best in town. But this box is not hers.", "तिम्री दिदीको चिया? सहरकै राम्रो। तर यो बाकस उनको होइन।"],
-        ["inspector", "Someone is swapping good tea for bad. Keep your eyes open.", "कसैले राम्रो चिया नराम्रोसँग साटिरहेको छ। आँखा खुला राख।"]
+        ["maya", "Your father called me the night before he died. He was afraid.", "तिम्रो बुबाले मर्नुभन्दा अघिल्लो राति मलाई फोन गर्नुभएको थियो। उहाँ डराउनुभएको थियो।"],
+        ["maya", "He said three words: The Black Ledger. Then the line went dead.", "उहाँले भन्नुभयो: द ब्ल्याक लेजर। अनि फोन काटियो।"]
       ]
     },
     {
-      "id": "the_swap", "title": "The Swap", "start": "municipality", "reward_inr": 300, "time": "DAY", "weather": "MISTY_FOG",
-      "intro": [["sister", "That jeep! He just took our tea boxes. Follow him, Kiran!", "त्यो जीप! उसले हाम्रो चियाको बाकस लग्यो। पछ्याऊ, किरण!"]],
+      "id": "black_jeep",
+      "title": "The Black Jeep",
+      "start": "municipality",
+      "hero": "karan",
+      "reward_inr": 300,
+      "time": "DAY",
+      "weather": "MISTY_FOG",
+      "intro": [
+        ["maya", "Karan, that black jeep has followed me all day. Now you follow him.", "करण, त्यो कालो जीपले दिनभरि मेरो पिछा गरिरहेको छ। अब तिमी उसको पिछा गर।"]
+      ],
       "steps": [
-        {"type": "chase", "from": "municipality", "to": "pagoda", "who": "villain", "kind": "jeep", "color": "2b2b30", "speed_ms": 9.0, "text": "Stay close to the black jeep"}
+        {
+          "type": "chase",
+          "from": "municipality",
+          "to": "pagoda",
+          "who": "roshan",
+          "kind": "jeep",
+          "color": "2b2b30",
+          "speed_ms": 9.0,
+          "text": "Stay close to the black jeep"
+        }
       ],
       "outro": [
-        ["villain", "Fine, take your boxes! You don't know who you are playing with.", "ल, बाकस लैजाऊ! कोसँग खेल्दैछौ, तिमीलाई थाहा छैन।"],
-        ["hero", "His name is Bikram. This is bigger than one box of tea.", "उसको नाम विक्रम हो। कुरा एक बाकस चियाको मात्र होइन।"]
+        ["roshan", "Go home, Karan. You have carried our boxes for two years.", "घर जाऊ, करण। दुई वर्षदेखि हाम्रो बाकस तिमीले नै बोकेका छौ।"],
+        ["karan", "Your boxes? They told me it was tea.", "तिमीहरूको बाकस? मलाई त चिया हो भनेका थिए।"]
       ]
     },
     {
-      "id": "zoo_road", "title": "Race to the Zoo", "start": "chowrasta", "reward_inr": 400, "time": "SUNSET", "weather": "CLEAR",
-      "intro": [["rival", "You want to know about Bikram? Beat me to the zoo and I will talk.", "विक्रमको बारेमा जान्न चाहन्छौ? चिडियाखानासम्म मलाई जित, अनि भन्छु।"]],
-      "steps": [
-        {"type": "race", "from": "chowrasta", "to": "zoo", "who": "rival", "kind": "hatch", "color": "d79a1e", "speed_ms": 8.0, "text": "Reach the zoo before Dorje"}
+      "id": "paper_trail",
+      "title": "Paper Trail",
+      "start": "chowrasta",
+      "hero": "maya",
+      "car": {"kind": "hatch", "color": "b8324a"},
+      "reward_inr": 400,
+      "time": "SUNSET",
+      "weather": "CLEAR",
+      "intro": [
+        ["maya", "A retired clerk near the zoo has copies of the land papers.", "चिडियाखाना नजिकका एक सेवानिवृत्त कर्मचारीसँग जग्गाका कागजको प्रतिलिपि छ।"],
+        ["rohan", "Miss Tamang! Those papers belong to my company. I will be there first.", "मिस तामाङ! ती कागज मेरो कम्पनीका हुन्। म नै पहिले पुग्छु।"]
       ],
-      "outro": [["rival", "Good driving! Bikram hides the real tea on Gandhi Road. Go early.", "राम्रो चलायौ! विक्रमले असली चिया गान्धी रोडमा लुकाउँछ। सबेरै जाऊ।"]]
-    },
-    {
-      "id": "set_up", "title": "Set Up", "start": "mahakal", "reward_inr": 500, "time": "SUNRISE", "weather": "MISTY_FOG",
-      "intro": [["sister", "The tea is in a store on Gandhi Road. Be quick, and be careful.", "चिया गान्धी रोडको गोदाममा छ। छिटो गर, तर होसियार।"]],
       "steps": [
-        {"type": "drive", "to": "chowrasta", "text": "Collect the tea on Gandhi Road"},
-        {"type": "lose_police", "stars": 2, "text": "Lose the police",
-          "lines": [["villain", "Hello, police? The tea thief is on Gandhi Road. Driving a taxi.", "हेलो, प्रहरी? चिया चोर गान्धी रोडमा छ। ट्याक्सी चलाउँदैछ।"]]},
-        {"type": "drive", "to": "station", "text": "Take the tea to Maya at the station"}
-      ],
-      "outro": [["sister", "It is all here! Now we only need proof. Bikram leaves from Ghoom tonight.", "सबै यहीँ छ! अब प्रमाण मात्र चाहियो। विक्रम आज राति घुमबाट निस्कँदैछ।"]]
-    },
-    {
-      "id": "batasia", "title": "Night at Batasia", "start": "ghoom", "reward_inr": 800, "time": "NIGHT", "weather": "HEAVY_FOG",
-      "intro": [["hero", "There he is. He has the account book with him. Not this time, Bikram.", "ऊ त्यहाँ छ। हिसाबको खाता उसैसँग छ। यसपालि उम्कन पाउँदैनौ, विक्रम।"]],
-      "steps": [
-        {"type": "chase", "from": "ghoom", "to": "station", "who": "villain", "kind": "jeep", "color": "2b2b30", "speed_ms": 9.5, "stars": 1, "text": "Catch Bikram. The police still think it was you!"},
-        {"type": "lose_police", "stars": 2, "text": "You have the book. Lose the police"},
-        {"type": "drive", "to": "batasia", "text": "Drive to Batasia Loop"},
-        {"type": "walk", "to": "batasia", "npc": "inspector", "text": "Give the book to Inspector Tamang"}
+        {
+          "type": "race",
+          "from": "chowrasta",
+          "to": "zoo",
+          "who": "rohan",
+          "kind": "sedan",
+          "color": "e8e4da",
+          "speed_ms": 8.0,
+          "text": "Reach the zoo before Rohan Chettri"
+        }
       ],
       "outro": [
-        ["inspector", "So it was Bikram all along. I owe you an apology, Kiran.", "त्यसो भए सुरुदेखि नै विक्रम रहेछ। माफ गर, किरण।"],
-        ["sister", "Come home. The first cup is yours.", "घर आऊ। पहिलो कप तिम्रै हो।"]
+        ["maya", "Four tea gardens, four sellers, one buyer. Rohan Chettri.", "चार चिया बगान, चार बेच्ने, किन्ने एउटै। रोहन छेत्री।"],
+        ["maya", "And every payment is signed V.S. Vikram Singh. Follow the money.", "अनि हरेक भुक्तानीमा V.S. को सही। विक्रम सिंह। पैसाको बाटो पछ्याऔँ।"]
+      ]
+    },
+    {
+      "id": "last_box",
+      "title": "The Last Box",
+      "start": "mahakal",
+      "hero": "karan",
+      "reward_inr": 500,
+      "time": "SUNRISE",
+      "weather": "MISTY_FOG",
+      "intro": [
+        ["karan", "One more box to collect on Gandhi Road. This time I will look inside.", "गान्धी रोडबाट अझै एउटा बाकस उठाउनु छ। यसपालि म भित्र हेर्छु।"]
+      ],
+      "steps": [
+        {
+          "type": "drive",
+          "to": "chowrasta",
+          "text": "Collect the box on Gandhi Road"
+        },
+        {
+          "type": "lose_police",
+          "stars": 2,
+          "text": "Lose the police",
+          "lines": [
+            ["karan", "Cash. And a list of names. Some of them wear a uniform.", "पैसा। अनि नामहरूको सूची। कोही त वर्दी लगाउने पनि छन्।"],
+            ["vikram", "Officer, a taxi has stolen something of ours. You know what to do.", "अफिसर, एउटा ट्याक्सीले हाम्रो सामान चोर्‍यो। के गर्ने, तपाईंलाई थाहा छ।"]
+          ]
+        },
+        {
+          "type": "drive",
+          "to": "station",
+          "text": "Take the box to Aarav at the station"
+        }
+      ],
+      "outro": [
+        ["aarav", "My father's name is on this list. It is crossed out.", "यो सूचीमा मेरो बुबाको नाम छ। काटिएको छ।"],
+        ["karan", "Roshan carries the rest of the book. He leaves Ghoom tonight.", "खाताको बाँकी भाग रोशनसँग छ। ऊ आज राति घुमबाट निस्कन्छ।"]
+      ]
+    },
+    {
+      "id": "the_ledger",
+      "title": "The Black Ledger",
+      "start": "ghoom",
+      "hero": "aarav",
+      "car": {"kind": "jeep", "color": "4f6b4a"},
+      "reward_inr": 800,
+      "time": "NIGHT",
+      "weather": "HEAVY_FOG",
+      "intro": [
+        ["aarav", "There he is. Tonight you tell me what happened to my father, Roshan.", "ऊ त्यहाँ छ। मेरो बुबालाई के भयो, आज राति तिमीले भन्नुपर्छ, रोशन।"]
+      ],
+      "steps": [
+        {
+          "type": "chase",
+          "from": "ghoom",
+          "to": "station",
+          "who": "roshan",
+          "kind": "jeep",
+          "color": "2b2b30",
+          "speed_ms": 9.5,
+          "stars": 1,
+          "text": "Catch Roshan. The police are on his side!"
+        },
+        {
+          "type": "lose_police",
+          "stars": 2,
+          "text": "You have the pages. Lose the police",
+          "lines": [
+            ["roshan", "Take it! I only carry it. Nobody has ever seen the Director.", "लैजाऊ! म त बोक्ने मात्र हुँ। डाइरेक्टरलाई कसैले देखेको छैन।"]
+          ]
+        },
+        {
+          "type": "drive",
+          "to": "batasia",
+          "text": "Drive to Batasia Loop"
+        },
+        {
+          "type": "walk",
+          "to": "batasia",
+          "npc": "maya",
+          "text": "Show the pages to Maya"
+        }
+      ],
+      "outro": [
+        ["maya", "Rohan, Vikram, Roshan. All of them answer to one person. The Director.", "रोहन, विक्रम, रोशन। सबै एकै जनाको आदेश मान्छन्। डाइरेक्टर।"],
+        ["director", "Welcome home, Aarav. The hills remember everything. So do I.", "घरमा स्वागत छ, आरभ। पहाडले सबै कुरा सम्झन्छ। म पनि।"]
       ]
     }
   ]

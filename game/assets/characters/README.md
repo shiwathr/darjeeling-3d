@@ -4,11 +4,10 @@ Put a model here and the game uses it instead of the simple stand-in figure. No 
 
 | File | Who |
 |---|---|
-| `hero.glb` | The player (Kiran) |
-| `sister.glb` | Maya |
-| `rival.glb` | Dorje (heard, not seen on foot yet) |
-| `villain.glb` | Bikram (heard, not seen on foot yet) |
-| `inspector.glb` | Inspector Tamang |
+| `aarav.glb` | Aarav Rai, playable |
+| `maya.glb` | Maya Tamang, playable |
+| `karan.glb` | Karan Gurung, playable |
+| `rohan.glb`, `vikram.glb`, `roshan.glb`, `director.glb` | The Black Ledger (heard, not seen on foot yet) |
 | `passenger.glb` | Taxi passengers |
 
 Each model needs:

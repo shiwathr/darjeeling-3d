@@ -350,6 +350,7 @@ func set_touch_visible(vis: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	TouchStick.locked = _pause_panel.visible or _result_panel.visible
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_lbl != null:
@@ -368,7 +369,7 @@ func _process(delta: float) -> void:
 	if not _is_car_mode and _avatar != null:
 		var hspd := Vector2(_avatar.velocity.x, _avatar.velocity.z).length() * 3.6
 		_speed_lbl.text = "%d" % int(round(hspd))
-		_gear_lbl.text = _avatar.get_kind_label().to_upper().left(3)
+		_gear_lbl.text = "WALK" if _avatar.is_ordinary else _avatar.get_kind_label().to_upper().left(3)
 		var cd_pct := 100.0 if _avatar.skill_cooldown <= 0.0 else (1.0 - _avatar.skill_cooldown / maxf(0.1, _avatar.skill_max_cooldown)) * 100.0
 		_rpm_bar.value = cd_pct
 
@@ -780,22 +781,8 @@ func _build_ui() -> void:
 	_touch_car_root.visible = GameConfig.show_touch_controls and _is_car_mode
 	root.add_child(_touch_car_root)
 
-	var car_left := PanelContainer.new()
-	car_left.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.95, 0.78, 0.30, 0.55)))
-	car_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	car_left.offset_left = 16; car_left.offset_right = 212; car_left.offset_top = -126; car_left.offset_bottom = -16
-	_touch_car_root.add_child(car_left)
-	var clv := VBoxContainer.new(); clv.add_theme_constant_override("separation", 6); car_left.add_child(clv)
-	var cl_lbl := Label.new(); cl_lbl.text = "CAR STEERING"; cl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cl_lbl.add_theme_font_size_override("font_size", 11); cl_lbl.modulate = Color(1.0, 0.86, 0.42); clv.add_child(cl_lbl)
-	var cl_row := HBoxContainer.new(); cl_row.add_theme_constant_override("separation", 8); clv.add_child(cl_row)
-	var left_steer := _make_pad_btn("◀", Color(0.16, 0.28, 0.38), Vector2(82, 62))
-	left_steer.button_down.connect(func(): if _vehicle: _vehicle.touch_steer = 1.0)
-	left_steer.button_up.connect(func(): if _vehicle: _vehicle.touch_steer = 0.0)
-	var right_steer := _make_pad_btn("▶", Color(0.16, 0.28, 0.38), Vector2(82, 62))
-	right_steer.button_down.connect(func(): if _vehicle: _vehicle.touch_steer = -1.0)
-	right_steer.button_up.connect(func(): if _vehicle: _vehicle.touch_steer = 0.0)
-	cl_row.add_child(left_steer); cl_row.add_child(right_steer)
+	var steer_stick := _make_stick(_touch_car_root, "STEER", Color(0.95, 0.78, 0.30))
+	steer_stick.moved.connect(func(v: Vector2): if _vehicle: _vehicle.touch_steer = -v.x)
 
 	var car_right := PanelContainer.new()
 	car_right.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.95, 0.78, 0.30, 0.55)))
@@ -840,36 +827,9 @@ func _build_ui() -> void:
 	_touch_avatar_root.visible = GameConfig.show_touch_controls and not _is_car_mode
 	root.add_child(_touch_avatar_root)
 
-	# Bottom-Left D-Pad (Move / Steer)
-	var av_left := PanelContainer.new()
-	av_left.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.40, 0.88, 0.96, 0.55)))
-	av_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	av_left.offset_left = 16; av_left.offset_right = 240; av_left.offset_top = -222; av_left.offset_bottom = -16
-	_touch_avatar_root.add_child(av_left)
-	var alv := VBoxContainer.new(); alv.add_theme_constant_override("separation", 4); av_left.add_child(alv)
-	_ctrl_badge_lbl = Label.new(); _ctrl_badge_lbl.text = "EAGLE CONTROLS"; _ctrl_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_ctrl_badge_lbl.add_theme_font_size_override("font_size", 11); _ctrl_badge_lbl.modulate = Color(0.56, 0.94, 1.0); alv.add_child(_ctrl_badge_lbl)
-
-	var a_f := _make_pad_btn("▲ GO", Color(0.14, 0.34, 0.44), Vector2(72, 48))
-	a_f.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	a_f.button_down.connect(func(): if _avatar: _avatar.touch_move.y = 1.0)
-	a_f.button_up.connect(func(): if _avatar: _avatar.touch_move.y = 0.0)
-	alv.add_child(a_f)
-
-	var mid_row := HBoxContainer.new(); mid_row.alignment = BoxContainer.ALIGNMENT_CENTER; mid_row.add_theme_constant_override("separation", 10); alv.add_child(mid_row)
-	var a_l := _make_pad_btn("◀", Color(0.14, 0.30, 0.40), Vector2(78, 48))
-	a_l.button_down.connect(func(): if _avatar: _avatar.touch_move.x = -1.0)
-	a_l.button_up.connect(func(): if _avatar: _avatar.touch_move.x = 0.0)
-	var a_r := _make_pad_btn("▶", Color(0.14, 0.30, 0.40), Vector2(78, 48))
-	a_r.button_down.connect(func(): if _avatar: _avatar.touch_move.x = 1.0)
-	a_r.button_up.connect(func(): if _avatar: _avatar.touch_move.x = 0.0)
-	mid_row.add_child(a_l); mid_row.add_child(a_r)
-
-	var a_b := _make_pad_btn("▼ BACK", Color(0.18, 0.24, 0.34), Vector2(82, 48))
-	a_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	a_b.button_down.connect(func(): if _avatar: _avatar.touch_move.y = -1.0)
-	a_b.button_up.connect(func(): if _avatar: _avatar.touch_move.y = 0.0)
-	alv.add_child(a_b)
+	var walk_stick := _make_stick(_touch_avatar_root, "EAGLE CONTROLS", Color(0.40, 0.88, 0.96))
+	walk_stick.moved.connect(func(v: Vector2): if _avatar: _avatar.touch_move = TouchStick.to_walk(v))
+	_ctrl_badge_lbl = walk_stick.get_node("Caption")
 
 	# Bottom-Right Avatar Action Pad: SPRINT, JUMP/FLAP, CLIMB, SIT/PERCH, FIRE, SKILL
 	var av_right := PanelContainer.new()
@@ -968,6 +928,25 @@ func _build_ui() -> void:
 	attr.add_theme_font_size_override("font_size", 10)
 	attr.modulate = Color(0.65, 0.72, 0.75)
 	pv.add_child(attr)
+
+
+## A joystick in the bottom left corner, with a small caption above it.
+func _make_stick(parent: Control, caption: String, accent: Color) -> TouchStick:
+	var stick := TouchStick.new()
+	stick.accent = accent
+	stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	stick.offset_left = 26; stick.offset_right = 216; stick.offset_top = -212; stick.offset_bottom = -22
+	parent.add_child(stick)
+	var lbl := Label.new()
+	lbl.name = "Caption"
+	lbl.text = caption
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	lbl.offset_top = -20; lbl.offset_bottom = -2
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.modulate = accent
+	stick.add_child(lbl)
+	return stick
 
 
 func _make_pad_btn(lbl: String, bg: Color, min_sz: Vector2) -> Button:

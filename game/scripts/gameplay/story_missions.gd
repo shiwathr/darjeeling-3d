@@ -17,6 +17,16 @@ static func title() -> String:
 	return String(_data["title"])
 
 
+static func chapter() -> String:
+	_ensure_loaded()
+	return String(_data["chapter"])
+
+
+static func notice() -> String:
+	_ensure_loaded()
+	return String(_data["notice"])
+
+
 static func count() -> int:
 	_ensure_loaded()
 	return _data["missions"].size()

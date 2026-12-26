@@ -499,6 +499,7 @@ func _check_story() -> void:
 	var data_ok := true
 	for i in range(story_data.count()):
 		var m: Dictionary = story_data.get_mission(i)
+		data_ok = data_ok and story_data.character(m["hero"]).has("name")
 		data_ok = data_ok and stops.has(m["start"]) and int(m["reward_inr"]) > 0 and cfg.TimePreset.has(m["time"]) and cfg.WeatherPreset.has(m["weather"])
 		var lines: Array = m["intro"] + m["outro"]
 		for step in m["steps"]:
@@ -522,7 +523,8 @@ func _check_story() -> void:
 	var s = world.story
 	var v = world.vehicle
 	var av = world.avatar_mgr.avatar
-	_assert(s.is_on_foot() and s._npc != null and v.freeze, "The story starts on foot, with the taxi parked and Maya waiting")
+	_assert(s.is_on_foot() and s._npc != null and v.freeze, "The story starts on foot, with the car parked and Karan waiting")
+	_assert(av._person.name.contains("aarav") and s._car_kind == "jeep", "The first mission is played as Aarav, with the family jeep")
 	_assert(world.chest_hunt.process_mode == Node.PROCESS_MODE_DISABLED, "Story mode sends no positions to Firebase")
 
 	# Getting in and out
@@ -539,6 +541,8 @@ func _check_story() -> void:
 	v.linear_velocity = Vector3.ZERO
 	s.press_action()
 	_assert(s.is_on_foot() and av.global_position.distance_to(v.global_position) < 3.0, "Getting out puts you beside the car")
+
+	await _check_touch(world)
 
 	# Taking someone else's car
 	s.enter_free_roam()
@@ -579,7 +583,11 @@ func _check_story() -> void:
 	var clear_day: float = p.sight_range_m()
 	cfg.weather_preset = cfg.WeatherPreset.HEAVY_FOG
 	_assert(p.sight_range_m() < clear_day, "Fog makes it easier to hide")
+	s.start_mission(2)
+	s.press_action()
+	_assert(av._person.name.contains("maya") and s._car_kind == "hatch", "The third mission is played as Maya, in Maya's own car")
 	s.start_mission(1)
+	_assert(s._car_kind == "taxi", "Karan drives the taxi")
 	p.set_wanted(2)
 	var fails: Array = []
 	s.mission_failed.connect(func(_i, why): fails.append(why))
@@ -611,3 +619,59 @@ func _check_story() -> void:
 	cfg.current_mode = 0
 	world.queue_free()
 	await process_frame
+
+
+func _touch(finger: int, at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = finger
+	e.position = at
+	e.pressed = down
+	root.push_input(e, true)
+
+
+## Several fingers at once on the joystick and the buttons. Starts and ends on foot beside the car.
+func _check_touch(world) -> void:
+	var hud = world.hud
+	var v = world.vehicle
+	var av = world.avatar_mgr.avatar
+	hud.set_touch_visible(true)
+	await process_frame
+	var walk = hud._touch_avatar_root.find_children("*", "TouchStick", true, false)[0]
+	var c: Vector2 = walk.get_global_rect().get_center()
+	_touch(0, c, true)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 0
+	drag.position = c - Vector2(0, 90)
+	root.push_input(drag, true)
+	_assert(av.touch_move.y > 0.95 and absf(av.touch_move.x) < 0.05, "Pushing the joystick up walks forward")
+	drag.position = c + Vector2(0, 90)
+	root.push_input(drag, true)
+	_assert(av.touch_move.y < -0.95, "Pulling the joystick down steps back")
+	_touch(0, c, false)
+	_assert(av.touch_move == Vector2.ZERO, "Letting go of the joystick stops the walk")
+
+	world.story.press_action()
+	await process_frame
+	var steer = hud._touch_car_root.find_children("*", "TouchStick", true, false)[0]
+	var gas = hud._touch_car_root.find_children("*", "Button", true, false).filter(func(b): return b.text == "GAS")[0]
+	var g: Vector2 = gas.get_global_rect().get_center()
+	_touch(0, g, true)
+	_touch(1, steer.get_global_rect().get_center() - Vector2(60, 0), true)
+	_assert(v.touch_throttle == 1.0 and v.touch_steer > 0.5, "Two fingers can hold GAS and steer left together")
+	_touch(1, Vector2.ZERO, false)
+	_assert(v.touch_throttle == 1.0 and v.touch_steer == 0.0, "Lifting one finger leaves the other working")
+	hud._pause_panel.visible = true
+	await process_frame
+	await process_frame
+	_touch(0, g, false)
+	_touch(1, steer.get_global_rect().get_center() - Vector2(60, 0), true)
+	_assert(v.touch_throttle == 0.0 and v.touch_steer == 0.0, "The joystick does nothing behind the pause menu")
+	_touch(1, Vector2.ZERO, false)
+	hud._pause_panel.visible = false
+	await process_frame
+	await process_frame
+	_touch(0, g, true)
+	v.linear_velocity = Vector3.ZERO
+	world.story.press_action()
+	_assert(world.story.is_on_foot() and v.touch_throttle == 0.0, "Getting out lets go of GAS")
+	_touch(0, g, false)

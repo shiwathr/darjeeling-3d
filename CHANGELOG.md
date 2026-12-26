@@ -5,7 +5,8 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
-- Story mode, "Hill Town Stories": five missions in English and Nepali, played on foot and by car. The story, names and dialogue are in `game/data/story_missions.json`.
+- On-screen joystick for walking and steering. A controller's left stick now walks too.
+- Story mode, "Shadows of the Hills", Chapter 1: five missions as Aarav, Maya and Karan in English and Nepali, played on foot and by car. The story, names and dialogue are in `game/data/story_missions.json`.
 - Get in and out of any parked car. Taking someone's car in front of a witness, or driving dangerously near people, brings the police.
 - Police with a wanted level of 1 to 3 stars. Break their line of sight to lose them; fog, night and going on foot make hiding easier.
 - Models placed in `game/assets/characters/` replace the simple figures without code changes.

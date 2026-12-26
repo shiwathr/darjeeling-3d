@@ -35,7 +35,7 @@ The story is data: characters, dialogue, places, speeds and rewards are in `game
 - **PC**: `WASD`/Arrows drive, `Space` handbrake, `C` camera switch, `F` headlights, `Q`/`E` indicators, `H` horn, `R` reset onto nearest road, `N` cycle time of day, `M` cycle weather (Clear / Misty Fog / Heavy Fog / Rain), `T` next taxi trip, `Esc` pause, Mouse Wheel chase camera distance.
 - **Game Controller (Xbox / PlayStation / Bluetooth)**:
   - `RT` / `R2`: Analog Accelerate · `LT` / `L2`: Analog Brake / Reverse
-  - `Left Stick`: Analog Steering (precision curved response) · `Right Stick Y`: Chase Camera Zoom
+  - `Left Stick`: Analog Steering, or walking when on foot · `Right Stick Y`: Chase Camera Zoom
   - `B` / `Circle`: Handbrake · `Y` / `Triangle`: Switch Camera · `X` / `Square`: Reset to Road
   - `LB` / `RB` (`L1` / `R1`): Left / Right Indicators · `L3` / `D-Pad Down`: Horn
   - `D-Pad Up`: Headlights · `D-Pad Left`: Weather · `D-Pad Right`: Time of Day
@@ -44,7 +44,7 @@ The story is data: characters, dialogue, places, speeds and rewards are in `game
   - **1-finger drag**: orbit camera (Chase/Cinematic) or pan map (Bird's-Eye View).
   - **2-finger pinch**: smooth zoom in/out.
   - **Tap in Build Mode**: place a new building on terrain or select an authored building to edit.
-  - Adaptive on-screen buttons switch automatically between **Car** (`◀`/`▶`, `GAS`, `BRK`, `REV`, `P-BRK`) and **Avatars** (`◀`/`▶`/`GO`/`BACK`, plus `UP`/`DN` altitude for Eagle).
+  - A **joystick** on the left steers the car or walks: push up to walk, sideways to turn, down to step back. The buttons on the right change between car (`GAS`, `BRK`, `REV`, `P-BRK`) and on foot (`RUN`, `JUMP`), and can be held while steering.
 
 ## Avatars & Unique Skills (`V` to cycle, `X` for Skill)
 | Avatar | Physics & Role | Unique Skill (`X` / `SKILL`) |

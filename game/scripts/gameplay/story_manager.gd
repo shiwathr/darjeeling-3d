@@ -95,7 +95,11 @@ func start_mission(index: int) -> void:
 	_world.streamer.force_load_around(start, 1)
 	_world.parked.remove_mine()
 	_world.avatar_mgr.switch_to(AvatarManager.AvatarType.CAR)
-	_set_car("taxi", Color.WHITE, true)
+	var hero := String(_mission["hero"])
+	_world.avatar_mgr.avatar.set_person(hero, Color(String(StoryMissions.character(hero)["jacket"])))
+	# Karan drives the taxi; the others have their own car
+	var car: Dictionary = _mission.get("car", {"kind": "taxi", "color": "ffffff"})
+	_set_car(String(car["kind"]), Color(String(car["color"])), true)
 	# Close to the road, because a parked car does not drop onto it
 	_world.vehicle.reset_to_pose(pose["pos"] + Vector3(0.0, 0.5, 0.0), pose["yaw_deg"])
 	_world.set_story_atmosphere(String(_mission["time"]), String(_mission["weather"]))
@@ -129,7 +133,7 @@ func enter_free_roam() -> void:
 		guide.plan(_here())
 		emit_signal("objective_changed", "Free roam", "Next: %s, at the yellow marker" % String(next["title"]))
 	else:
-		emit_signal("objective_changed", "Free roam", "Story finished. The town is yours")
+		emit_signal("objective_changed", "Free roam", "Chapter finished. The town is yours")
 
 
 ## Hands the taxi over to a taxi trip.
@@ -408,7 +412,7 @@ func _update_prompt() -> void:
 	if car.is_empty():
 		_set_prompt("")
 	else:
-		_set_prompt("GET IN\n%s [E]" % ("Your taxi" if car["mine"] else ("Taxi" if car["kind"] == "taxi" else String(CarMesh.KINDS[car["kind"]]["name"]))))
+		_set_prompt("GET IN\n%s [E]" % ("Your car" if car["mine"] else ("Taxi" if car["kind"] == "taxi" else String(CarMesh.KINDS[car["kind"]]["name"]))))
 
 
 func _set_prompt(text: String) -> void:

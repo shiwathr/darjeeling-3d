@@ -293,7 +293,7 @@ func _connect_story() -> void:
 		var last := index + 1 >= StoryMissions.count()
 		var actions := [["Next: %s" % String(StoryMissions.get_mission(index + 1)["title"]), hud.next_mission_pressed]] if not last else []
 		actions.append_array([["Free roam", hud.free_roam_pressed], ["Play again", hud.restart_mission_pressed]])
-		hud.show_story_result("The End" if last else "Mission complete", "%s\nEarned ₹%d  ·  Wallet ₹%d" % [String(StoryMissions.get_mission(index)["title"]), reward, SaveManager.get_wallet_inr()], actions)
+		hud.show_story_result("End of chapter 1" if last else "Mission complete", "%s\nEarned ₹%d  ·  Wallet ₹%d" % [String(StoryMissions.get_mission(index)["title"]), reward, SaveManager.get_wallet_inr()], actions)
 	)
 	story.mission_failed.connect(func(_index: int, reason: String):
 		hud.show_story_result("Mission failed", reason, [["Try again", hud.restart_mission_pressed], ["Free roam", hud.free_roam_pressed], ["Main menu", hud.main_menu_pressed]])
