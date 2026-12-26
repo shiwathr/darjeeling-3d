@@ -2,8 +2,9 @@
 
 **Realistic Open-World Driving Simulator — V1.0**
 
-**Play Online (Live WebGL2 Build):** https://shiwathr.github.io/darjeeling-3d/  
-**Source Repository:** https://github.com/shiwathr/darjeeling-3d
+**Play Online (Vercel Live WebGL2 Build):** https://darjeeling-3d.vercel.app  
+**Source Repository:** https://github.com/shiwathr/darjeeling-3d  
+*(Automatically rebuilt and deployed to Vercel on every push to `main` via `vercel.json` and `tools/vercel/build_web.sh`.)*
 
 Geographically grounded 3D driving simulator based on **Darjeeling Town, West Bengal, India**, built with **Godot 4**, **Python GIS (GeoPandas / Shapely / PyProj / Rasterio)**, and **OpenStreetMap + AWS Terrain Tiles** elevation data.
 
