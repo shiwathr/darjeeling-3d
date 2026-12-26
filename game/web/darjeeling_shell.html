@@ -239,6 +239,40 @@ googleProvider.setCustomParameters({ prompt: "select_account" });
 let unsubs = [];
 let playerDocReady = false;
 let lastSyncMs = 0;
+let claiming = false;
+
+// Players write their position about once a second; anyone silent for this long has left.
+const PLAYER_OFFLINE_MS = 20000;
+let allPlayers = [];
+let newestUpdateMs = 0;   // Latest server timestamp seen on any player
+let newestSeenAtMs = 0;   // Local monotonic time when it was seen
+
+// Estimates server time from player timestamps, so a wrong device clock can't hide everyone.
+function onlinePlayers() {
+  const serverNowMs = newestUpdateMs + (performance.now() - newestSeenAtMs);
+  return allPlayers
+    .filter(p => p.uid === state.uid || serverNowMs - p.updatedMs <= PLAYER_OFFLINE_MS)
+    .map(({ updatedMs, ...p }) => p);
+}
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+const isPermissionError = (err) => err?.code === "permission-denied"
+  || String(err?.message || "").includes("Missing or insufficient permissions");
+const cleanAvatar = (a) => ["car", "man", "dog", "cat", "eagle"].includes(a) ? a : "car";
+const cleanName = (n) => String(n || state.displayName || "Explorer").trim().slice(0, 80) || "Explorer";
+
+function writePlayer(uid, x, y, z, yaw, avatarType, displayName) {
+  lastSyncMs = Date.now();
+  return updateDoc(doc(db, "players", uid), {
+    displayName: cleanName(displayName),
+    avatarType: cleanAvatar(avatarType),
+    x: Math.max(-5999, Math.min(5999, Number(x))),
+    y: Math.max(-1499, Math.min(2499, Number(y))),
+    z: Math.max(-5999, Math.min(5999, Number(z))),
+    yaw: Math.max(-359, Math.min(359, Number(yaw))),
+    updatedAt: serverTimestamp()
+  });
+}
 
 const state = {
   available: true,
@@ -250,6 +284,9 @@ const state = {
   players: [],
   chests: [],
   finds: [],
+  chestsLoaded: false,
+  findsLoaded: false,
+  claims: {},   // chestId -> "pending" | "ok" | "failed"
   lastError: ""
 };
 
@@ -269,6 +306,11 @@ function stopListeners() {
   for (const u of unsubs) { try { u(); } catch (_) {} }
   unsubs = [];
   playerDocReady = false;
+  allPlayers = [];
+  newestUpdateMs = 0;
+  state.chestsLoaded = false;
+  state.findsLoaded = false;
+  state.claims = {};
 }
 
 function startListeners(user, isOwner) {
@@ -282,12 +324,19 @@ function startListeners(user, isOwner) {
       const x = d.data();
       return { id: x.id, name: x.name, hint: x.hint, x: x.x, y: x.y, z: x.z, rewardPoints: x.rewardPoints, active: !!x.active };
     });
+    state.chestsLoaded = true;
   }, (err) => recordError(err, "list", "chests")));
 
   unsubs.push(onSnapshot(collection(db, "players"), (snap) => {
-    state.players = snap.docs.map(d => {
+    allPlayers = snap.docs.map(d => {
       const p = d.data();
-      return { uid: p.uid, displayName: p.displayName, avatarType: p.avatarType, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
+      // updatedAt is null while our own write is still in flight
+      const updatedMs = p.updatedAt?.toMillis?.() ?? 0;
+      if (updatedMs > newestUpdateMs) {
+        newestUpdateMs = updatedMs;
+        newestSeenAtMs = performance.now();
+      }
+      return { uid: p.uid, displayName: p.displayName, avatarType: p.avatarType, x: p.x, y: p.y, z: p.z, yaw: p.yaw, updatedMs };
     });
   }, (err) => recordError(err, "list", "players")));
 
@@ -296,6 +345,7 @@ function startListeners(user, isOwner) {
       const f = d.data();
       return { chestId: f.chestId, uid: f.uid, displayName: f.displayName, avatarType: f.avatarType, points: f.points };
     });
+    state.findsLoaded = true;
   }, (err) => recordError(err, "list", "chest_finds")));
 }
 
@@ -372,12 +422,14 @@ onAuthStateChanged(auth, async (user) => {
   state.isOwner = isOwner;
   state.lastError = "";
 
-  await ensureUserDocs(user);
+  // Listeners first: starting them clears playerDocReady, which ensureUserDocs then sets
   startListeners(user, isOwner);
+  await ensureUserDocs(user);
 });
 
 window.DarjeelingBridge = {
   getStateJson() {
+    state.players = onlinePlayers();
     return JSON.stringify(state);
   },
   clearError() {
@@ -402,50 +454,53 @@ window.DarjeelingBridge = {
   },
   async syncPlayer(x, y, z, yaw, avatarType, displayName) {
     const user = auth.currentUser;
-    if (!user || !playerDocReady) return false;
-    const now = Date.now();
-    if (now - lastSyncMs < 950) return false;
-    lastSyncMs = now;
-    const safeAv = ["car", "man", "dog", "cat", "eagle"].includes(avatarType) ? avatarType : "car";
-    const safeName = String(displayName || state.displayName || "Explorer").trim().slice(0, 80) || "Explorer";
+    if (!user || !playerDocReady || claiming) return false;
+    if (Date.now() - lastSyncMs < 950) return false;
     try {
-      await updateDoc(doc(db, "players", user.uid), {
-        displayName: safeName,
-        avatarType: safeAv,
-        x: Math.max(-5999, Math.min(5999, Number(x))),
-        y: Math.max(-1499, Math.min(2499, Number(y))),
-        z: Math.max(-5999, Math.min(5999, Number(z))),
-        yaw: Math.max(-359, Math.min(359, Number(yaw))),
-        updatedAt: serverTimestamp()
-      });
+      await writePlayer(user.uid, x, y, z, yaw, avatarType, displayName);
       return true;
     } catch (err) {
       // Quietly ignore minor velocity-check rejection during fast teleports
-      if (!String(err?.message || "").includes("Missing or insufficient permissions")) {
+      if (!isPermissionError(err)) {
         recordError(err, "update", `players/${user.uid}`);
       }
       return false;
     }
   },
-  async claimChest(chestId, displayName, avatarType, points) {
+  // The rules check the claim against the stored player position, name and avatar, so save those
+  // first. The outcome lands in state.claims[chestId]; the game retries after "failed".
+  async claimChest(chestId, displayName, avatarType, points, x, y, z, yaw) {
     const user = auth.currentUser;
-    if (!user) return false;
+    if (!user || !playerDocReady || claiming) {
+      state.claims[chestId] = "failed";
+      return false;
+    }
     const findId = `${chestId}_${user.uid}`;
-    const safeAv = ["car", "man", "dog", "cat", "eagle"].includes(avatarType) ? avatarType : "car";
-    const safeName = String(displayName || state.displayName || "Explorer").trim().slice(0, 80) || "Explorer";
+    const finish = (result) => {
+      if (auth.currentUser?.uid === user.uid) state.claims[chestId] = result;
+    };
+    claiming = true;
+    state.claims[chestId] = "pending";
     try {
+      // Rules need at least 500 ms between position updates; leave room for network jitter
+      await sleep(Math.max(0, 750 - (Date.now() - lastSyncMs)));
+      await writePlayer(user.uid, x, y, z, yaw, avatarType, displayName);
       await setDoc(doc(db, "chest_finds", findId), {
         chestId: String(chestId),
         uid: user.uid,
-        displayName: safeName,
-        avatarType: safeAv,
+        displayName: cleanName(displayName),
+        avatarType: cleanAvatar(avatarType),
         points: Math.round(Number(points)),
         foundAt: serverTimestamp()
       });
+      finish("ok");
       return true;
     } catch (err) {
-      recordError(err, "create", `chest_finds/${findId}`);
+      if (!isPermissionError(err)) recordError(err, "create", `chest_finds/${findId}`);
+      finish("failed");
       return false;
+    } finally {
+      claiming = false;
     }
   },
   async createChest(chestId, name, hint, x, y, z, rewardPoints) {

@@ -166,7 +166,9 @@ func _build_menu() -> void:
 		else:
 			OnlineManager.sign_in_google()
 	)
-	OnlineManager.auth_changed.connect(func(_s: bool, _n: String, _o: bool): refresh_auth.call())
+	var on_auth_changed := func(_s: bool, _n: String, _o: bool): refresh_auth.call()
+	OnlineManager.auth_changed.connect(on_auth_changed)
+	tree_exiting.connect(func(): OnlineManager.auth_changed.disconnect(on_auth_changed))
 	iv.add_child(auth_lbl)
 	iv.add_child(auth_btn)
 
