@@ -5,7 +5,7 @@ extends RefCounted
 ## corrugated GI tin roofs, stone masonry plinths, and building collision PhysicsMaterials.
 
 
-static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary) -> Node3D:
+static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary, drivable_segs: Array = []) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Buildings_%s_%s" % [chunk_data.get("cx", 0), chunk_data.get("cz", 0)]
 
@@ -36,6 +36,8 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary)
 		var poly2d := PackedVector2Array()
 		for pt in ring_raw:
 			poly2d.append(Vector2(float(pt[0]), float(pt[1])))
+		if _blocks_road(poly2d, drivable_segs):
+			continue
 		var tris := Geometry2D.triangulate_polygon(poly2d)
 		if tris.size() < 3:
 			continue
@@ -159,6 +161,27 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary)
 		root.add_child(body)
 
 	return root
+
+
+## Some mapped footprints overlap our estimated road widths. Leave those buildings out so no wall stands in the lane.
+static func _blocks_road(poly: PackedVector2Array, drivable_segs: Array) -> bool:
+	const CLEAR_M := 2.4
+	var box := Rect2(poly[0], Vector2.ZERO)
+	for p in poly:
+		box = box.expand(p)
+	box = box.grow(CLEAR_M)
+	for seg in drivable_segs:
+		if seg["max_x"] < box.position.x or seg["min_x"] > box.end.x or seg["max_z"] < box.position.y or seg["min_z"] > box.end.y:
+			continue
+		var a := Vector2(seg["ax"], seg["az"])
+		var b := Vector2(seg["bx"], seg["bz"])
+		if Geometry2D.is_point_in_polygon(a, poly):
+			return true
+		for i in range(poly.size()):
+			var near := Geometry2D.get_closest_points_between_segments(a, b, poly[i], poly[(i + 1) % poly.size()])
+			if near[0].distance_to(near[1]) < CLEAR_M:
+				return true
+	return false
 
 
 static func _add_double_uv_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, u0: float, u1: float, v0: float, v1: float) -> void:

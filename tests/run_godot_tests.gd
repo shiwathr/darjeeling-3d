@@ -360,9 +360,128 @@ func _run_all() -> void:
 		_assert(am.get_label() == "Eagle" and av.toggle_sit(), "Eagle Perch/Sit mode toggles cleanly")
 		av.toggle_sit()
 
+	await _check_taxi_game(world)
+
 	# Cleanup
 	world.queue_free()
 	await process_frame
 
 	print("=== RESULT: %d PASSED, %d FAILED ===" % [_passed, _failures])
 	quit(0 if _failures == 0 else 1)
+
+
+func _check_taxi_game(world) -> void:
+	var save = root.get_node("SaveManager")
+	var planner = root.get_node("RoutePlanner")
+	var trips = load("res://scripts/gameplay/taxi_trips.gd")
+	var saved: Dictionary = save.data.duplicate(true)
+	save.data["taxi_trips"] = {}
+	save.data["total_fare_inr"] = 0
+	save.data["spent_inr"] = 0
+	save.data["owned_paints"] = [0]
+
+	# Trip data and routes
+	var best_possible := 0
+	var routes_ok: bool = trips.count() == 10
+	var text_ok := true
+	for i in range(trips.count()):
+		var trip: Dictionary = trips.get_trip(i)
+		best_possible += int(trips.rate(trip, 100.0, 1.0, 60.0)["total"])
+		for key in ["passenger", "pickup_en", "pickup_ne", "dropoff_en", "dropoff_ne"]:
+			text_ok = text_ok and String(trip.get(key, "")) != ""
+		var from: Vector3 = trips.stop_pos(trip["from"])
+		var to: Vector3 = trips.stop_pos(trip["to"])
+		var r: Dictionary = planner.find_route(from, to)
+		var pts: PackedVector3Array = r["points"]
+		var longest := 0.0
+		for k in range(1, pts.size()):
+			longest = maxf(longest, pts[k].distance_to(pts[k - 1]))
+		var gap := Vector2(pts[pts.size() - 1].x - to.x, pts[pts.size() - 1].z - to.z).length() if pts.size() > 0 else 999.0
+		if not r["ok"] or gap > 8.0 or longest > 40.0:
+			routes_ok = false
+			print("  trip %d: ok %s, ends %.1f m from the stop, longest straight %.0f m" % [i + 1, r["ok"], gap, longest])
+	_assert(routes_ok, "All 10 taxi trips have a route that follows the road to within 8 m of the stop")
+	_assert(text_ok, "Every taxi trip has passenger lines in English and Nepali")
+	_assert(best_possible == 1920, "Best possible taxi score matches the 1920 cap in firestore.rules (got %d)" % best_possible)
+
+	# Fares and stars
+	var t0: Dictionary = trips.get_trip(0)
+	var good: Dictionary = trips.rate(t0, 100.0, 50.0, 60.0)
+	var poor: Dictionary = trips.rate(t0, 40.0, 90.0, 60.0)
+	_assert(good["stars"] == 3 and good["total"] == 105, "Smooth, on-time trip earns 3 stars and the full tip")
+	_assert(poor["stars"] == 1 and poor["total"] < good["total"] and poor["total"] >= 70, "Rough, late trip still pays the fare with 1 star")
+
+	# Unlocking, progress and wallet
+	_assert(trips.is_unlocked(0) and not trips.is_unlocked(1), "Only the first trip is open at the start")
+	save.record_taxi_trip("first_fare", good)
+	save.record_taxi_trip("first_fare", poor)
+	_assert(trips.is_unlocked(1) and trips.next_index() == 1, "Finishing a trip opens the next one")
+	_assert(save.get_taxi_score()["score"] == 105 and save.get_taxi_score()["stars"] == 3, "A worse replay keeps the best result")
+	_assert(save.get_wallet_inr() == 105 + int(poor["total"]), "Every trip adds to the wallet")
+	_assert(not save.buy_paint(1) and save.get_wallet_inr() == 105 + int(poor["total"]), "A livery can't be bought without enough money")
+	save.data["total_fare_inr"] = 1000
+	_assert(save.buy_paint(1) and save.owns_paint(1) and save.get_wallet_inr() == 700, "Buying a livery unlocks it and takes the money")
+	_assert(not save.buy_paint(1) and save.get_wallet_inr() == 700, "An owned livery isn't charged twice")
+
+	# Roads must be visible and solid from above
+	var station: Vector3 = trips.stop_pos("station")
+	world.streamer.force_load_around(station, 0)
+	await physics_frame
+	await physics_frame
+	var ray := PhysicsRayQueryParameters3D.create(station + Vector3(0.1, 4, 0.1), station + Vector3(0.1, -4, 0.1), 2)
+	ray.hit_back_faces = false
+	_assert(not world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(), "The road is solid from above")
+	var road: Dictionary = root.get_node("WorldDatabase").get_nearest_road_point(station, true)
+	var side: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, deg_to_rad(float(road["yaw_deg"]))) * 3.8
+	var solid_shoulders := true
+	for edge in [side, -side]:
+		ray.from = station + edge + Vector3(0, 4, 0)
+		ray.to = station + edge - Vector3(0, 2, 0)
+		solid_shoulders = solid_shoulders and not world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	_assert(solid_shoulders, "Road shoulders are solid from above")
+	var faces_up := true
+	for road_mesh in world.streamer.find_children("*Roads", "MeshInstance3D", true, false):
+		for n in road_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]:
+			faces_up = faces_up and n.y > 0.0
+	_assert(faces_up, "Road surfaces face upwards, so they can be seen")
+
+	# Pick up and drop off in the world
+	var m = world.missions
+	var v = world.vehicle
+	var starts_ok := true
+	for i in range(trips.count()):
+		var trip: Dictionary = trips.get_trip(i)
+		var from: Vector3 = trips.stop_pos(trip["from"])
+		var pose: Dictionary = planner.get_approach_pose(from, trips.stop_pos(trip["to"]))
+		var away := Vector2(pose["pos"].x - from.x, pose["pos"].z - from.z).length()
+		if away < 22.0 or away > 90.0:
+			starts_ok = false
+			print("  trip %d starts %.0f m from the passenger" % [i + 1, away])
+	_assert(starts_ok, "Every trip starts a short drive from the passenger")
+	m.start_trip(1)
+	_assert(m._phase == 1 and m._passenger.visible and world.avatar_mgr.get_active_node() == v,
+		"Starting a trip puts the player in the taxi with a passenger waiting")
+	var stop: Vector3 = trips.stop_pos("municipality")
+	v.global_position = stop + Vector3.UP
+	v.linear_velocity = Vector3(12, 0, 0)
+	v.speed_kmh = 43.0
+	m._process_trip(1.0)
+	_assert(m._phase == 1, "Driving past without stopping doesn't pick the passenger up")
+	v.speed_kmh = 0.0
+	m._process_trip(1.0)
+	_assert(m._phase == 2 and not m._passenger.visible, "Stopping at the passenger picks them up")
+	var before: float = m._comfort
+	m._on_bumped(4.0)
+	_assert(m._comfort < before, "A bump lowers comfort")
+	var dest: Vector3 = trips.stop_pos("chowrasta")
+	v.global_position = dest + Vector3.UP
+	v.speed_kmh = 0.0
+	m._process_trip(1.0)
+	_assert(m._phase == 0 and save.get_trip_record("clear_view").get("stars", 0) >= 1, "Stopping at the destination finishes and records the trip")
+	m.start_trip(0)
+	world.avatar_mgr.switch_to(4)
+	_assert(not m.is_trip_active(), "Switching to another character ends the trip")
+
+	save.data = saved
+	save.save_settings()
+	await process_frame

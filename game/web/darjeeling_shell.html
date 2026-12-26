@@ -89,6 +89,26 @@ body {
 	text-align: center;
 	z-index: 1;
 }
+
+#rotate-hint {
+	display: none;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+	#rotate-hint {
+		display: flex;
+		position: fixed;
+		inset: 0;
+		z-index: 2;
+		align-items: center;
+		justify-content: center;
+		padding: 2rem;
+		text-align: center;
+		background: #14212d;
+		color: #fad66b;
+		font: 600 1.4rem/1.6 'Noto Sans', Arial, sans-serif;
+	}
+}
 		</style>
 		$GODOT_HEAD_INCLUDE
 	</head>
@@ -96,6 +116,8 @@ body {
 		<canvas id="canvas">
 			Your browser does not support the canvas tag.
 		</canvas>
+
+		<div id="rotate-hint">Turn your phone sideways to drive<br>फोन तेर्सो पारेर चलाउनुहोस्</div>
 
 		<noscript>
 			Your browser does not support JavaScript.
@@ -217,7 +239,7 @@ const engine = new Engine(GODOT_CONFIG);
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, doc, setDoc, getDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, getDocs, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCGgG-gFi7Bwypx9EEjnyzpr76xu7u-MNk",
@@ -241,8 +263,12 @@ let playerDocReady = false;
 let lastSyncMs = 0;
 let claiming = false;
 
-// Players write their position about once a second; anyone silent for this long has left.
-const PLAYER_OFFLINE_MS = 20000;
+// Every save costs a Firestore write, and a read for each player online. So save often only while
+// moving with someone else around to see it; otherwise just enough to show we're still here.
+const SYNC_MOVING_MS = 2000;
+const SYNC_IDLE_MS = 12000;
+const PLAYER_OFFLINE_MS = 30000;
+let lastSaved = null;
 let allPlayers = [];
 let newestUpdateMs = 0;   // Latest server timestamp seen on any player
 let newestSeenAtMs = 0;   // Local monotonic time when it was seen
@@ -263,6 +289,7 @@ const cleanName = (n) => String(n || state.displayName || "Explorer").trim().sli
 
 function writePlayer(uid, x, y, z, yaw, avatarType, displayName) {
   lastSyncMs = Date.now();
+  lastSaved = { x: Number(x), y: Number(y), z: Number(z), avatarType };
   return updateDoc(doc(db, "players", uid), {
     displayName: cleanName(displayName),
     avatarType: cleanAvatar(avatarType),
@@ -284,6 +311,8 @@ const state = {
   players: [],
   chests: [],
   finds: [],
+  taxiBoard: [],
+  taxiBoardStatus: "",
   chestsLoaded: false,
   findsLoaded: false,
   claims: {},   // chestId -> "pending" | "ok" | "failed"
@@ -311,6 +340,8 @@ function stopListeners() {
   state.chestsLoaded = false;
   state.findsLoaded = false;
   state.claims = {};
+  state.taxiBoard = [];
+  state.taxiBoardStatus = "";
 }
 
 function startListeners(user, isOwner) {
@@ -389,7 +420,8 @@ async function ensureUserDocs(user) {
       });
     }
     playerDocReady = true;
-    lastSyncMs = Date.now();
+    // A returning player's saved position is old: refresh it straight away so others see them
+    lastSyncMs = pSnap.exists() ? 0 : Date.now();
   } catch (err) {
     recordError(err, "write", `players/${user.uid}`);
   }
@@ -455,7 +487,10 @@ window.DarjeelingBridge = {
   async syncPlayer(x, y, z, yaw, avatarType, displayName) {
     const user = auth.currentUser;
     if (!user || !playerDocReady || claiming) return false;
-    if (Date.now() - lastSyncMs < 950) return false;
+    const moved = !lastSaved || lastSaved.avatarType !== avatarType
+      || Math.hypot(x - lastSaved.x, y - lastSaved.y, z - lastSaved.z) > 1.5;
+    const watched = onlinePlayers().some(p => p.uid !== user.uid);
+    if (Date.now() - lastSyncMs < (moved && watched ? SYNC_MOVING_MS : SYNC_IDLE_MS)) return false;
     try {
       await writePlayer(user.uid, x, y, z, yaw, avatarType, displayName);
       return true;
@@ -465,6 +500,43 @@ window.DarjeelingBridge = {
         recordError(err, "update", `players/${user.uid}`);
       }
       return false;
+    }
+  },
+  async submitTaxiScore(score, stars, trips) {
+    const user = auth.currentUser;
+    if (!user) return false;
+    const ref = doc(db, "taxi_scores", user.uid);
+    try {
+      const saved = await getDoc(ref);
+      if (saved.exists() && saved.data().score >= score) return true;
+      await setDoc(ref, {
+        uid: user.uid,
+        displayName: cleanName(),
+        score: Math.round(score),
+        stars: Math.round(stars),
+        trips: Math.round(trips),
+        updatedAt: serverTimestamp()
+      });
+      return true;
+    } catch (err) {
+      console.warn("Taxi score not saved:", err?.message || err);
+      return false;
+    }
+  },
+  // Read on request only: a live listener would cost a read per player for every change
+  async loadTaxiBoard() {
+    if (!auth.currentUser || state.taxiBoardStatus === "loading") return;
+    state.taxiBoardStatus = "loading";
+    try {
+      const snap = await getDocs(query(collection(db, "taxi_scores"), orderBy("score", "desc"), limit(20)));
+      state.taxiBoard = snap.docs.map(d => {
+        const r = d.data();
+        return { displayName: r.displayName, score: r.score, stars: r.stars };
+      });
+      state.taxiBoardStatus = "ok";
+    } catch (err) {
+      console.warn("Taxi leaderboard not loaded:", err?.message || err);
+      state.taxiBoardStatus = "failed";
     }
   },
   // The rules check the claim against the stored player position, name and avatar, so save those

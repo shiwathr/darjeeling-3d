@@ -64,6 +64,10 @@ func get_chest_count() -> int:
 
 func _process(delta: float) -> void:
 	_spin_t += delta
+	# Positions arrive every couple of seconds; glide between them
+	for peer: Node3D in _peer_nodes.values():
+		peer.position = peer.position.lerp(peer.get_meta("goal"), minf(1.0, delta * 1.5))
+		peer.rotation.y = lerp_angle(peer.rotation.y, peer.get_meta("yaw"), minf(1.0, delta * 3.0))
 	if _active_node == null:
 		return
 
@@ -131,8 +135,11 @@ func _sync_visuals() -> void:
 			add_child(pn)
 			_peer_nodes[puid] = pn
 		var peer: Node3D = _peer_nodes[puid]
-		peer.position = Vector3(float(p.get("x", 0.0)), float(p.get("y", 0.0)), float(p.get("z", 0.0)))
-		peer.rotation_degrees.y = float(p.get("yaw", 0.0))
+		var goal := Vector3(float(p.get("x", 0.0)), float(p.get("y", 0.0)), float(p.get("z", 0.0)))
+		if not peer.has_meta("goal") or peer.position.distance_to(goal) > 150.0:
+			peer.position = goal
+		peer.set_meta("goal", goal)
+		peer.set_meta("yaw", deg_to_rad(float(p.get("yaw", 0.0))))
 	for old_uid in _peer_nodes.keys():
 		if not keep_peers.has(old_uid):
 			(_peer_nodes[old_uid] as Node).queue_free()

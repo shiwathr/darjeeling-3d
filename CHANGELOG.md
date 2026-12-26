@@ -2,6 +2,24 @@
 
 All notable changes to **DARJEELING 3D** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- Taxi game: ten story trips in English and Nepali, with comfort, stars, tips, a garage and a leaderboard. It is now the main menu's first choice.
+- Route guidance that follows the real road shape, with arrows on the road, and avoids doubling back at junctions.
+- Phones in a browser get larger buttons, lower graphics, less traffic and a "turn your phone" hint. Graphics also step down by themselves when the frame rate stays low.
+- An autopilot test that drives every trip with the real car physics.
+
+### Fixed
+- Road surfaces faced downwards: roads were invisible from above and cars drove on the ground beneath them.
+- Roads met at different heights at most junctions, by up to 10 m. They now join level.
+- Guardrails no longer block side roads, road shoulders are solid, and buildings that stood in a lane are left out.
+- Traffic follows the road instead of cutting straight between junctions.
+
+### Changed
+- Player positions are saved every 2 seconds only while moving near other online players, otherwise every 12 seconds, to use less of the Firebase quota.
+- Liveries now cost money; the one already in use stays owned.
+
 ## [0.1.0-alpha] - 2026-12-26
 
 ### Added

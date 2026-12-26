@@ -25,6 +25,7 @@ var _spawn_yaw: float = 0.0
 
 
 func _ready() -> void:
+	GameConfig.apply_ui_scale(false)
 	if not WorldDatabase.is_loaded:
 		WorldDatabase.load_database()
 
@@ -126,6 +127,15 @@ func _ready() -> void:
 	missions.mission_updated.connect(func(t: String, d: String, dm: float): hud.set_mission_info(t, d, dm))
 	missions.route_changed.connect(func(pts: PackedVector2Array, dest: Vector2, act: bool): hud.minimap.set_route(pts, dest, act))
 	missions.mission_completed.connect(func(msg: String): hud.show_toast(msg))
+	missions.taxi_place_requested.connect(_place_taxi)
+	missions.passenger_spoke.connect(func(who: String, en: String, ne: String): hud.show_dialogue(who, en, ne))
+	missions.comfort_changed.connect(func(_pct: float, reason: String):
+		if reason != "":
+			hud.show_toast(reason)
+	)
+	missions.trip_finished.connect(func(index: int, result: Dictionary): hud.show_trip_result(index, result))
+	hud.next_trip_pressed.connect(func(): missions.start_next_trip())
+	hud.restart_trip_pressed.connect(_restart_trip)
 
 	chest_hunt.chest_found.connect(func(cname: String, pts: int):
 		hud.show_toast("FOUND %s! +%d pts!" % [cname, pts])
@@ -147,6 +157,10 @@ func _ready() -> void:
 		env_ctrl.set_target(active_node)
 		life_mgr.set_target(active_node)
 		chest_hunt.set_active_player(active_node, lbl)
+		if kind != AvatarManager.AvatarType.CAR:
+			missions.cancel_trip()
+			hud.set_taxi_layout(false)
+			place_labels.set_labels_visible(true)
 		hud.set_active_avatar(kind, lbl, skill_lbl, active_node)
 		hud.show_toast("Avatar: %s  |  Skill: %s [X]" % [lbl, skill_lbl])
 	)
@@ -197,7 +211,7 @@ func _ready() -> void:
 	hud.reset_pressed.connect(_reset_to_nearest_road)
 	hud.time_pressed.connect(func(): env_ctrl.cycle_time())
 	hud.weather_pressed.connect(func(): env_ctrl.cycle_weather())
-	hud.taxi_pressed.connect(func(): missions.start_taxi_mission())
+	hud.taxi_pressed.connect(_start_taxi)
 	hud.resume_pressed.connect(_toggle_pause)
 	hud.save_pressed.connect(func():
 		var active := avatar_mgr.get_active_node()
@@ -230,8 +244,67 @@ func _ready() -> void:
 		avatar_mgr.switch_to(AvatarManager.AvatarType.EAGLE)
 		camera_rig.set_target(avatar_mgr.get_active_node(), true)
 		hud.show_toast("Soaring over %s as Eagle  |  X/Space: Thermal Boost, F/Q: Climb/Dive" % vehicle.current_road_name)
-	else:
+	elif GameConfig.current_mode != GameConfig.GameMode.TAXI:
 		hud.show_toast("Welcome to Darjeeling (%s)" % vehicle.current_road_name)
+
+
+func _start_taxi() -> void:
+	if missions.is_trip_active():
+		hud.show_toast("Finish this trip first, or restart it from Pause")
+	else:
+		missions.start_next_trip()
+
+
+func _restart_trip() -> void:
+	if _paused:
+		_toggle_pause()
+	missions.restart_trip()
+
+
+## Puts the taxi on the road for a trip, with that trip's time of day and weather.
+func _place_taxi(pos: Vector3, yaw_deg: float) -> void:
+	hud.set_taxi_layout(true)
+	hud.hide_trip_result()
+	place_labels.set_labels_visible(false)
+	streamer.force_load_around(pos, 1)
+	avatar_mgr.switch_to(AvatarManager.AvatarType.CAR)
+	vehicle.reset_to_pose(pos + Vector3(0.0, 1.35, 0.0), yaw_deg)
+	camera_rig.set_mode(CameraRig.Mode.CHASE)
+	camera_rig.set_target(vehicle, true)
+	var trip := TaxiTrips.get_trip(GameConfig.taxi_trip_index)
+	var time_preset: int = GameConfig.TimePreset[String(trip["time"])]
+	var weather_preset: int = GameConfig.WeatherPreset[String(trip["weather"])]
+	env_ctrl.set_atmosphere(time_preset, weather_preset)
+	var needs_lights := time_preset == GameConfig.TimePreset.NIGHT or weather_preset == GameConfig.WeatherPreset.HEAVY_FOG
+	if vehicle.headlights_on != needs_lights:
+		vehicle.toggle_headlights()
+
+
+const SLOW_FPS := 22.0
+const FPS_WINDOW_SEC := 5.0
+var _fps_time: float = -FPS_WINDOW_SEC  # Ignore the first seconds while the world loads
+var _fps_frames: int = 0
+
+
+## Steps graphics down on devices that can't keep up, unless the player picked a level themselves.
+func _watch_frame_rate(delta: float) -> void:
+	if _paused or bool(SaveManager.data["graphics_chosen"]) or DisplayServer.get_name() == "headless":
+		return
+	_fps_time += delta
+	if _fps_time < 0.0:
+		return
+	_fps_frames += 1
+	if _fps_time < FPS_WINDOW_SEC:
+		return
+	var fps := _fps_frames / _fps_time
+	_fps_time = 0.0
+	_fps_frames = 0
+	if fps >= SLOW_FPS:
+		return
+	if GameConfig.graphics_preset > GameConfig.GraphicsPreset.LOW:
+		GraphicsManager.apply_preset((GameConfig.graphics_preset - 1) as GameConfig.GraphicsPreset, env_ctrl.sun, camera_rig.camera)
+	elif get_viewport().scaling_3d_scale > 0.6:
+		get_viewport().scaling_3d_scale = 0.6
 
 
 func _toggle_bird_eye() -> void:
@@ -326,7 +399,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("cycle_weather"):
 		env_ctrl.cycle_weather()
 	elif event.is_action_pressed("taxi_mission"):
-		missions.start_taxi_mission()
+		_start_taxi()
 
 
 func _trigger_car_flare() -> void:
@@ -356,6 +429,7 @@ func _trigger_car_flare() -> void:
 
 
 func _process(delta: float) -> void:
+	_watch_frame_rate(delta)
 	var active := avatar_mgr.get_active_node()
 	if active == null:
 		return
@@ -381,6 +455,7 @@ func _reset_to_nearest_road() -> void:
 	var yaw := float(nr["yaw_deg"]) if bool(nr.get("found", false)) else _spawn_yaw
 	if avatar_mgr.current_type == AvatarManager.AvatarType.CAR:
 		vehicle.reset_to_pose(rp + Vector3(0.0, 1.4, 0.0), yaw)
+		missions.on_vehicle_reset()
 	else:
 		active.global_position = rp + Vector3(0.0, 12.0 if avatar_mgr.current_type == AvatarManager.AvatarType.EAGLE else 1.1, 0.0)
 	hud.show_toast("Reset to %s" % (String(nr["road_name"]) if bool(nr.get("found", false)) else "start"))

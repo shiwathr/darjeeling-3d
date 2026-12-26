@@ -117,13 +117,14 @@ func _load_chunk(cc: Vector2i) -> bool:
 		return false
 
 	var road_segs := WorldDatabase.collect_road_segments_for_chunk(cc.x, cc.y, 28.0)
+	var drivable_segs := road_segs.filter(func(seg: Dictionary) -> bool: return seg["drivable"])
 	var graded := TerrainBuilder.build_chunk_graded(data, mats, road_segs, WorldDatabase.world_to_elevation_m(0.0))
 
 	var chunk_node := Node3D.new()
 	chunk_node.name = "Chunk_%s" % key
 	chunk_node.add_child(graded["node"])
-	chunk_node.add_child(RoadBuilder.build_chunk_roads(data, mats, graded))
-	chunk_node.add_child(BuildingBuilder.build_chunk_buildings(data, mats))
+	chunk_node.add_child(RoadBuilder.build_chunk_roads(data, mats, graded, drivable_segs))
+	chunk_node.add_child(BuildingBuilder.build_chunk_buildings(data, mats, drivable_segs))
 	var trees_node := _build_trees(data, road_segs, graded)
 	if trees_node != null:
 		chunk_node.add_child(trees_node)

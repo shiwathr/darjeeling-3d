@@ -43,7 +43,12 @@ func _process(delta: float) -> void:
 		var to_vec := target_pos - node.global_position
 		var dist := to_vec.length()
 		if dist < 2.2:
-			_advance_agent(ag)
+			var path: PackedVector3Array = ag["path"]
+			ag["path_i"] = int(ag["path_i"]) + 1
+			if int(ag["path_i"]) < path.size():
+				ag["to_pos"] = path[ag["path_i"]]
+			else:
+				_advance_agent(ag)
 		else:
 			var dir := to_vec / dist
 			node.global_position += dir * spd * delta
@@ -80,8 +85,9 @@ func _maintain_traffic() -> void:
 		var nbs := RoutePlanner.get_neighbors(nid)
 		if nbs.is_empty():
 			continue
-		var next_id := String(nbs[randi() % nbs.size()]["to"])
-		var next_pos := RoutePlanner.get_node_pos(next_id) + Vector3(0.0, 0.72, 0.0)
+		var edge: Dictionary = nbs[randi() % nbs.size()]
+		var next_id := String(edge["to"])
+		var path := _lane_path(edge["pts"])
 		var mesh_node := _create_traffic_mesh(randi() % _car_colors.size())
 		mesh_node.position = pos
 		add_child(mesh_node)
@@ -89,7 +95,9 @@ func _maintain_traffic() -> void:
 			"node": mesh_node,
 			"prev_id": nid,
 			"curr_id": next_id,
-			"to_pos": next_pos,
+			"path": path,
+			"path_i": 0,
+			"to_pos": path[0],
 			"speed": randf_range(5.5, 9.5),
 		})
 		break
@@ -104,11 +112,23 @@ func _advance_agent(ag: Dictionary) -> void:
 	var choices: Array = []
 	for e in nbs:
 		if String(e["to"]) != prev:
-			choices.append(String(e["to"]))
-	var next_id := String(choices[randi() % choices.size()]) if not choices.is_empty() else String(nbs[0]["to"])
+			choices.append(e)
+	var edge: Dictionary = choices[randi() % choices.size()] if not choices.is_empty() else nbs[0]
 	ag["prev_id"] = curr
-	ag["curr_id"] = next_id
-	ag["to_pos"] = RoutePlanner.get_node_pos(next_id) + Vector3(0.0, 0.72, 0.0)
+	ag["curr_id"] = String(edge["to"])
+	ag["path"] = _lane_path(edge["pts"])
+	ag["path_i"] = 0
+	ag["to_pos"] = ag["path"][0]
+
+
+## Follow the real road shape, keeping to the left lane as in India.
+func _lane_path(pts: PackedVector3Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in range(pts.size()):
+		var dir := pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
+		var left := Vector3(dir.z, 0.0, -dir.x).normalized()
+		out.append(pts[i] + left * 1.3 + Vector3(0.0, 0.72, 0.0))
+	return out
 
 
 func _create_traffic_mesh(color_idx: int) -> Node3D:

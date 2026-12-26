@@ -1,13 +1,24 @@
 # Gameplay Modes & Controls
 
 ## Modes
-- **Free Drive**: Unbounded exploration across Darjeeling Town with vehicle reset, time/weather cycling, and real geographic minimap.
-- **Taxi Mode**: Picks verified Darjeeling landmarks/nodes as pickup and drop-off points, computes A* route guidance on the real OSM road graph, displays a 3D beacon and minimap polyline, and awards fares in ₹ (INR).
+- **Explore** (Free Drive): Unbounded exploration across Darjeeling Town with vehicle reset, time/weather cycling, and real geographic minimap.
+- **Taxi Trips** (the main game): ten story trips with passengers who speak English and Nepali. See [Taxi Trips](#taxi-trips).
 - **Driving Challenges**: Timed Hill Climb trials between iconic Darjeeling landmarks.
 - **Parking Drill**: Precision stop inside a designated taxi bay using low speed and handbrake.
 
+## Taxi Trips
+Follow the green arrows, stop beside the passenger, drive them to their stop, then stop again. Trips open one at a time and can be replayed.
+
+- **Fare**: fixed per trip. **Tip**: up to 50% more, scaled by comfort; halved if you arrive late.
+- **Comfort**: starts at 100%. Bumps, driving over 55 km/h and resetting to the road lower it.
+- **Stars**: one for finishing, one for comfort of 70% or more, one for arriving on time.
+- **Garage**: spend earnings on three more liveries (₹300, ₹700, ₹1500).
+- **Leaderboard**: the best payout of every trip added up, at most 1920. Needs Google sign-in and the current `firestore.rules`.
+
+Trips, stops and passenger lines live in `game/data/taxi_trips.json`. If fares or the number of trips change, update the score limits in `firestore.rules` as well; a test checks they match.
+
 ## Controls
-- **PC**: `WASD`/Arrows drive, `Space` handbrake, `C` camera switch, `F` headlights, `Q`/`E` indicators, `H` horn, `R` reset onto nearest road, `N` cycle time of day, `M` cycle weather (Clear / Misty Fog / Heavy Fog / Rain), `T` Taxi pickup, `Esc` pause, Mouse Wheel chase camera distance.
+- **PC**: `WASD`/Arrows drive, `Space` handbrake, `C` camera switch, `F` headlights, `Q`/`E` indicators, `H` horn, `R` reset onto nearest road, `N` cycle time of day, `M` cycle weather (Clear / Misty Fog / Heavy Fog / Rain), `T` next taxi trip, `Esc` pause, Mouse Wheel chase camera distance.
 - **Game Controller (Xbox / PlayStation / Bluetooth)**:
   - `RT` / `R2`: Analog Accelerate · `LT` / `L2`: Analog Brake / Reverse
   - `Left Stick`: Analog Steering (precision curved response) · `Right Stick Y`: Chase Camera Zoom

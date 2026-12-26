@@ -28,6 +28,8 @@ signal google_auth_pressed
 signal owner_spawn_chest_pressed(chest_name: String, chest_hint: String, points: int)
 signal owner_seed_chests_pressed
 signal car_fire_pressed
+signal next_trip_pressed
+signal restart_trip_pressed
 
 var _vehicle: VehicleBase
 var _avatar: AvatarController
@@ -68,6 +70,16 @@ var _ind_r_btn: Button
 var _pad_lbl: Label
 var _btn_resume: Button
 var _skill_btn: Button
+var _taxi_btn: Button
+var _btn_restart_trip: Button
+var _explore_only: Array[Control] = []  # Hidden while driving taxi trips to keep the screen clear
+var _dialogue_card: PanelContainer
+var _dialogue_lbl: Label
+var _dialogue_timer: float = 0.0
+var _result_panel: PanelContainer
+var _result_title: Label
+var _result_lbl: Label
+var _btn_next_trip: Button
 var _avatar_btns: Array[Button] = []
 var _ed_cat_btn: Button
 var _ed_floors_lbl: Label
@@ -220,6 +232,39 @@ func update_editor_selection(rec: Dictionary, total_count: int) -> void:
 			_ed_sel_lbl.text = "Selected: %s (%s, %d fl)" % [String(rec.get("name", "")), String(rec.get("category", "")), int(rec.get("floors", 1))]
 
 
+## Taxi trips use a simpler screen with larger trip text; exploring shows every tool.
+func set_taxi_layout(on: bool) -> void:
+	for c in _explore_only:
+		c.visible = not on
+	_taxi_btn.text = "Trip [T]" if on else "Taxi [T]"
+	_mission_title.add_theme_font_size_override("font_size", 19 if on else 13)
+	_mission_detail.add_theme_font_size_override("font_size", 15 if on else 11)
+	_btn_restart_trip.visible = on
+
+
+func show_dialogue(who: String, text_en: String, text_ne: String) -> void:
+	_dialogue_lbl.text = "%s: %s\n%s" % [who, text_en, text_ne]
+	_dialogue_card.visible = true
+	_dialogue_timer = 8.0
+
+
+func hide_trip_result() -> void:
+	_result_panel.visible = false
+
+
+func show_trip_result(index: int, result: Dictionary) -> void:
+	var stars := int(result["stars"])
+	_result_title.text = "Trip %d done   %s%s" % [index + 1, "★".repeat(stars), "☆".repeat(3 - stars)]
+	_result_lbl.text = "Fare ₹%d\nTip ₹%d  (comfort %.0f%%, %s)\nEarned ₹%d  ·  Wallet ₹%d" % [
+		int(result["fare"]), int(result["tip"]), float(result["comfort"]),
+		"on time" if bool(result["on_time"]) else "late", int(result["total"]), SaveManager.get_wallet_inr(),
+	]
+	var next := TaxiTrips.next_index()
+	_btn_next_trip.text = "Next: %s" % String(TaxiTrips.get_trip(next)["title"])
+	_result_panel.visible = true
+	_btn_next_trip.grab_focus()
+
+
 func show_toast(msg: String) -> void:
 	if _toast_lbl != null:
 		_toast_lbl.text = msg
@@ -248,6 +293,10 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_lbl != null:
 			_toast_lbl.visible = false
+	if _dialogue_timer > 0.0:
+		_dialogue_timer -= delta
+		if _dialogue_timer <= 0.0:
+			_dialogue_card.visible = false
 	if _follow_node != null and minimap != null:
 		var fwd := _follow_node.global_transform.basis.z
 		minimap.update_state(_follow_node.global_position, atan2(fwd.x, fwd.z))
@@ -297,9 +346,9 @@ func _build_ui() -> void:
 	z_in.pressed.connect(func(): minimap.zoom_in())
 	var z_out := Button.new(); z_out.text = "−"; z_out.custom_minimum_size = Vector2(36, 28)
 	z_out.pressed.connect(func(): minimap.zoom_out())
-	var taxi_btn := Button.new(); taxi_btn.text = "Taxi [T]"; taxi_btn.custom_minimum_size = Vector2(88, 28)
-	taxi_btn.pressed.connect(func(): emit_signal("taxi_pressed"))
-	zoom_row.add_child(z_in); zoom_row.add_child(z_out); zoom_row.add_child(taxi_btn)
+	_taxi_btn = Button.new(); _taxi_btn.text = "Taxi [T]"; _taxi_btn.custom_minimum_size = Vector2(88, 28)
+	_taxi_btn.pressed.connect(func(): emit_signal("taxi_pressed"))
+	zoom_row.add_child(z_in); zoom_row.add_child(z_out); zoom_row.add_child(_taxi_btn)
 	map_box.add_child(zoom_row)
 
 	_chests_btn = Button.new()
@@ -308,6 +357,7 @@ func _build_ui() -> void:
 	_chests_btn.custom_minimum_size = Vector2(176, 28)
 	_chests_btn.pressed.connect(func(): emit_signal("chests_pressed"))
 	map_box.add_child(_chests_btn)
+	_explore_only.append(_chests_btn)
 
 	_pad_lbl = Label.new()
 	_pad_lbl.text = "PAD: Connected"
@@ -320,7 +370,7 @@ func _build_ui() -> void:
 	var top_center := PanelContainer.new()
 	top_center.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.12, 0.80)))
 	top_center.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_center.offset_left = 206
+	top_center.offset_left = 236
 	top_center.offset_right = -278
 	top_center.offset_top = 14
 	top_center.offset_bottom = 90
@@ -341,6 +391,7 @@ func _build_ui() -> void:
 	_mission_detail = Label.new(); _mission_detail.text = "Explore Darjeeling freely"; _mission_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mission_detail.add_theme_font_size_override("font_size", 11)
 	tc_v.add_child(_road_lbl); tc_v.add_child(_elev_lbl); tc_v.add_child(_mission_title); tc_v.add_child(_mission_detail)
+	_explore_only.append(_elev_lbl)
 
 	# --- TOP RIGHT: Quick Utility Bar ---
 	var tr_panel := VBoxContainer.new()
@@ -365,6 +416,7 @@ func _build_ui() -> void:
 	_build_btn.pressed.connect(func(): emit_signal("build_mode_pressed"))
 	row_views.add_child(_bird_btn); row_views.add_child(_labels_btn); row_views.add_child(_build_btn)
 	tr_panel.add_child(row_views)
+	_explore_only.append(row_views)
 
 	var row2 := HBoxContainer.new()
 	_time_btn = Button.new(); _time_btn.text = GameConfig.get_time_label(); _time_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -373,6 +425,7 @@ func _build_ui() -> void:
 	_weather_btn.pressed.connect(func(): emit_signal("weather_pressed"))
 	row2.add_child(_time_btn); row2.add_child(_weather_btn)
 	tr_panel.add_child(row2)
+	_explore_only.append(row2)
 
 	var row3 := HBoxContainer.new()
 	_ind_l_btn = Button.new(); _ind_l_btn.text = "◄"; _ind_l_btn.pressed.connect(func(): emit_signal("ind_left_pressed"))
@@ -389,6 +442,7 @@ func _build_ui() -> void:
 	av_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	av_bar.offset_left = -225; av_bar.offset_right = 225; av_bar.offset_top = -84; av_bar.offset_bottom = -12
 	root.add_child(av_bar)
+	_explore_only.append(av_bar)
 
 	var av_v := VBoxContainer.new()
 	av_v.add_theme_constant_override("separation", 4)
@@ -573,6 +627,53 @@ func _build_ui() -> void:
 	o_row.add_child(b_hide); o_row.add_child(b_seed)
 	_owner_box.add_child(o_row)
 
+	# --- PASSENGER DIALOGUE ---
+	_dialogue_card = PanelContainer.new()
+	_dialogue_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.12, 0.90), Color(0.98, 0.80, 0.28, 0.78)))
+	_dialogue_card.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_dialogue_card.offset_left = -240; _dialogue_card.offset_right = 240; _dialogue_card.offset_top = 130
+	_dialogue_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialogue_card.visible = false
+	root.add_child(_dialogue_card)
+	_dialogue_lbl = Label.new()
+	_dialogue_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialogue_lbl.add_theme_font_size_override("font_size", 16)
+	_dialogue_card.add_child(_dialogue_lbl)
+
+	# --- TRIP RESULT ---
+	_result_panel = PanelContainer.new()
+	_result_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.12, 0.95), Color(0.98, 0.80, 0.28, 0.9)))
+	_result_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_result_panel.offset_left = -190; _result_panel.offset_right = 190; _result_panel.offset_top = -30; _result_panel.offset_bottom = 180
+	_result_panel.visible = false
+	root.add_child(_result_panel)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 8)
+	_result_panel.add_child(rv)
+	_result_title = Label.new()
+	_result_title.add_theme_font_size_override("font_size", 22)
+	_result_title.modulate = Color(1.0, 0.86, 0.36)
+	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rv.add_child(_result_title)
+	_result_lbl = Label.new()
+	_result_lbl.add_theme_font_size_override("font_size", 16)
+	_result_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rv.add_child(_result_lbl)
+	_btn_next_trip = Button.new()
+	_btn_next_trip.custom_minimum_size = Vector2(0, 46)
+	_btn_next_trip.pressed.connect(func(): emit_signal("next_trip_pressed"))
+	rv.add_child(_btn_next_trip)
+	var r_row := HBoxContainer.new()
+	rv.add_child(r_row)
+	var r_retry := Button.new(); r_retry.text = "Drive again"
+	r_retry.pressed.connect(func(): emit_signal("restart_trip_pressed"))
+	var r_menu := Button.new(); r_menu.text = "Menu & Garage"
+	r_menu.pressed.connect(func(): emit_signal("main_menu_pressed"))
+	for b in [r_retry, r_menu]:
+		b.custom_minimum_size = Vector2(0, 40)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r_row.add_child(b)
+
 	# --- TOAST NOTIFICATION ---
 	_toast_lbl = Label.new()
 	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -638,6 +739,7 @@ func _build_ui() -> void:
 	c_fire.pressed.connect(func(): emit_signal("car_fire_pressed"))
 	var c_skill := _make_pad_btn("TURBO", Color(0.62, 0.46, 0.10), Vector2(76, 50))
 	c_skill.pressed.connect(func(): emit_signal("skill_pressed"))
+	_explore_only.append(c_fire)
 	for b in [gas_btn, brk_btn, rev_btn, hb_btn, c_lights, c_horn, c_fire, c_skill]:
 		crg.add_child(b)
 
@@ -758,7 +860,9 @@ func _build_ui() -> void:
 		set_touch_visible(GameConfig.show_touch_controls)
 	)
 	var btn_menu := Button.new(); btn_menu.text = "Return to Main Menu"; btn_menu.pressed.connect(func(): emit_signal("main_menu_pressed"))
-	pv.add_child(_btn_resume); pv.add_child(btn_save); pv.add_child(btn_touch); pv.add_child(btn_menu)
+	_btn_restart_trip = Button.new(); _btn_restart_trip.text = "Restart Trip"; _btn_restart_trip.visible = false
+	_btn_restart_trip.pressed.connect(func(): emit_signal("restart_trip_pressed"))
+	pv.add_child(_btn_resume); pv.add_child(_btn_restart_trip); pv.add_child(btn_save); pv.add_child(btn_touch); pv.add_child(btn_menu)
 
 	var pad_legend := Label.new()
 	pad_legend.text = "Keys: WASD Move · Shift Sprint · Space Jump · E Climb\nZ Sit/Perch · J Fire · X Skill · V Avatar · C Cam · G Bird-Eye"

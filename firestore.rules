@@ -7,6 +7,8 @@ rules_version = '2';
 // - Collection chests/{chestId} (owner-managed treasure chests; inactive chests hidden from non-admins) -> safe id, name (non-blank), hint, x/y/z, rewardPoints: int (10..1000), active: bool, createdByUid (immutable), createdAt (== request.time)
 // - Collection chest_finds/{findId} (ID = <chestId>_<uid>, immutable proof for serverless Starter Tier prototype leaderboard) -> chestId, uid, displayName/avatarType (matched to /players/{uid}), points: int (equals chest rewardPoints), foundAt (== request.time)
 //   Note: Treat leaderboard scores as casual prototype claims until adjudicated by a backend/Cloud Function.
+// - Collection taxi_scores/{userId} (taxi leaderboard, one per player) -> uid, displayName, score: int (1..1920, the most all 10 trips can pay), stars: int (1..30), trips: int (1..10), updatedAt (== request.time)
+//   Note: scores come from the game client, so treat them as casual, not proof.
 // - Collection world_buildings/{buildingId} (owner-curated shared digital-twin buildings; regular players keep local sandbox edits) -> safe id, name (non-blank), category, floors: int (1..10), width_m, depth_m, roof_style, color_idx: int (0..5), x/y/z, yaw_deg, source ('user_authored_edit'), authorUid, updatedAt (== request.time)
 //
 // Access Matrix:
@@ -14,6 +16,7 @@ rules_version = '2';
 // - users_private/{userId}: get/delete: isOwner || isAdmin(); list: isAdmin(); create: isOwner && hasVerifiedEmail() && isValidUserPrivate && verified email match (case-insensitive) && (isOwnerAccount == false || isAdmin()); update: isOwner && hasVerifiedEmail() && uid/email/isOwnerAccount immutable && isValidUserPrivate
 // - chests/{chestId}: get/list: isAdmin() || (hasVerifiedEmail() && resource != null && active == true); create/update/delete: isAdmin() (verified shiwathr@gmail.com only)
 // - chest_finds/{findId}: get/list: isAuthenticated(); create: hasVerifiedEmail() && isValidChestFind && deterministic ID && active chest && exact int points && player profile & tight 3D proximity match; update: false; delete: isAdmin()
+// - taxi_scores/{userId}: get: isAuthenticated(); list: isAuthenticated() with limit <= 20; create/update: isOwner && hasVerifiedEmail() && isValidTaxiScore, score may only rise; delete: isOwner || isAdmin()
 // - world_buildings/{buildingId}: get/list: isAuthenticated(); create/update/delete: isAdmin() (owner-curated shared world)
 
 service cloud.firestore {
@@ -237,6 +240,30 @@ service cloud.firestore {
         );
       allow update: if false;
       allow delete: if isAdmin();
+    }
+
+    function isValidTaxiScore(d) {
+      return hasRequiredFields(['uid', 'displayName', 'score', 'stars', 'trips', 'updatedAt'])
+        && hasOnlyAllowedFields(['uid', 'displayName', 'score', 'stars', 'trips', 'updatedAt'])
+        && d.uid == request.auth.uid
+        && isNonBlankString(d.displayName, 80)
+        && d.trips is int && d.trips >= 1 && d.trips <= 10
+        && d.stars is int && d.stars >= d.trips && d.stars <= d.trips * 3
+        && d.score is int && d.score >= 1 && d.score <= 1920
+        && d.updatedAt == request.time;
+    }
+
+    match /taxi_scores/{userId} {
+      allow get: if isAuthenticated();
+      allow list: if isAuthenticated() && request.query.limit <= 20;
+      allow create: if isOwner(userId)
+        && hasVerifiedEmail()
+        && isValidTaxiScore(request.resource.data);
+      allow update: if isOwner(userId)
+        && hasVerifiedEmail()
+        && isValidTaxiScore(request.resource.data)
+        && request.resource.data.score > resource.data.score;
+      allow delete: if isOwner(userId) || isAdmin();
     }
 
     match /world_buildings/{buildingId} {

@@ -5,6 +5,7 @@ extends VehicleBody3D
 ## hill-climb torque scaling, downhill engine braking, lighting, and wet-road grip.
 
 signal camera_switch_requested
+signal bumped(speed_change_ms: float)
 signal telemetry_updated(speed_kmh: float, gear_label: String, rpm_norm: float)
 
 @export var max_engine_force: float = 3400.0
@@ -103,6 +104,7 @@ func _ready() -> void:
 func _on_body_entered(_body: Node) -> void:
 	var impact := absf(linear_velocity.length() - _prev_speed_ms)
 	if impact > 1.8:
+		emit_signal("bumped", impact)
 		GameConfig.trigger_rumble(clampf(impact * 0.10, 0.2, 0.8), clampf(impact * 0.14, 0.3, 1.0), 0.14)
 
 
