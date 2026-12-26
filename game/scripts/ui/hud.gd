@@ -414,6 +414,34 @@ func show_toast(msg: String) -> void:
 		_toast_timer = 3.2
 
 
+## Releases every on-screen control. A call can take the screen away without the fingers ever being lifted.
+func let_go() -> void:
+	for id in _custom_btn_registry:
+		_dispatch_custom_action(String(_custom_btn_registry[id]["action_id"]), false)
+	if _avatar != null:
+		_avatar.stop_input()
+	if _vehicle != null:
+		_vehicle.touch_throttle = 0.0
+		_vehicle.touch_brake = 0.0
+		_vehicle.touch_steer = 0.0
+		_vehicle.touch_reverse = false
+
+
+## For the back button. True when a window was closed, or when a question has to be answered first.
+func close_top_window() -> bool:
+	if _customize_mode:
+		set_customize_mode(false)
+		return true
+	for panel in [_bgm_panel, _remap_panel]:
+		if panel != null and panel.visible:
+			panel.close_panel()
+			return true
+	if _chests_panel.visible:
+		_chests_panel.visible = false
+		return true
+	return _result_panel != null and _result_panel.visible
+
+
 func set_paused(paused: bool) -> void:
 	if _pause_panel != null:
 		_pause_panel.visible = paused

@@ -638,6 +638,8 @@ func _check_story() -> void:
 	_assert(s.is_on_foot() and av.global_position.distance_to(v.global_position) < 3.0, "Getting out puts you beside the car")
 
 	await _check_touch(world)
+	await _check_phone_signals(world)
+	await _check_quality(world)
 
 	# Taking someone else's car
 	s.enter_free_roam()
@@ -877,6 +879,57 @@ func _check_touch(world) -> void:
 	world.story.press_action()
 	_assert(world.story.is_on_foot() and v.touch_throttle == 0.0, "Getting out lets go of GAS")
 	_touch(0, g, false)
+
+
+## What Android tells the game: the back button, and a call or another app taking over the screen.
+func _check_phone_signals(world) -> void:
+	var hud = world.hud
+	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	await process_frame
+	_assert(paused and hud._pause_panel.visible, "The back button opens the Menu")
+	hud._bgm_panel.visible = true
+	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	await process_frame
+	_assert(paused and not hud._bgm_panel.visible, "The back button closes the window on top first")
+	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	await process_frame
+	_assert(not paused and not hud._pause_panel.visible, "The back button closes the Menu again")
+
+	hud._is_car_mode = true
+	for id in ["throttle", "horn", "steer_left"]:
+		hud._dispatch_custom_action(id, true)
+	world.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	await process_frame
+	var v = hud._vehicle
+	_assert(paused and v.touch_throttle == 0.0 and v.touch_steer == 0.0 and not root.get_node("AudioManager")._horn_active, "A phone call pauses the game and lets go of the pedals and horn")
+	world.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	world.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	await process_frame
+	_assert(paused and hud._pause_panel.visible, "After the call, and after a second one, the Menu is still open")
+	world._toggle_pause()
+	hud._is_car_mode = false
+	_assert(not paused, "Resume goes on with the game after a call")
+
+
+## Low, Medium and High really change what they say, as they would on Android.
+func _check_quality(world) -> void:
+	var gm = root.get_node("GraphicsManager")
+	var cfg = root.get_node("GameConfig")
+	var was: int = cfg.graphics_preset
+	var was_fps := Engine.max_fps
+	gm.on_android = true
+	var seen: Array = []
+	for q in 3:
+		gm.apply_preset(q, world.env_ctrl.sun, world.camera_rig.camera)
+		seen.append([Engine.max_fps, cfg.crowd_count, cfg.traffic_density, world.streamer._chunk_radius, world.env_ctrl.sun.shadow_enabled])
+		await process_frame
+	_assert(seen == [[30, 10, 3, 2, false], [45, 20, 4, 3, true], [60, 30, 6, 4, true]], "Low, Medium and High set frame rate, people, cars, map distance and shadows %s" % [seen])
+	gm.on_android = false
+	Engine.max_fps = was_fps
+	gm.apply_preset(was, world.env_ctrl.sun, world.camera_rig.camera)
 
 
 func _check_story_data(story_data, cfg, expected: int) -> void:

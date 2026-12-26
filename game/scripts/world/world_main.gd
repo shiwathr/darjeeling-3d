@@ -244,8 +244,7 @@ func _ready() -> void:
 	hud.taxi_pressed.connect(_start_taxi)
 	hud.resume_pressed.connect(_toggle_pause)
 	hud.save_pressed.connect(func():
-		var active := avatar_mgr.get_active_node()
-		SaveManager.save_drive_state(active.global_position, rad_to_deg(active.global_rotation.y) - 180.0, vehicle.current_road_name, camera_rig.current_mode)
+		_save_place()
 		editor.save_edits()
 		hud.show_toast("Saved")
 	)
@@ -578,12 +577,23 @@ func _reset_to_nearest_road() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:  # Android's back button or swipe
+		if hud == null or hud.close_top_window():
+			return
 		var ev := InputEventAction.new()
 		ev.action = "pause"
 		ev.pressed = true
 		Input.parse_input_event(ev)
-	elif what == NOTIFICATION_APPLICATION_PAUSED and hud != null and not get_tree().paused:
-		_toggle_pause()  # A phone call, or another app on top
+	elif what == NOTIFICATION_APPLICATION_PAUSED and hud != null:  # A phone call, or another app on top
+		hud.let_go()
+		if GameConfig.current_mode == GameConfig.GameMode.FREE_DRIVE:
+			_save_place()  # Android may close the game while it is out of sight
+		if not get_tree().paused:
+			_toggle_pause()
+
+
+func _save_place() -> void:
+	var active := avatar_mgr.get_active_node()
+	SaveManager.save_drive_state(active.global_position, rad_to_deg(active.global_rotation.y) - 180.0, vehicle.current_road_name, camera_rig.current_mode)
 
 
 func _toggle_pause() -> void:
