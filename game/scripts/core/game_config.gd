@@ -33,6 +33,9 @@ enum WeatherPreset {
 
 var current_mode: GameMode = GameMode.FREE_DRIVE
 var resume_from_save: bool = false
+var taxi_trip_index: int = 0
+## Phones and tablets, whether in the app or a browser
+var is_phone: bool = false
 var selected_vehicle_id: String = "taxi_hatchback"
 var selected_paint_index: int = 0
 var graphics_preset: GraphicsPreset = GraphicsPreset.MEDIUM
@@ -109,10 +112,10 @@ const VEHICLE_CATALOG := [
 ]
 
 const TAXI_PAINTS := [
-	{"name": "Darjeeling Royal Blue & Cream", "body": Color(0.08, 0.28, 0.62), "roof": Color(0.95, 0.91, 0.78)},
-	{"name": "Classic Hill Yellow & Black", "body": Color(0.91, 0.72, 0.10), "roof": Color(0.11, 0.11, 0.13)},
-	{"name": "Snow Pearl & Slate", "body": Color(0.90, 0.92, 0.94), "roof": Color(0.18, 0.22, 0.27)},
-	{"name": "Tea Garden Green & Cream", "body": Color(0.10, 0.36, 0.24), "roof": Color(0.94, 0.90, 0.78)},
+	{"name": "Darjeeling Royal Blue & Cream", "body": Color(0.08, 0.28, 0.62), "roof": Color(0.95, 0.91, 0.78), "price_inr": 0},
+	{"name": "Classic Hill Yellow & Black", "body": Color(0.91, 0.72, 0.10), "roof": Color(0.11, 0.11, 0.13), "price_inr": 300},
+	{"name": "Snow Pearl & Slate", "body": Color(0.90, 0.92, 0.94), "roof": Color(0.18, 0.22, 0.27), "price_inr": 700},
+	{"name": "Tea Garden Green & Cream", "body": Color(0.10, 0.36, 0.24), "roof": Color(0.94, 0.90, 0.78), "price_inr": 1500},
 ]
 
 
@@ -135,10 +138,13 @@ func _install_fallback_fonts() -> void:
 func _ready() -> void:
 	_install_fallback_fonts()
 
-	# Enable touch controls automatically on Android/iOS devices.
-	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
+	# In a phone browser "mobile" is not set, only web_android / web_ios.
+	is_phone = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	if is_phone:
 		show_touch_controls = true
-		graphics_preset = GraphicsPreset.MEDIUM
+		graphics_preset = GraphicsPreset.LOW
+		traffic_density = 3
+		crowd_count = 10
 	else:
 		graphics_preset = GraphicsPreset.HIGH
 
@@ -234,3 +240,8 @@ func get_weather_label() -> String:
 
 func emit_settings_changed() -> void:
 	emit_signal("settings_changed")
+
+
+## Screens are laid out for 1080p. On a phone that makes buttons far too small to tap, so enlarge them.
+func apply_ui_scale(in_menu: bool) -> void:
+	get_window().content_scale_factor = 2.0 if is_phone else (1.5 if in_menu else 1.0)

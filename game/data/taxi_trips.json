@@ -1,0 +1,209 @@
+{
+  "stops": {
+    "station": {
+      "name": "Darjeeling Station",
+      "pos_xz": [
+        -6.5,
+        4.4
+      ]
+    },
+    "municipality": {
+      "name": "Municipality",
+      "pos_xz": [
+        293.2,
+        -311.9
+      ]
+    },
+    "chowrasta": {
+      "name": "Chowrasta",
+      "pos_xz": [
+        420.9,
+        -853.9
+      ]
+    },
+    "zoo": {
+      "name": "Darjeeling Zoo",
+      "pos_xz": [
+        -763.5,
+        -2041.7
+      ]
+    },
+    "hmi": {
+      "name": "HMI",
+      "pos_xz": [
+        -1010.9,
+        -2163.5
+      ]
+    },
+    "pagoda": {
+      "name": "Peace Pagoda",
+      "pos_xz": [
+        -406.7,
+        1111.3
+      ]
+    },
+    "batasia": {
+      "name": "Batasia Loop",
+      "pos_xz": [
+        -1557.9,
+        2318.4
+      ]
+    },
+    "ghoom": {
+      "name": "Ghoom Station",
+      "pos_xz": [
+        -1217.0,
+        2921.3
+      ]
+    },
+    "mahakal": {
+      "name": "Mahakal Temple Road",
+      "pos_xz": [
+        475.9,
+        -1167.6
+      ]
+    }
+  },
+  "trips": [
+    {
+      "id": "first_fare",
+      "title": "First Fare",
+      "from": "station",
+      "to": "municipality",
+      "fare_inr": 70,
+      "time": "DAY",
+      "weather": "CLEAR",
+      "passenger": "Pema",
+      "pickup_en": "Namaste! The municipality office, please. Go gently, I have eggs in my bag.",
+      "pickup_ne": "नमस्ते! नगरपालिका कार्यालय जाऊँ। बिस्तारै चलाउनुहोस्, झोलामा अण्डा छ।",
+      "dropoff_en": "Not one egg broken! Thank you.",
+      "dropoff_ne": "एउटा पनि अण्डा फुटेन! धन्यवाद।"
+    },
+    {
+      "id": "clear_view",
+      "title": "Before the Clouds",
+      "from": "municipality",
+      "to": "chowrasta",
+      "fare_inr": 70,
+      "time": "DAY",
+      "weather": "CLEAR",
+      "passenger": "Suresh",
+      "pickup_en": "Chowrasta, please. Kanchenjunga is clear and the clouds won't wait.",
+      "pickup_ne": "चौरस्ता जाऊँ। कञ्चनजङ्घा खुलेको छ, बादलले पर्खँदैन।",
+      "dropoff_en": "Just in time. What a view!",
+      "dropoff_ne": "ठीक समयमा पुगियो। कति राम्रो दृश्य!"
+    },
+    {
+      "id": "red_panda",
+      "title": "Red Panda Day",
+      "from": "chowrasta",
+      "to": "zoo",
+      "fare_inr": 100,
+      "time": "DAY",
+      "weather": "MISTY_FOG",
+      "passenger": "Anju and family",
+      "pickup_en": "The zoo, please! My daughter wants to see the red panda.",
+      "pickup_ne": "चिडियाखाना जाऊँ है! छोरीलाई हाब्रे हेर्न मन छ।",
+      "dropoff_en": "She is already running to the gate. Thank you!",
+      "dropoff_ne": "ऊ त गेटतिर दौडिसकी। धन्यवाद!"
+    },
+    {
+      "id": "climber",
+      "title": "Tired Climber",
+      "from": "hmi",
+      "to": "station",
+      "fare_inr": 130,
+      "time": "DAY",
+      "weather": "MISTY_FOG",
+      "passenger": "Bikash",
+      "pickup_en": "I just finished my climbing course. The railway station, please.",
+      "pickup_ne": "भर्खरै पर्वतारोहण तालिम सकियो। रेल स्टेसन जाऊँ।",
+      "dropoff_en": "My legs were aching. That was a comfortable ride!",
+      "dropoff_ne": "खुट्टा दुखिरहेको थियो। यात्रा आरामदायी भयो!"
+    },
+    {
+      "id": "rainy_pagoda",
+      "title": "Rain on the Hill",
+      "from": "station",
+      "to": "pagoda",
+      "fare_inr": 120,
+      "time": "DAY",
+      "weather": "RAIN",
+      "passenger": "Maya",
+      "pickup_en": "The road is wet, so no hurry. The Peace Pagoda, please.",
+      "pickup_ne": "बाटो चिप्लो छ, हतार नगर्नुहोस्। शान्ति स्तूप जाऊँ।",
+      "dropoff_en": "You drive like family. Bless you.",
+      "dropoff_ne": "आफ्नै परिवारले जस्तै चलाउनुभयो। भलो होस्।"
+    },
+    {
+      "id": "toy_train",
+      "title": "Chasing the Toy Train",
+      "from": "pagoda",
+      "to": "batasia",
+      "fare_inr": 190,
+      "time": "SUNSET",
+      "weather": "CLEAR",
+      "passenger": "Rohan and Priya",
+      "pickup_en": "Can we reach Batasia Loop before the toy train comes round?",
+      "pickup_ne": "टोय ट्रेन आउनु अघि बतासे लुप पुगिन्छ होला?",
+      "dropoff_en": "There's the whistle! Thank you so much.",
+      "dropoff_ne": "रेलको सिट्ठी सुनियो! धेरै धन्यवाद।"
+    },
+    {
+      "id": "fog_to_ghoom",
+      "title": "Fog to Ghoom",
+      "from": "batasia",
+      "to": "ghoom",
+      "fare_inr": 80,
+      "time": "DAY",
+      "weather": "HEAVY_FOG",
+      "passenger": "Lama Tenzin",
+      "pickup_en": "Ghoom station, please. In this fog, keep your lights on and go slowly.",
+      "pickup_ne": "घुम स्टेसन जाऊँ। यो कुहिरोमा बत्ती बालेर बिस्तारै जानुहोस्।",
+      "dropoff_en": "Calm mind, calm hands. Thank you.",
+      "dropoff_ne": "शान्त मन, शान्त हात। धन्यवाद।"
+    },
+    {
+      "id": "last_ride",
+      "title": "Last Ride Home",
+      "from": "ghoom",
+      "to": "station",
+      "fare_inr": 190,
+      "time": "NIGHT",
+      "weather": "MISTY_FOG",
+      "passenger": "Dawa",
+      "pickup_en": "Last ride home! The station, please. I've been selling tea since five.",
+      "pickup_ne": "घर जाने अन्तिम गाडी! स्टेसन जाऊँ। बिहान पाँच बजेदेखि चिया बेचिरहेको छु।",
+      "dropoff_en": "Come by tomorrow. The tea is on me.",
+      "dropoff_ne": "भोलि आउनुहोस्, चिया मेरो तर्फबाट।"
+    },
+    {
+      "id": "temple_bells",
+      "title": "Temple Bells",
+      "from": "station",
+      "to": "mahakal",
+      "fare_inr": 110,
+      "time": "SUNRISE",
+      "weather": "CLEAR",
+      "passenger": "Sunita",
+      "pickup_en": "The temple bells ring at dawn. Mahakal Temple, please.",
+      "pickup_ne": "बिहानै मन्दिरको घण्टी बज्छ। महाकाल मन्दिर जाऊँ।",
+      "dropoff_en": "Listen, the bells. We made it!",
+      "dropoff_ne": "सुन्नुहोस्, घण्टी बज्यो। समयमै पुगियो!"
+    },
+    {
+      "id": "remembrance",
+      "title": "Remembrance",
+      "from": "mahakal",
+      "to": "batasia",
+      "fare_inr": 220,
+      "time": "SUNRISE",
+      "weather": "MISTY_FOG",
+      "passenger": "Captain Gurung",
+      "pickup_en": "Every year I visit the Gorkha War Memorial at Batasia. Please take me there.",
+      "pickup_ne": "म हरेक वर्ष बतासेको गोर्खा युद्ध स्मारक जान्छु। मलाई त्यहाँ लगिदिनुहोस्।",
+      "dropoff_en": "My friends are remembered here. Thank you for bringing me.",
+      "dropoff_ne": "मेरा साथीहरूलाई यहाँ सम्झिइन्छ। ल्याइदिनुभएकोमा धन्यवाद।"
+    }
+  ]
+}

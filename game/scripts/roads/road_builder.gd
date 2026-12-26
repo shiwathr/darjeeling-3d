@@ -12,7 +12,7 @@ const GUARDRAIL_BOT_H := 0.44
 const GUARDRAIL_TOP_H := 0.64
 
 
-static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, graded_grid: Dictionary = {}) -> Node3D:
+static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, graded_grid: Dictionary = {}, drivable_segs: Array = []) -> Node3D:
 	var root := Node3D.new()
 	var cx := int(chunk_data.get("cx", 0))
 	var cz := int(chunk_data.get("cz", 0))
@@ -148,10 +148,11 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 				_add_uv_quad(st_main, a_l, crown_a, b_l, crown_b, 0.0, 0.5, v0, v1)
 				_add_uv_quad(st_main, crown_a, a_r, crown_b, b_r, 0.5, 1.0, v0, v1)
 				has_main = true
-				col_main.append(a_l); col_main.append(crown_a); col_main.append(b_l)
-				col_main.append(crown_a); col_main.append(crown_b); col_main.append(b_l)
-				col_main.append(crown_a); col_main.append(a_r); col_main.append(crown_b)
-				col_main.append(a_r); col_main.append(b_r); col_main.append(crown_b)
+				# Clockwise seen from above: Godot's solid side, so cars drive on the road and not under it
+				col_main.append(a_l); col_main.append(b_l); col_main.append(crown_a)
+				col_main.append(crown_a); col_main.append(b_l); col_main.append(crown_b)
+				col_main.append(crown_a); col_main.append(crown_b); col_main.append(a_r)
+				col_main.append(a_r); col_main.append(crown_b); col_main.append(b_r)
 
 				# Dashed golden-yellow center line
 				var lo := Vector3(0.0, 0.055, 0.0)
@@ -170,8 +171,8 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 			else:
 				_add_uv_quad(st_minor, a_l, a_r, b_l, b_r, 0.0, 1.0, v0, v1)
 				has_minor = true
-				col_minor.append(a_l); col_minor.append(a_r); col_minor.append(b_l)
-				col_minor.append(a_r); col_minor.append(b_r); col_minor.append(b_l)
+				col_minor.append(a_l); col_minor.append(b_l); col_minor.append(a_r)
+				col_minor.append(a_r); col_minor.append(b_l); col_minor.append(b_r)
 
 			# Compacted gravel/macadam shoulders on both sides
 			var sh_drop := Vector3(0.0, -0.09, 0.0)
@@ -210,21 +211,25 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 				var gar := a_r + g_inset_a
 				var gbr := b_r + g_inset_b
 
-				_add_double_uv_quad(st_rail, gal + r_top, gbl + r_top, gal + r_bot, gbl + r_bot, 0, 1, 0, 1)
-				_add_double_uv_quad(st_rail, gbr + r_top, gar + r_top, gbr + r_bot, gar + r_bot, 0, 1, 0, 1)
-				has_rail = true
-
-				# Discrete guardrail posts every ~4.5m so valley scenery is visible under the rail
-				if cum_dist >= next_post_dist:
+				# Leave the rail open wherever another road joins or crosses
+				var road_id := String(road.get("id", ""))
+				var post_here := cum_dist >= next_post_dist
+				if post_here:
 					next_post_dist = cum_dist + 4.5
-					_add_guardrail_post(st_posts, gal + Vector3(0.0, -0.10, 0.0), GUARDRAIL_POST_H)
-					_add_guardrail_post(st_posts, gar + Vector3(0.0, -0.10, 0.0), GUARDRAIL_POST_H)
-					has_posts = true
-
-				# Solid invisible barrier collider keeps fast vehicles safely on mountain curves
 				var c_top := Vector3(0.0, 1.05, 0.0)
-				_append_double_tri_quad(col_barrier, gal + c_top, gbl + c_top, gal, gbl)
-				_append_double_tri_quad(col_barrier, gbr + c_top, gar + c_top, gbr, gar)
+				for side in [[gal, gbl], [gbr, gar]]:
+					var g0: Vector3 = side[0]
+					var g1: Vector3 = side[1]
+					if _crosses_other_road(g0, g1, road_id, drivable_segs):
+						continue
+					_add_double_uv_quad(st_rail, g0 + r_top, g1 + r_top, g0 + r_bot, g1 + r_bot, 0, 1, 0, 1)
+					has_rail = true
+					# Discrete guardrail posts every ~4.5m so valley scenery is visible under the rail
+					if post_here:
+						_add_guardrail_post(st_posts, (gal if side[0] == gal else gar) + Vector3(0.0, -0.10, 0.0), GUARDRAIL_POST_H)
+						has_posts = true
+					# Solid invisible barrier collider keeps fast vehicles safely on mountain curves
+					_append_double_tri_quad(col_barrier, g0 + c_top, g1 + c_top, g0, g1)
 
 				# Roadside Himalayan colonial street lamps every ~48m on main roads
 				if cum_dist >= next_lamp_dist:
@@ -263,6 +268,27 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 	_add_static_trimesh(root, "GuardrailCollision", col_barrier, 4, mats.phys_barrier)
 
 	return root
+
+
+static func _crosses_other_road(g0: Vector3, g1: Vector3, road_id: String, drivable_segs: Array) -> bool:
+	var a := Vector2(g0.x, g0.z)
+	var b := Vector2(g1.x, g1.z)
+	var lo := a.min(b)
+	var hi := a.max(b)
+	var dir := (b - a).normalized()
+	for seg in drivable_segs:
+		# Roads meeting at an angle need room to turn; a road that simply continues keeps its rail
+		var turn := absf(dir.dot(Vector2(seg["dx"], seg["dz"]).normalized()))
+		var reach := float(seg["half_w"]) + (0.4 if turn > 0.94 else 1.8)
+		if seg["max_x"] < lo.x - reach or seg["min_x"] > hi.x + reach or seg["max_z"] < lo.y - reach or seg["min_z"] > hi.y + reach:
+			continue
+		# A road on another level of the hill still needs its rail
+		if seg["road_id"] == road_id or absf((float(seg["ay"]) + float(seg["by"])) * 0.5 - g0.y) > 3.5:
+			continue
+		var near := Geometry2D.get_closest_points_between_segments(a, b, Vector2(seg["ax"], seg["az"]), Vector2(seg["bx"], seg["bz"]))
+		if near[0].distance_to(near[1]) < reach:
+			return true
+	return false
 
 
 static func _sample_ground(grid: Dictionary, p: Vector3) -> float:
@@ -377,13 +403,14 @@ static func _add_static_trimesh(parent: Node3D, label: String, faces: PackedVect
 	parent.add_child(body)
 
 
+## A flat surface seen from above. Vertices run clockwise from above, which is the side Godot draws.
 static func _add_uv_quad(st: SurfaceTool, al: Vector3, ar: Vector3, bl: Vector3, br: Vector3, u0: float, u1: float, v0: float, v1: float) -> void:
 	st.set_uv(Vector2(u0, v0)); st.add_vertex(al)
-	st.set_uv(Vector2(u1, v0)); st.add_vertex(ar)
 	st.set_uv(Vector2(u0, v1)); st.add_vertex(bl)
 	st.set_uv(Vector2(u1, v0)); st.add_vertex(ar)
+	st.set_uv(Vector2(u1, v0)); st.add_vertex(ar)
+	st.set_uv(Vector2(u0, v1)); st.add_vertex(bl)
 	st.set_uv(Vector2(u1, v1)); st.add_vertex(br)
-	st.set_uv(Vector2(u0, v1)); st.add_vertex(bl)
 
 
 static func _add_double_uv_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, u0: float, u1: float, v0: float, v1: float) -> void:

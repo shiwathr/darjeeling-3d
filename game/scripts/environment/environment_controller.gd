@@ -123,6 +123,12 @@ func _process(_delta: float) -> void:
 					_rain_particles.emitting = true
 
 
+func set_atmosphere(time_preset: GameConfig.TimePreset, weather_preset: GameConfig.WeatherPreset) -> void:
+	GameConfig.time_preset = time_preset
+	GameConfig.weather_preset = weather_preset
+	apply_atmosphere()
+
+
 func cycle_time() -> void:
 	GameConfig.time_preset = ((int(GameConfig.time_preset) + 1) % 4) as GameConfig.TimePreset
 	apply_atmosphere()

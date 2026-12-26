@@ -17,6 +17,9 @@ var data: Dictionary = {
 	"paint_index": 0,
 	"show_touch_controls": true,
 	"controller_pref_v2": false,
+	"graphics_chosen": false,
+	"spent_inr": 0,
+	"taxi_trips": {},
 }
 
 
@@ -40,8 +43,11 @@ func load_game() -> Dictionary:
 	if typeof(parsed) == TYPE_DICTIONARY:
 		for k in parsed.keys():
 			data[k] = parsed[k]
+		# Liveries became purchases later: anyone already using one keeps it
+		if not data.has("owned_paints"):
+			data["owned_paints"] = [0, int(data.get("paint_index", 0))]
 		GameConfig.selected_paint_index = int(data.get("paint_index", 0))
-		if data.has("graphics_preset"):
+		if data.has("graphics_preset") and (bool(data["graphics_chosen"]) or not GameConfig.is_phone):
 			GameConfig.graphics_preset = clampi(int(data["graphics_preset"]), 0, 2) as GameConfig.GraphicsPreset
 		if OS.has_feature("mobile"):
 			GameConfig.show_touch_controls = true
@@ -58,10 +64,54 @@ func save_drive_state(pos: Vector3, yaw_deg: float, road_name: String, camera_mo
 	data["player_yaw_deg"] = snappedf(yaw_deg, 0.1)
 	data["last_road"] = road_name
 	data["camera_mode"] = camera_mode
-	data["graphics_preset"] = int(GameConfig.graphics_preset)
-	data["paint_index"] = GameConfig.selected_paint_index
-	data["show_touch_controls"] = GameConfig.show_touch_controls
 	return _write()
+
+
+func get_wallet_inr() -> int:
+	return int(data.get("total_fare_inr", 0)) - int(data.get("spent_inr", 0))
+
+
+func owns_paint(index: int) -> bool:
+	for owned in data.get("owned_paints", [0]):
+		if int(owned) == index:
+			return true
+	return false
+
+
+func buy_paint(index: int) -> bool:
+	var price := int(GameConfig.TAXI_PAINTS[index]["price_inr"])
+	if owns_paint(index) or get_wallet_inr() < price:
+		return false
+	data["spent_inr"] = int(data.get("spent_inr", 0)) + price
+	var owned: Array = data.get("owned_paints", [0])
+	owned.append(index)
+	data["owned_paints"] = owned
+	_write()
+	return true
+
+
+func get_trip_record(trip_id: String) -> Dictionary:
+	return data["taxi_trips"].get(trip_id, {})
+
+
+## Keeps the best result per trip; every completed trip adds to earnings.
+func record_taxi_trip(trip_id: String, result: Dictionary) -> void:
+	var old := get_trip_record(trip_id)
+	data["taxi_trips"][trip_id] = {
+		"best": maxi(int(old.get("best", 0)), int(result["total"])),
+		"stars": maxi(int(old.get("stars", 0)), int(result["stars"])),
+	}
+	record_trip(int(result["total"]))
+
+
+## Leaderboard score: the best payout of every trip added up, so it rewards skill rather than hours.
+func get_taxi_score() -> Dictionary:
+	var out := {"score": 0, "stars": 0, "trips": 0}
+	for rec in data["taxi_trips"].values():
+		out["score"] += int(rec["best"])
+		out["stars"] += int(rec["stars"])
+		out["trips"] += 1
+	return out
 
 
 func record_trip(fare_inr: int) -> void:
@@ -77,7 +127,14 @@ func record_challenge_time(seconds: float) -> void:
 	_write()
 
 
+func save_settings() -> void:
+	_write()
+
+
 func _write() -> bool:
+	data["graphics_preset"] = int(GameConfig.graphics_preset)
+	data["paint_index"] = GameConfig.selected_paint_index
+	data["show_touch_controls"] = GameConfig.show_touch_controls
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
 		return false

@@ -10,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fetch_dem
 import fetch_osm
 import process_gis
+import add_route_geometry
+import level_junctions
 
 
 def main() -> None:
@@ -22,6 +24,8 @@ def main() -> None:
         fetch_osm.fetch_all(force=args.force)
         fetch_dem.fetch_dem(force=args.force)
     process_gis.main()
+    level_junctions.main()
+    add_route_geometry.main()
     print("=== DARJEELING 3D GIS PIPELINE COMPLETE ===")
 
 

@@ -47,6 +47,7 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 		lbl.outline_size = 10
 		lbl.pixel_size = 0.042
 		lbl.modulate = Color(1.0, 0.94, 0.78)
+		lbl.visibility_range_begin = 60.0  # Up close the name would fill the screen
 		marker.add_child(lbl)
 
 		root.add_child(marker)

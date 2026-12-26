@@ -216,6 +216,7 @@ func collect_road_segments_for_chunk(cx: int, cz: int, margin_m: float = 28.0) -
 					if lsq < 0.04:
 						continue
 					segs.append({
+						"road_id": rid,
 						"ax": ax, "ay": ay, "az": az,
 						"bx": bx, "by": by, "bz": bz,
 						"dx": sdx, "dz": sdz, "lsq": lsq,

@@ -6,6 +6,7 @@ extends Node
 signal auth_changed(signed_in: bool, display_name: String, is_owner: bool)
 signal world_synced
 ## Emitted once a chest find is final (accepted by the server, or recorded locally when offline).
+signal taxi_board_changed
 signal chest_claimed(chest_name: String, points: int)
 signal error_reported(message: String)
 
@@ -34,6 +35,8 @@ var _has_remote_chests: bool = false
 var _pending_claim: Dictionary = {}   # Chest awaiting the server's answer
 var _claim_retry_at_ms: int = 0
 var _claim_failures: int = 0
+var taxi_board: Array = []
+var taxi_board_status: String = ""  # "", "loading", "ok" or "failed"
 
 
 func _ready() -> void:
@@ -117,7 +120,11 @@ func _poll_bridge() -> void:
 
 	if was_signed_in != is_signed_in or old_uid != uid:
 		_reset_claims()
+		taxi_board_status = ""
+		emit_signal("taxi_board_changed")
 		emit_signal("auth_changed", is_signed_in, display_name, is_owner)
+		if is_signed_in:
+			submit_taxi_score()
 
 	if is_signed_in:
 		online_players = d.get("players", [])
@@ -128,6 +135,10 @@ func _poll_bridge() -> void:
 			active_chests = remote_chests
 		chest_finds = d.get("finds", [])
 		_apply_claim_results(d.get("claims", {}))
+		if String(d.get("taxiBoardStatus", "")) != taxi_board_status:
+			taxi_board_status = String(d["taxiBoardStatus"])
+			taxi_board = d.get("taxiBoard", [])
+			emit_signal("taxi_board_changed")
 		emit_signal("world_synced")
 
 
@@ -165,6 +176,18 @@ func sync_local_player(delta: float, pos: Vector3, yaw_deg: float, avatar_label:
 		JSON.stringify(av), JSON.stringify(display_name)
 	]
 	JavaScriptBridge.eval(js)
+
+
+## Sends the local best score; the page only writes it when it beats the saved one.
+func submit_taxi_score() -> void:
+	var s := SaveManager.get_taxi_score()
+	if bridge_available and is_signed_in and int(s["score"]) > 0:
+		JavaScriptBridge.eval("window.DarjeelingBridge && window.DarjeelingBridge.submitTaxiScore(%d,%d,%d);" % [s["score"], s["stars"], s["trips"]])
+
+
+func load_taxi_board() -> void:
+	if bridge_available and is_signed_in:
+		JavaScriptBridge.eval("window.DarjeelingBridge && window.DarjeelingBridge.loadTaxiBoard();")
 
 
 func has_found_chest(chest_id: String) -> bool:
