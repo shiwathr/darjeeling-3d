@@ -27,7 +27,7 @@ Each year opens when every mission of the year before is done. The Delivery come
 Choices return later: for example, Rohan knows what Aarav did about the plot, and Roshan knows what Karan told the inspector.
 
 ## Next: Act II, The Hidden Network (1983-1985)
-Twelve missions. The plan has the storyline by year, but no mission list yet.
+Twelve missions. A proposed list is in [act_2.md](act_2.md), waiting for approval.
 
 ## Not built
 - Acts II to V, and the endings: The Truth, The New Order, The Fall, The Hills Remember (secret).
