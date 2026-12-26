@@ -26,68 +26,86 @@ body {
 	outline: none;
 }
 
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
-
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
-
+/* Loading screen: above the rotate hint, so it shows whichever way the phone is held */
 #status {
-	background-color: $GODOT_SPLASH_COLOR;
+	position: fixed;
+	inset: 0;
+	z-index: 3;
 	display: flex;
 	flex-direction: column;
-	justify-content: center;
 	align-items: center;
+	justify-content: center;
+	gap: 0.6rem;
+	padding: 1.5rem max(1.5rem, env(safe-area-inset-left)) 24vh;
+	box-sizing: border-box;
+	overflow: hidden;
+	text-align: center;
+	background: linear-gradient(#142a4d, #5b4a5c 70%, #8a5f4e);
+	color: #f2f4f7;
+	font: 1rem/1.4 'Noto Sans', Arial, sans-serif;
 	visibility: hidden;
 }
 
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
+#status svg {
+	position: absolute;
+	left: 0;
+	bottom: 0;
 	width: 100%;
-	object-fit: contain;
+	height: 34vh;
 }
 
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
+#status > :not(svg) {
+	position: relative;
 }
 
-#status-progress, #status-notice {
-	display: none;
+#status h1 {
+	margin: 0;
+	color: #fad66b;
+	font-size: clamp(1.8rem, 7vmin, 3rem);
+	letter-spacing: 0.04em;
+}
+
+#status p {
+	margin: 0;
 }
 
 #status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
+	appearance: none;
+	-webkit-appearance: none;
+	width: min(22rem, 76vw);
+	height: 0.8rem;
+	margin-top: 0.6rem;
+	border: 0;
+	border-radius: 0.4rem;
+	overflow: hidden;
+	background: #0d1b2a;
+}
+
+#status-progress::-webkit-progress-bar {
+	background: #0d1b2a;
+}
+
+#status-progress::-webkit-progress-value {
+	background: #fad66b;
+}
+
+#status-progress::-moz-progress-bar {
+	background: #fad66b;
+}
+
+#status-turn {
+	display: none;
+	color: #fad66b;
 }
 
 #status-notice {
+	display: none;
 	background-color: #5b3943;
 	border-radius: 0.5rem;
 	border: 1px solid #9b3943;
 	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
 	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
 	padding: 1rem;
-	text-align: center;
-	z-index: 1;
 }
 
 #rotate-hint {
@@ -108,6 +126,18 @@ body {
 		color: #fad66b;
 		font: 600 1.4rem/1.6 'Noto Sans', Arial, sans-serif;
 	}
+
+	#rotate-hint small {
+		display: block;
+		margin-top: 1rem;
+		color: #dfe5ea;
+		font-weight: 400;
+		font-size: 1rem;
+	}
+
+	#status-turn {
+		display: block;
+	}
 }
 		</style>
 		$GODOT_HEAD_INCLUDE
@@ -117,15 +147,22 @@ body {
 			Your browser does not support the canvas tag.
 		</canvas>
 
-		<div id="rotate-hint">Turn your phone sideways to drive<br>फोन तेर्सो पारेर चलाउनुहोस्</div>
+		<div id="rotate-hint"><div>Ready! Turn your phone sideways to play<br>तयार छ! फोन तेर्सो पारेर खेल्नुहोस्<small>Nothing happens? Turn off the rotation lock in your phone's quick settings.</small></div></div>
 
 		<noscript>
 			Your browser does not support JavaScript.
 		</noscript>
 
 		<div id="status">
-			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<svg viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">
+				<path fill="#e8dce8" d="M0 16 15 12 32 15 42 4 50 8 58 6 67 12 84 9 100 15V34H0z"/>
+				<path fill="#5c6b91" d="M0 21 20 18 42 15 60 20 76 16 100 21V34H0z"/>
+				<path fill="#233f3f" d="M0 28 18 25 42 30 58 26 76 28 100 24V34H0z"/>
+			</svg>
+			<h1>DARJEELING 3D</h1>
 			<progress id="status-progress"></progress>
+			<p id="status-text" role="status">Loading…</p>
+			<p id="status-turn">Turn your phone sideways while you wait<br>पर्खँदै गर्दा फोन तेर्सो पार्नुहोस्</p>
 			<div id="status-notice"></div>
 		</div>
 
@@ -139,6 +176,8 @@ const engine = new Engine(GODOT_CONFIG);
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');
+	const statusText = document.getElementById('status-text');
+	const startedMs = performance.now();
 
 	let initializing = true;
 	let statusMode = '';
@@ -154,8 +193,21 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 		statusOverlay.style.visibility = 'visible';
 		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusText.style.display = statusProgress.style.display;
 		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
 		statusMode = mode;
+	}
+
+	// The time left is a guess from the speed so far, so it waits for a few seconds of download
+	function showProgress(share) {
+		if (share >= 1) {
+			statusText.textContent = 'Starting the game…';
+			return;
+		}
+		const spentSec = (performance.now() - startedMs) / 1000;
+		const leftSec = Math.ceil(spentSec * (1 - share) / share);
+		const left = spentSec > 2 && share > 0.05 ? ` · about ${leftSec > 90 ? Math.round(leftSec / 60) + ' min' : leftSec + ' s'} left` : '';
+		statusText.textContent = `Loading ${Math.floor(share * 100)}%${left}`;
 	}
 
 	function setStatusNotice(text) {
@@ -224,6 +276,7 @@ const engine = new Engine(GODOT_CONFIG);
 				if (current > 0 && total > 0) {
 					statusProgress.value = current;
 					statusProgress.max = total;
+					showProgress(current / total);
 				} else {
 					statusProgress.removeAttribute('value');
 					statusProgress.removeAttribute('max');
