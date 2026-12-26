@@ -93,21 +93,30 @@ func _build_ui() -> void:
 	else:
 		add_theme_stylebox_override("panel", _make_box_style(Color(0.05, 0.08, 0.12, 0.96), Color(0.95, 0.80, 0.36, 0.85), 16, 12))
 		set_anchors_preset(Control.PRESET_CENTER)
-		offset_left = -255
-		offset_right = 255
-		offset_top = -250
-		offset_bottom = 250
+		var half := Vector2(460, 256) if GameConfig.is_phone else Vector2(270, 280)
+		offset_left = -half.x
+		offset_right = half.x
+		offset_top = -half.y
+		offset_bottom = half.y
 		visible = false
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
-	add_child(v)
+	if GameConfig.is_phone and not embedded:
+		var page := ScrollContainer.new()
+		page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		add_child(page)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		page.add_child(v)
+	else:
+		add_child(v)
 
 	# Header
 	var header := HBoxContainer.new()
+	header.visible = not embedded  # The menu panel has its own title and Close
 	v.add_child(header)
 	var h_lbl := Label.new()
-	h_lbl.text = "♪  NEPALI BGM & FOLK RADIO"
+	h_lbl.text = "♪ NEPALI MUSIC"
 	h_lbl.add_theme_font_size_override("font_size", 16)
 	h_lbl.modulate = Color(0.98, 0.84, 0.42)
 	h_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -130,14 +139,14 @@ func _build_ui() -> void:
 	var status_row := HBoxContainer.new()
 	npv.add_child(status_row)
 	_status_lbl = Label.new()
-	_status_lbl.text = "READY"
-	_status_lbl.add_theme_font_size_override("font_size", 10)
+	_status_lbl.text = ""
+	_status_lbl.add_theme_font_size_override("font_size", 14)
 	_status_lbl.modulate = Color(0.96, 0.80, 0.34)
 	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_row.add_child(_status_lbl)
 	_time_lbl = Label.new()
 	_time_lbl.text = ""
-	_time_lbl.add_theme_font_size_override("font_size", 10)
+	_time_lbl.add_theme_font_size_override("font_size", 14)
 	_time_lbl.modulate = Color(0.76, 0.84, 0.88)
 	status_row.add_child(_time_lbl)
 
@@ -148,8 +157,8 @@ func _build_ui() -> void:
 	npv.add_child(_title_lbl)
 
 	_sub_lbl = Label.new()
-	_sub_lbl.text = "Built-in Nepali Folk · Bhupali · 92 BPM"
-	_sub_lbl.add_theme_font_size_override("font_size", 11)
+	_sub_lbl.text = ""
+	_sub_lbl.add_theme_font_size_override("font_size", 14)
 	_sub_lbl.modulate = Color(0.74, 0.82, 0.86)
 	npv.add_child(_sub_lbl)
 
@@ -167,7 +176,7 @@ func _build_ui() -> void:
 	v.add_child(trans)
 
 	var prev_b := Button.new()
-	prev_b.text = "⏮ Prev"
+	prev_b.text = "Previous"
 	prev_b.custom_minimum_size = Vector2(72, 34)
 	prev_b.pressed.connect(func(): if _bgm: _bgm.call("prev_track"))
 	_play_btn = Button.new()
@@ -176,11 +185,11 @@ func _build_ui() -> void:
 	_play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_play_btn.pressed.connect(func(): if _bgm: _bgm.call("toggle_play_pause"))
 	var next_b := Button.new()
-	next_b.text = "Next ⏭"
+	next_b.text = "Next"
 	next_b.custom_minimum_size = Vector2(72, 34)
 	next_b.pressed.connect(func(): if _bgm: _bgm.call("next_track"))
 	var stop_b := Button.new()
-	stop_b.text = "■"
+	stop_b.text = "Stop"
 	stop_b.custom_minimum_size = Vector2(40, 34)
 	stop_b.tooltip_text = "Stop"
 	stop_b.pressed.connect(func(): if _bgm: _bgm.call("stop"))
@@ -212,8 +221,8 @@ func _build_ui() -> void:
 	vol_row.add_theme_constant_override("separation", 8)
 	v.add_child(vol_row)
 	var v_lbl := Label.new()
-	v_lbl.text = "BGM Vol:"
-	v_lbl.add_theme_font_size_override("font_size", 12)
+	v_lbl.text = "Volume"
+	v_lbl.add_theme_font_size_override("font_size", 14)
 	vol_row.add_child(v_lbl)
 	_vol_slider = HSlider.new()
 	_vol_slider.min_value = 0.0
@@ -231,38 +240,39 @@ func _build_ui() -> void:
 	_vol_pct.text = "45%"
 	_vol_pct.custom_minimum_size = Vector2(40, 0)
 	_vol_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_vol_pct.add_theme_font_size_override("font_size", 12)
+	_vol_pct.add_theme_font_size_override("font_size", 14)
 	vol_row.add_child(_vol_pct)
 
 	# Playlist
 	var pl_lbl := Label.new()
-	pl_lbl.text = "PLAYLIST (NEPALI FOLK & YOUR SONGS)"
-	pl_lbl.add_theme_font_size_override("font_size", 11)
+	pl_lbl.text = "SONGS"
+	pl_lbl.add_theme_font_size_override("font_size", 14)
 	pl_lbl.modulate = Color(0.95, 0.80, 0.36)
 	v.add_child(pl_lbl)
-
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(0, 170 if not embedded else 210)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(scroll)
 
 	_list_box = VBoxContainer.new()
 	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list_box.add_theme_constant_override("separation", 4)
-	scroll.add_child(_list_box)
+	if embedded or GameConfig.is_phone:
+		v.add_child(_list_box)  # The whole page scrolls
+	else:
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		v.add_child(scroll)
+		scroll.add_child(_list_box)
 
 	# Add custom Nepali song button
 	var add_btn := Button.new()
-	add_btn.text = "+ Add Nepali Song (MP3 / OGG / WAV)"
+	add_btn.text = "Add your own song (MP3, OGG or WAV)"
 	add_btn.custom_minimum_size = Vector2(0, 36)
 	add_btn.pressed.connect(_on_add_song_pressed)
 	v.add_child(add_btn)
 
 	var note := Label.new()
-	note.text = "Includes 4 original copyright-free Nepali folk instrumentals. Add your own local Nepali MP3/OGG/WAV songs to play them in the background while driving or flying."
+	note.text = "The four songs were made for this game. Your own songs stay on this device."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
-	note.add_theme_font_size_override("font_size", 10)
+	note.add_theme_font_size_override("font_size", 14)
 	note.modulate = Color(0.72, 0.80, 0.84)
 	v.add_child(note)
 
@@ -352,10 +362,10 @@ func _refresh_state() -> void:
 	if _sub_lbl != null:
 		_sub_lbl.text = String(tr.get("subtitle", ""))
 	if _status_lbl != null:
-		_status_lbl.text = "PLAYING · LIVE" if playing else ("PAUSED" if paused else "STOPPED")
+		_status_lbl.text = "Playing" if playing else ("Paused" if paused else "Stopped")
 		_status_lbl.modulate = Color(0.45, 0.94, 0.62) if playing else Color(0.96, 0.80, 0.34)
 	if _play_btn != null:
-		_play_btn.text = "⏸ Pause" if playing else "▶ Play"
+		_play_btn.text = "Pause" if playing else "▶ Play"
 	if _shuf_btn != null:
 		_shuf_btn.text = "Shuffle: On" if is_shuf else "Shuffle: Off"
 	if _rep_btn != null:

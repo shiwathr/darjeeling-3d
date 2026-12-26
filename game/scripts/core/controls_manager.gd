@@ -16,7 +16,7 @@ const ACTION_CATALOG := [
 	{"id": "brake",           "label": "Move Back / Brake", "short": "BACK",    "hold": true,  "rebind": true,  "group": "Movement"},
 	{"id": "steer_left",      "label": "Turn / Steer Left", "short": "◀",       "hold": true,  "rebind": true,  "group": "Movement"},
 	{"id": "steer_right",     "label": "Turn / Steer Right","short": "▶",       "hold": true,  "rebind": true,  "group": "Movement"},
-	{"id": "handbrake",       "label": "Handbrake / P-Brk", "short": "P-BRK",   "hold": false, "rebind": true,  "group": "Car"},
+	{"id": "handbrake",       "label": "Handbrake",         "short": "PARK",    "hold": false, "rebind": true,  "group": "Car"},
 	{"id": "reverse",         "label": "Car Reverse",       "short": "REV",     "hold": true,  "rebind": false, "group": "Car"},
 	{"id": "avatar_sprint",   "label": "Sprint / Fast Soar","short": "SPRINT",  "hold": true,  "rebind": true,  "group": "Avatar"},
 	{"id": "avatar_jump",     "label": "Jump / Wing Flap",  "short": "JUMP",    "hold": false, "rebind": true,  "group": "Avatar"},
@@ -33,8 +33,8 @@ const ACTION_CATALOG := [
 	{"id": "toggle_build",    "label": "Build Mode",        "short": "BUILD",   "hold": false, "rebind": true,  "group": "World"},
 	{"id": "toggle_chests",   "label": "Treasure Chests",   "short": "CHEST",   "hold": false, "rebind": false, "group": "World"},
 	{"id": "headlights",      "label": "Headlights",        "short": "LIGHTS",  "hold": false, "rebind": true,  "group": "Car"},
-	{"id": "indicator_left",  "label": "Left Indicator",    "short": "◄ IND",   "hold": false, "rebind": true,  "group": "Car"},
-	{"id": "indicator_right", "label": "Right Indicator",   "short": "IND ►",   "hold": false, "rebind": true,  "group": "Car"},
+	{"id": "indicator_left",  "label": "Left Indicator",    "short": "◄ TURN",  "hold": false, "rebind": true,  "group": "Car"},
+	{"id": "indicator_right", "label": "Right Indicator",   "short": "TURN ►",  "hold": false, "rebind": true,  "group": "Car"},
 	{"id": "horn",            "label": "Horn",              "short": "HORN",    "hold": true,  "rebind": true,  "group": "Car"},
 	{"id": "reset_vehicle",   "label": "Reset to Road",     "short": "RESET",   "hold": false, "rebind": true,  "group": "World"},
 	{"id": "cycle_time",      "label": "Cycle Time",        "short": "TIME",    "hold": false, "rebind": true,  "group": "World"},
@@ -367,7 +367,7 @@ static func _joy_axis_name(axis: int, val: float) -> String:
 
 func save_controls() -> bool:
 	var payload := {
-		"version": 1,
+		"version": 2,
 		"global_button_opacity": global_button_opacity,
 		"global_button_scale": global_button_scale,
 		"button_layouts": button_layouts,
@@ -397,6 +397,12 @@ func load_controls() -> void:
 	global_button_scale = clampf(float(parsed.get("global_button_scale", 1.0)), 0.65, 1.80)
 	if typeof(parsed.get("button_layouts")) == TYPE_DICTIONARY:
 		button_layouts = parsed["button_layouts"]
+		# Version 2 moved the phone buttons, so old moves would push them to odd places
+		if GameConfig.is_phone and int(parsed.get("version", 1)) < 2:
+			for id in button_layouts:
+				if not String(id).begins_with("custom_"):
+					button_layouts[id]["dx"] = 0.0
+					button_layouts[id]["dy"] = 0.0
 	if typeof(parsed.get("custom_buttons")) == TYPE_ARRAY:
 		custom_buttons = parsed["custom_buttons"]
 	if typeof(parsed.get("custom_bindings")) == TYPE_DICTIONARY:

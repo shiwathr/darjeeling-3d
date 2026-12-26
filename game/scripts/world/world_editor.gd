@@ -267,14 +267,7 @@ func _spawn_building_node(rec: Dictionary) -> void:
 	# Label if named
 	var nm := String(rec.get("name", ""))
 	if nm != "":
-		var lbl := Label3D.new()
-		lbl.text = nm
-		lbl.position = Vector3(0.0, h + 4.4, 0.0)
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.font_size = 38
-		lbl.outline_size = 8
-		lbl.pixel_size = 0.036
-		lbl.modulate = Color(0.58, 0.96, 1.0)
+		var lbl := PlaceLabelsOverlay.make_name(nm, Vector3(0.0, h + 4.4, 0.0), 2, Color(0.58, 0.96, 1.0))
 		holder.add_child(lbl)
 
 	# Solid building collision + metadata tag for raycast selection

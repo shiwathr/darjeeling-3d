@@ -25,7 +25,7 @@ var touch_handbrake: bool = false
 ## External modifiers
 var wet_grip_multiplier: float = 1.0
 var surface_grip_multiplier: float = 1.0
-var current_surface_name: String = "Main Asphalt"
+var current_surface_name: String = "Paved road"
 var current_road_name: String = "Hill Cart Road"
 
 ## Lighting & driver state
@@ -118,7 +118,7 @@ func _update_surface_physics() -> void:
 		if cb != null:
 			var bn := cb.name
 			if bn.begins_with("MainRoad"):
-				new_surface = "Main Asphalt"
+				new_surface = "Paved road"
 				new_mult = 1.0
 				break
 			elif bn.begins_with("MinorRoad"):

@@ -39,6 +39,26 @@ signal next_mission_pressed
 signal restart_mission_pressed
 signal custom_action_triggered(action_id: String, pressed: bool)
 
+## Phone places for the buttons, measured from the bottom right corner. The most used ones sit under the thumb.
+const PHONE_RECTS := {
+	"car_gas": Rect2(-126, -126, 112, 112),
+	"car_brk": Rect2(-246, -126, 112, 112),
+	"car_rev": Rect2(-352, -106, 98, 92),
+	"car_hbrk": Rect2(-126, -208, 112, 72),
+	"car_horn": Rect2(-246, -208, 112, 72),
+	"car_lights": Rect2(-352, -190, 98, 74),
+	"car_fire": Rect2(-352, -274, 98, 74),
+	"car_skill": Rect2(-246, -290, 112, 72),
+	"av_jump": Rect2(-126, -126, 112, 112),
+	"av_sprint": Rect2(-246, -126, 112, 112),
+	"av_fire": Rect2(-352, -106, 98, 92),
+	"av_climb": Rect2(-126, -208, 112, 72),
+	"av_sit": Rect2(-246, -208, 112, 72),
+	"av_skill": Rect2(-352, -190, 98, 74),
+	"eagle_up": Rect2(-126, -290, 112, 72),
+	"eagle_dn": Rect2(-246, -290, 112, 72),
+}
+
 var _vehicle: VehicleBase
 var _avatar: AvatarController
 var _editor: WorldEditor
@@ -95,6 +115,7 @@ var _btn_resume: Button
 var _skill_btn: Button
 var _taxi_btn: Button
 var _btn_restart_trip: Button
+var _dim: ColorRect  # Covers the controls while a window is open
 var _explore_only: Array[Control] = []  # Hidden while driving taxi trips to keep the screen clear
 var _dialogue_card: PanelContainer
 var _dialogue_lbl: Label
@@ -147,31 +168,31 @@ func set_chests_visible(vis: bool) -> void:
 func update_chests_panel() -> void:
 	if _auth_status_lbl != null:
 		if OnlineManager.is_signed_in:
-			var tag := " [OWNER]" if OnlineManager.is_owner else ""
-			_auth_status_lbl.text = "%s%s · %d player(s) online" % [OnlineManager.display_name, tag, maxi(1, OnlineManager.online_players.size())]
+			var tag := " (owner)" if OnlineManager.is_owner else ""
+			_auth_status_lbl.text = "%s%s  ·  Players online: %d" % [OnlineManager.display_name, tag, maxi(1, OnlineManager.online_players.size())]
 			_auth_status_lbl.modulate = Color(1.0, 0.88, 0.36) if OnlineManager.is_owner else Color(0.58, 0.96, 0.72)
 		else:
-			_auth_status_lbl.text = "Playing offline — sign in with Google to sync!"
+			_auth_status_lbl.text = "You are playing offline. Sign in to save your chests."
 			_auth_status_lbl.modulate = Color(0.84, 0.88, 0.92)
 	if _auth_hud_btn != null:
-		_auth_hud_btn.text = "Sign Out" if OnlineManager.is_signed_in else "Google Sign-In"
+		_auth_hud_btn.text = "Sign out" if OnlineManager.is_signed_in else "Sign in with Google"
 	if _owner_box != null:
-		_owner_box.visible = OnlineManager.is_owner or not OnlineManager.is_signed_in
+		_owner_box.visible = OnlineManager.is_owner
 	if _chest_list_lbl != null:
 		var lines: PackedStringArray = []
-		lines.append("CHESTS (%d active):" % OnlineManager.active_chests.size())
+		lines.append("Chests to find: %d" % OnlineManager.active_chests.size())
 		for c in OnlineManager.active_chests.slice(0, 6):
-			var done := " [FOUND]" if OnlineManager.has_found_chest(String(c.get("id", ""))) else ""
-			lines.append("• %s (%d pts)%s" % [String(c.get("name", "")), int(c.get("rewardPoints", 100)), done])
+			var done := "  (found)" if OnlineManager.has_found_chest(String(c.get("id", ""))) else ""
+			lines.append("• %s, %d points%s" % [String(c.get("name", "")), int(c.get("rewardPoints", 100)), done])
 		var lb := OnlineManager.get_leaderboard()
 		lines.append("")
-		lines.append("LEADERBOARD:")
+		lines.append("Best chest hunters")
 		if lb.is_empty():
-			lines.append("  No chests claimed yet — go explore!")
+			lines.append("Nobody has found a chest yet.")
 		else:
 			for i in range(mini(5, lb.size())):
 				var row: Dictionary = lb[i]
-				lines.append("  #%d %s (%s): %d pts" % [i + 1, String(row["displayName"]), String(row["avatarType"]).capitalize(), int(row["points"])])
+				lines.append("%d. %s (%s): %d points" % [i + 1, String(row["displayName"]), String(row["avatarType"]).capitalize(), int(row["points"])])
 		_chest_list_lbl.text = "\n".join(lines)
 
 
@@ -191,11 +212,11 @@ func set_active_avatar(kind: int, label: String, skill_name: String, active_node
 	_is_car_mode = (kind == 0)
 	_is_eagle_mode = (kind == 4)
 	if _skill_btn != null:
-		_skill_btn.text = "Skill: %s [X]" % skill_name
+		_skill_btn.text = GameConfig.without_keys("Skill: %s [X]" % skill_name)
 	for i in range(_avatar_btns.size()):
 		_avatar_btns[i].modulate = Color(1.0, 0.88, 0.36) if i == kind else Color(0.84, 0.88, 0.90)
 	if _ctrl_badge_lbl != null:
-		_ctrl_badge_lbl.text = "%s CONTROLS" % label.to_upper()
+		_ctrl_badge_lbl.text = label.to_upper()
 	if _btn_jump != null and not ControlsManager.button_layouts.has("av_jump"):
 		_btn_jump.text = "FLAP" if _is_eagle_mode else "JUMP"
 	if _btn_sit != null and not ControlsManager.button_layouts.has("av_sit"):
@@ -220,12 +241,12 @@ func set_active_avatar(kind: int, label: String, skill_name: String, active_node
 func set_controller_status(connected: bool, pad_name: String) -> void:
 	if _pad_lbl != null:
 		_pad_lbl.visible = connected
-		_pad_lbl.text = "PAD: %s" % (pad_name.left(18) if pad_name != "" else "Connected")
+		_pad_lbl.text = "Gamepad: %s" % (pad_name.left(18) if pad_name != "" else "connected")
 
 
 func set_camera_label(label_txt: String) -> void:
 	if _cam_btn != null:
-		_cam_btn.text = "Cam: %s [C]" % label_txt
+		_cam_btn.text = "Camera" if GameConfig.is_phone else "Camera: %s [C]" % label_txt
 
 
 func set_atmosphere_labels(t_lbl: String, w_lbl: String) -> void:
@@ -239,6 +260,9 @@ func set_location_info(road_name: String, elev_m: float, lat_lon: Vector2, temp_
 	if _road_lbl != null:
 		_road_lbl.text = road_name
 	if _elev_lbl != null:
+		if GameConfig.is_phone:
+			_elev_lbl.text = "%.0f m  ·  %.0f°C" % [elev_m, temp_c]
+			return
 		_elev_lbl.text = "%.0f m  |  %.1f°C  |  Wind %.0f km/h  |  %.4f°N %.4f°E" % [elev_m, temp_c, wind_kmh, lat_lon.x, lat_lon.y]
 
 
@@ -253,33 +277,33 @@ func set_editor_visible(vis: bool) -> void:
 	if _editor_panel != null:
 		_editor_panel.visible = vis
 	if _build_btn != null:
-		_build_btn.text = "Build: ON [B]" if vis else "Build [B]"
+		_build_btn.text = GameConfig.without_keys("Done [B]" if vis else "Build [B]")
 		_build_btn.modulate = Color(0.55, 0.96, 1.0) if vis else Color(1, 1, 1)
 
 
 func update_editor_selection(rec: Dictionary, total_count: int) -> void:
 	if _ed_count_lbl != null:
-		_ed_count_lbl.text = "Authored Buildings: %d" % total_count
+		_ed_count_lbl.text = "Your buildings: %d" % total_count
 	if _ed_sel_lbl != null:
 		if rec.is_empty():
-			_ed_sel_lbl.text = "Tap/click ground to add building"
+			_ed_sel_lbl.text = "Tap the ground to add a building"
 		else:
-			_ed_sel_lbl.text = "Selected: %s (%s, %d fl)" % [String(rec.get("name", "")), String(rec.get("category", "")), int(rec.get("floors", 1))]
+			_ed_sel_lbl.text = "Selected: %s (%s, floors: %d)" % [String(rec.get("name", "")), String(rec.get("category", "")), int(rec.get("floors", 1))]
 
 
 ## Taxi trips use a simpler screen with larger trip text; exploring shows every tool.
 func set_taxi_layout(on: bool) -> void:
 	for c in _explore_only:
 		c.visible = not on
-	_taxi_btn.text = "Trip [T]" if on else "Taxi [T]"
-	_mission_title.add_theme_font_size_override("font_size", 19 if on else 13)
-	_mission_detail.add_theme_font_size_override("font_size", 15 if on else 11)
+	_taxi_btn.text = GameConfig.without_keys("Trip [T]" if on else "Taxi [T]")
+	_mission_title.add_theme_font_size_override("font_size", (22 if on else 18) if GameConfig.is_phone else (19 if on else 15))
+	_mission_detail.add_theme_font_size_override("font_size", (18 if on else 16) if GameConfig.is_phone else (15 if on else 13))
 	_btn_restart_trip.visible = on
 
 
 func set_story_layout() -> void:
 	set_taxi_layout(true)
-	_btn_restart_trip.text = "Restart Mission"
+	_btn_restart_trip.text = "Restart mission"
 	_btn_sprint.text = "RUN"
 	_ctrl_badge_lbl.text = "WALK"
 	for c in _story_hidden:
@@ -288,7 +312,7 @@ func set_story_layout() -> void:
 
 ## The get in / get out button. An empty text hides it.
 func set_action(text: String) -> void:
-	_action_btn.text = text
+	_action_btn.text = GameConfig.without_keys(text)
 	_action_btn.visible = text != ""
 
 
@@ -385,7 +409,7 @@ func _show_result(actions: Array) -> void:
 
 func show_toast(msg: String) -> void:
 	if _toast_lbl != null:
-		_toast_lbl.text = msg
+		_toast_lbl.text = GameConfig.without_keys(msg)
 		_toast_lbl.visible = true
 		_toast_timer = 3.2
 
@@ -393,6 +417,8 @@ func show_toast(msg: String) -> void:
 func set_paused(paused: bool) -> void:
 	if _pause_panel != null:
 		_pause_panel.visible = paused
+		if paused and GameConfig.is_phone:
+			_fit_height(_pause_panel)
 		if paused and _btn_resume != null:
 			_btn_resume.grab_focus()
 
@@ -409,7 +435,8 @@ func set_touch_visible(vis: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	TouchStick.locked = _pause_panel.visible or _result_panel.visible or _customize_mode or (_remap_panel != null and _remap_panel.visible) or (_bgm_panel != null and _bgm_panel.visible)
+	_dim.visible = _pause_panel.visible or _result_panel.visible or _remap_panel.visible or _bgm_panel.visible or (GameConfig.is_phone and _chests_panel.visible)
+	TouchStick.locked = _dim.visible or _customize_mode
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_lbl != null:
@@ -428,7 +455,7 @@ func _process(delta: float) -> void:
 	if not _is_car_mode and _avatar != null:
 		var hspd := Vector2(_avatar.velocity.x, _avatar.velocity.z).length() * 3.6
 		_speed_lbl.text = "%d" % int(round(hspd))
-		_gear_lbl.text = "WALK" if _avatar.is_ordinary else _avatar.get_kind_label().to_upper().left(3)
+		_gear_lbl.text = "WALK" if _avatar.is_ordinary else _avatar.get_kind_label().to_upper()
 		var cd_pct := 100.0 if _avatar.skill_cooldown <= 0.0 else (1.0 - _avatar.skill_cooldown / maxf(0.1, _avatar.skill_max_cooldown)) * 100.0
 		_rpm_bar.value = cd_pct
 
@@ -458,6 +485,7 @@ func _build_ui() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UiTheme.make()
 	add_child(root)
 
 	# --- TOP LEFT: Minimap + Zoom + PAD ---
@@ -474,10 +502,11 @@ func _build_ui() -> void:
 	_taxi_btn = Button.new(); _taxi_btn.text = "Taxi [T]"; _taxi_btn.custom_minimum_size = Vector2(88, 28)
 	_taxi_btn.pressed.connect(func(): emit_signal("taxi_pressed"))
 	zoom_row.add_child(z_in); zoom_row.add_child(z_out); zoom_row.add_child(_taxi_btn)
+	zoom_row.name = "Zoom"
 	map_box.add_child(zoom_row)
 
 	_chests_btn = Button.new()
-	_chests_btn.text = "Chests & Google Login [K]"
+	_chests_btn.text = "Treasure chests [K]"
 	_chests_btn.modulate = Color(1.0, 0.90, 0.42)
 	_chests_btn.custom_minimum_size = Vector2(176, 28)
 	_chests_btn.pressed.connect(func(): emit_signal("chests_pressed"))
@@ -485,8 +514,8 @@ func _build_ui() -> void:
 	_explore_only.append(_chests_btn)
 
 	_pad_lbl = Label.new()
-	_pad_lbl.text = "PAD: Connected"
-	_pad_lbl.add_theme_font_size_override("font_size", 11)
+	_pad_lbl.text = "Gamepad connected"
+	_pad_lbl.add_theme_font_size_override("font_size", 13)
 	_pad_lbl.modulate = Color(0.58, 0.94, 0.66)
 	_pad_lbl.visible = false
 	map_box.add_child(_pad_lbl)
@@ -494,13 +523,17 @@ func _build_ui() -> void:
 	# --- TOP CENTER: Location, Climate & Mission Banner ---
 	var top_center := PanelContainer.new()
 	top_center.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.12, 0.80)))
-	top_center.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_center.offset_left = 236
-	top_center.offset_right = -300
-	top_center.offset_top = 14
-	top_center.offset_bottom = 90
 	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(top_center)
+	# The card, the dialogue and short messages share one column, so they can't cover each other
+	var top_stack := VBoxContainer.new()
+	top_stack.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_stack.offset_left = 208 if GameConfig.is_phone else 240
+	top_stack.offset_right = -256 if GameConfig.is_phone else -324
+	top_stack.offset_top = 14
+	top_stack.add_theme_constant_override("separation", 8)
+	top_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top_stack)
+	top_stack.add_child(top_center)
 
 	var tc_v := VBoxContainer.new()
 	tc_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -508,26 +541,29 @@ func _build_ui() -> void:
 	_road_lbl = Label.new(); _road_lbl.text = "Hill Cart Road"; _road_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_road_lbl.add_theme_font_size_override("font_size", 15)
 	_elev_lbl = Label.new(); _elev_lbl.text = "2076 m | Darjeeling Town"; _elev_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_elev_lbl.add_theme_font_size_override("font_size", 11)
+	_elev_lbl.add_theme_font_size_override("font_size", 13)
 	_elev_lbl.modulate = Color(0.84, 0.88, 0.90)
 	_mission_title = Label.new(); _mission_title.text = "Free Drive"; _mission_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mission_title.add_theme_font_size_override("font_size", 13)
 	_mission_title.modulate = Color(0.96, 0.80, 0.34)
 	_mission_detail = Label.new(); _mission_detail.text = "Explore Darjeeling freely"; _mission_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mission_detail.add_theme_font_size_override("font_size", 11)
+	_mission_detail.add_theme_font_size_override("font_size", 13)
+	for l in [_road_lbl, _mission_title, _mission_detail]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tc_v.add_child(_road_lbl); tc_v.add_child(_elev_lbl); tc_v.add_child(_mission_title); tc_v.add_child(_mission_detail)
 	_explore_only.append(_elev_lbl)
 
 	# --- TOP RIGHT: Quick Utility Bar ---
 	var tr_panel := VBoxContainer.new()
 	tr_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	tr_panel.offset_left = -288; tr_panel.offset_right = -14; tr_panel.offset_top = 14
+	tr_panel.offset_left = -310; tr_panel.offset_right = -14; tr_panel.offset_top = 14
+	tr_panel.name = "Tools"
 	root.add_child(tr_panel)
 
 	var row1 := HBoxContainer.new()
-	_cam_btn = Button.new(); _cam_btn.text = "Cam: Chase [C]"; _cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cam_btn = Button.new(); _cam_btn.text = "Camera: Chase [C]"; _cam_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cam_btn.pressed.connect(func(): emit_signal("camera_pressed"))
-	var pause_btn := Button.new(); pause_btn.text = "Pause"; pause_btn.custom_minimum_size = Vector2(62, 30)
+	var pause_btn := Button.new(); pause_btn.text = "Menu"; pause_btn.custom_minimum_size = Vector2(62, 30)
 	pause_btn.pressed.connect(func(): emit_signal("resume_pressed"))
 	row1.add_child(_cam_btn); row1.add_child(pause_btn)
 	tr_panel.add_child(row1)
@@ -562,11 +598,11 @@ func _build_ui() -> void:
 	tr_panel.add_child(row3)
 
 	var row4 := HBoxContainer.new()
-	var cust_btn := Button.new(); cust_btn.text = "Customize Btns"; cust_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var cust_btn := Button.new(); cust_btn.text = "Move buttons"; cust_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cust_btn.pressed.connect(func(): set_customize_mode(not _customize_mode))
-	var bind_btn := Button.new(); bind_btn.text = "Keys/Joy"; bind_btn.custom_minimum_size = Vector2(72, 0)
+	var bind_btn := Button.new(); bind_btn.text = "Keys"; bind_btn.custom_minimum_size = Vector2(72, 0)
 	bind_btn.pressed.connect(func(): if _remap_panel: _remap_panel.open_panel())
-	_bgm_btn = Button.new(); _bgm_btn.text = "♪ BGM"; _bgm_btn.custom_minimum_size = Vector2(62, 0)
+	_bgm_btn = Button.new(); _bgm_btn.text = "♪ Music"; _bgm_btn.custom_minimum_size = Vector2(62, 0)
 	_bgm_btn.pressed.connect(func(): toggle_bgm_panel())
 	row4.add_child(cust_btn); row4.add_child(bind_btn); row4.add_child(_bgm_btn)
 	tr_panel.add_child(row4)
@@ -576,6 +612,7 @@ func _build_ui() -> void:
 	av_bar.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.12, 0.84)))
 	av_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	av_bar.offset_left = -225; av_bar.offset_right = 225; av_bar.offset_top = -84; av_bar.offset_bottom = -12
+	av_bar.name = "Avatars"
 	root.add_child(av_bar)
 	_explore_only.append(av_bar)
 
@@ -608,6 +645,7 @@ func _build_ui() -> void:
 	gauge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	gauge.offset_left = -168; gauge.offset_right = -16; gauge.offset_top = -116; gauge.offset_bottom = -14
 	gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gauge.name = "Gauge"
 	root.add_child(gauge)
 
 	var gv := VBoxContainer.new()
@@ -621,7 +659,7 @@ func _build_ui() -> void:
 	_gear_lbl.add_theme_font_size_override("font_size", 20)
 	_gear_lbl.modulate = Color(0.96, 0.80, 0.30)
 	_gear_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var kmh_lbl := Label.new(); kmh_lbl.text = "KM/H"; kmh_lbl.add_theme_font_size_override("font_size", 10)
+	var kmh_lbl := Label.new(); kmh_lbl.text = "KM/H"; kmh_lbl.add_theme_font_size_override("font_size", 13)
 	kmh_lbl.modulate = Color(0.75, 0.80, 0.84)
 	unit_v.add_child(_gear_lbl); unit_v.add_child(kmh_lbl)
 	gh.add_child(_speed_lbl); gh.add_child(unit_v)
@@ -637,23 +675,21 @@ func _build_ui() -> void:
 	_editor_panel = PanelContainer.new()
 	_editor_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.10, 0.14, 0.94), Color(0.26, 0.86, 1.0, 0.72)))
 	_editor_panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	_editor_panel.offset_left = -270; _editor_panel.offset_right = -14; _editor_panel.offset_top = -170; _editor_panel.offset_bottom = 175
+	_editor_panel.offset_left = -310; _editor_panel.offset_right = -14; _editor_panel.offset_top = -170; _editor_panel.offset_bottom = 175
 	_editor_panel.visible = false
 	root.add_child(_editor_panel)
 
-	var ev := VBoxContainer.new()
-	ev.add_theme_constant_override("separation", 6)
-	_editor_panel.add_child(ev)
-	var et := Label.new(); et.text = "DARJEELING BUILDER (EDIT MODE)"
+	var ev := _scroll_body(_editor_panel)
+	var et := Label.new(); et.text = "BUILD MODE"
 	et.add_theme_font_size_override("font_size", 13); et.modulate = Color(0.45, 0.92, 1.0)
-	ev.add_child(et)
+	ev.add_child(_title_row(et, func(): emit_signal("build_mode_pressed")))
 
-	_ed_sel_lbl = Label.new(); _ed_sel_lbl.text = "Tap/click ground to add building"
-	_ed_sel_lbl.add_theme_font_size_override("font_size", 11); _ed_sel_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_ed_sel_lbl = Label.new(); _ed_sel_lbl.text = "Tap the ground to add a building"
+	_ed_sel_lbl.add_theme_font_size_override("font_size", 13); _ed_sel_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	ev.add_child(_ed_sel_lbl)
 
-	_ed_count_lbl = Label.new(); _ed_count_lbl.text = "Authored Buildings: 0"
-	_ed_count_lbl.add_theme_font_size_override("font_size", 11); _ed_count_lbl.modulate = Color(0.84, 0.90, 0.94)
+	_ed_count_lbl = Label.new(); _ed_count_lbl.text = "Your buildings: 0"
+	_ed_count_lbl.add_theme_font_size_override("font_size", 13); _ed_count_lbl.modulate = Color(0.84, 0.90, 0.94)
 	ev.add_child(_ed_count_lbl)
 
 	_ed_name_edit = LineEdit.new()
@@ -672,43 +708,43 @@ func _build_ui() -> void:
 	ev.add_child(_ed_cat_btn)
 
 	var fl_row := HBoxContainer.new()
-	var fm := Button.new(); fm.text = "−Fl"; fm.pressed.connect(func():
+	var fm := Button.new(); fm.custom_minimum_size.x = 64; fm.text = "−"; fm.pressed.connect(func():
 		if _editor: _editor.next_floors = maxi(1, _editor.next_floors - 1); _ed_floors_lbl.text = "Floors: %d" % _editor.next_floors
 	)
 	_ed_floors_lbl = Label.new(); _ed_floors_lbl.text = "Floors: 3"; _ed_floors_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _ed_floors_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var fp := Button.new(); fp.text = "+Fl"; fp.pressed.connect(func():
+	var fp := Button.new(); fp.custom_minimum_size.x = 64; fp.text = "+"; fp.pressed.connect(func():
 		if _editor: _editor.next_floors = mini(10, _editor.next_floors + 1); _ed_floors_lbl.text = "Floors: %d" % _editor.next_floors
 	)
 	fl_row.add_child(fm); fl_row.add_child(_ed_floors_lbl); fl_row.add_child(fp)
 	ev.add_child(fl_row)
 
-	_ed_roof_btn = Button.new(); _ed_roof_btn.text = "Roof: Pitched Tin"
+	_ed_roof_btn = Button.new(); _ed_roof_btn.text = "Roof: Sloping tin"
 	_ed_roof_btn.pressed.connect(func():
 		if _editor == null: return
 		_editor.next_roof_style = "flat_terrace" if _editor.next_roof_style == "pitched" else "pitched"
-		_ed_roof_btn.text = "Roof: %s" % ("Pitched Tin" if _editor.next_roof_style == "pitched" else "Flat Terrace")
+		_ed_roof_btn.text = "Roof: %s" % ("Sloping tin" if _editor.next_roof_style == "pitched" else "Flat terrace")
 	)
 	ev.add_child(_ed_roof_btn)
 
 	var ed_acts1 := HBoxContainer.new()
-	var b_rot := Button.new(); b_rot.text = "Rot+15°"; b_rot.pressed.connect(func(): emit_signal("editor_action", "rotate"))
-	var b_col := Button.new(); b_col.text = "Color"; b_col.pressed.connect(func(): emit_signal("editor_action", "color"))
-	var b_rf := Button.new(); b_rf.text = "FlipRoof"; b_rf.pressed.connect(func(): emit_signal("editor_action", "roof"))
+	var b_rot := Button.new(); b_rot.text = "Turn"; b_rot.pressed.connect(func(): emit_signal("editor_action", "rotate"))
+	var b_col := Button.new(); b_col.text = "Colour"; b_col.pressed.connect(func(): emit_signal("editor_action", "color"))
+	var b_rf := Button.new(); b_rf.text = "Roof"; b_rf.pressed.connect(func(): emit_signal("editor_action", "roof"))
 	ed_acts1.add_child(b_rot); ed_acts1.add_child(b_col); ed_acts1.add_child(b_rf)
 	ev.add_child(ed_acts1)
 
 	var ed_acts2 := HBoxContainer.new()
-	var b_fh := Button.new(); b_fh.text = "+1Fl"; b_fh.pressed.connect(func(): emit_signal("editor_action", "floor_up"))
-	var b_fl := Button.new(); b_fl.text = "−1Fl"; b_fl.pressed.connect(func(): emit_signal("editor_action", "floor_down"))
+	var b_fh := Button.new(); b_fh.text = "+ Floor"; b_fh.pressed.connect(func(): emit_signal("editor_action", "floor_up"))
+	var b_fl := Button.new(); b_fl.text = "− Floor"; b_fl.pressed.connect(func(): emit_signal("editor_action", "floor_down"))
 	var b_del := Button.new(); b_del.text = "Delete"; b_del.modulate = Color(1.0, 0.56, 0.56)
 	b_del.pressed.connect(func(): emit_signal("editor_action", "delete"))
 	ed_acts2.add_child(b_fh); ed_acts2.add_child(b_fl); ed_acts2.add_child(b_del)
 	ev.add_child(ed_acts2)
 
 	var ed_acts3 := HBoxContainer.new()
-	var b_sv := Button.new(); b_sv.text = "Save Edits"; b_sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var b_sv := Button.new(); b_sv.text = "Save"; b_sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_sv.pressed.connect(func(): emit_signal("editor_save_pressed"))
-	var b_ex := Button.new(); b_ex.text = "Export JSON"
+	var b_ex := Button.new(); b_ex.text = "Copy data"
 	b_ex.pressed.connect(func(): emit_signal("editor_export_pressed"))
 	ed_acts3.add_child(b_sv); ed_acts3.add_child(b_ex)
 	ev.add_child(ed_acts3)
@@ -717,47 +753,45 @@ func _build_ui() -> void:
 	_chests_panel = PanelContainer.new()
 	_chests_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.06, 0.09, 0.12, 0.94), Color(0.98, 0.80, 0.28, 0.78)))
 	_chests_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	_chests_panel.offset_left = 14; _chests_panel.offset_right = 310; _chests_panel.offset_top = -130; _chests_panel.offset_bottom = 220
+	_chests_panel.offset_left = 14; _chests_panel.offset_right = 350; _chests_panel.offset_top = -130; _chests_panel.offset_bottom = 220
 	_chests_panel.visible = false
 	root.add_child(_chests_panel)
 
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 6)
-	_chests_panel.add_child(cv)
-	var ct := Label.new(); ct.text = "TREASURE CHEST HUNT"
+	var cv := _scroll_body(_chests_panel)
+	var ct := Label.new(); ct.text = "TREASURE CHESTS"
 	ct.add_theme_font_size_override("font_size", 14); ct.modulate = Color(1.0, 0.86, 0.32)
-	cv.add_child(ct)
+	cv.add_child(_title_row(ct, func(): emit_signal("chests_pressed")))
 
 	_auth_status_lbl = Label.new()
-	_auth_status_lbl.add_theme_font_size_override("font_size", 11)
+	_auth_status_lbl.add_theme_font_size_override("font_size", 13)
 	_auth_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	cv.add_child(_auth_status_lbl)
 
-	_auth_hud_btn = Button.new(); _auth_hud_btn.text = "Google Sign-In"
+	_auth_hud_btn = Button.new(); _auth_hud_btn.text = "Sign in with Google"
 	_auth_hud_btn.pressed.connect(func(): emit_signal("google_auth_pressed"))
 	cv.add_child(_auth_hud_btn)
 
 	_chest_list_lbl = Label.new()
-	_chest_list_lbl.add_theme_font_size_override("font_size", 11)
+	_chest_list_lbl.add_theme_font_size_override("font_size", 13)
 	_chest_list_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 	cv.add_child(_chest_list_lbl)
 
 	_owner_box = VBoxContainer.new()
 	_owner_box.add_theme_constant_override("separation", 4)
 	cv.add_child(_owner_box)
-	var o_lbl := Label.new(); o_lbl.text = "Owner Controls (shiwathr@gmail.com)"
-	o_lbl.add_theme_font_size_override("font_size", 11); o_lbl.modulate = Color(1.0, 0.82, 0.34)
+	var o_lbl := Label.new(); o_lbl.text = "Owner tools"
+	o_lbl.add_theme_font_size_override("font_size", 13); o_lbl.modulate = Color(1.0, 0.82, 0.34)
 	_owner_box.add_child(o_lbl)
 	_chest_name_edit = LineEdit.new(); _chest_name_edit.placeholder_text = "Chest name..."
 	_chest_hint_edit = LineEdit.new(); _chest_hint_edit.placeholder_text = "Clue / hint..."
 	_owner_box.add_child(_chest_name_edit); _owner_box.add_child(_chest_hint_edit)
 	var o_row := HBoxContainer.new()
-	var b_hide := Button.new(); b_hide.text = "Hide Chest Here"; b_hide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var b_hide := Button.new(); b_hide.text = "Hide a chest here"; b_hide.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_hide.pressed.connect(func():
 		emit_signal("owner_spawn_chest_pressed", _chest_name_edit.text, _chest_hint_edit.text, 150)
 		_chest_name_edit.text = ""; _chest_hint_edit.text = ""
 	)
-	var b_seed := Button.new(); b_seed.text = "Seed 6"
+	var b_seed := Button.new(); b_seed.text = "Add 6 chests"
 	b_seed.pressed.connect(func(): emit_signal("owner_seed_chests_pressed"))
 	o_row.add_child(b_hide); o_row.add_child(b_seed)
 	_owner_box.add_child(o_row)
@@ -765,21 +799,21 @@ func _build_ui() -> void:
 	# --- PASSENGER DIALOGUE ---
 	_dialogue_card = PanelContainer.new()
 	_dialogue_card.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.12, 0.90), Color(0.98, 0.80, 0.28, 0.78)))
-	_dialogue_card.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_dialogue_card.offset_left = -240; _dialogue_card.offset_right = 240; _dialogue_card.offset_top = 130
+	_dialogue_card.custom_minimum_size.x = 440 if GameConfig.is_phone else 520
+	_dialogue_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_dialogue_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dialogue_card.visible = false
-	root.add_child(_dialogue_card)
+	top_stack.add_child(_dialogue_card)
 	_dialogue_lbl = Label.new()
 	_dialogue_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_dialogue_lbl.add_theme_font_size_override("font_size", 16)
+	_dialogue_lbl.add_theme_font_size_override("font_size", 19 if GameConfig.is_phone else 16)
 	_dialogue_card.add_child(_dialogue_lbl)
 
 	# --- TRIP RESULT ---
 	_result_panel = PanelContainer.new()
 	_result_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.12, 0.95), Color(0.98, 0.80, 0.28, 0.9)))
 	_result_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_result_panel.offset_left = -190; _result_panel.offset_right = 190; _result_panel.offset_top = -30; _result_panel.offset_bottom = 180
+	_result_panel.offset_left = -230; _result_panel.offset_right = 230; _result_panel.offset_top = -30; _result_panel.offset_bottom = 180
 	_result_panel.visible = false
 	root.add_child(_result_panel)
 	var rv := VBoxContainer.new()
@@ -818,7 +852,7 @@ func _build_ui() -> void:
 	# --- STORY: WANTED STARS, CAUGHT METER AND GET IN / OUT ---
 	_wanted_lbl = Label.new()
 	_wanted_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_wanted_lbl.offset_left = -266; _wanted_lbl.offset_right = -14; _wanted_lbl.offset_top = 92
+	_wanted_lbl.offset_left = -266; _wanted_lbl.offset_right = -14; _wanted_lbl.offset_top = 108
 	_wanted_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_wanted_lbl.add_theme_font_size_override("font_size", 34)
 	_wanted_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.22))
@@ -828,7 +862,7 @@ func _build_ui() -> void:
 	root.add_child(_wanted_lbl)
 	_caught_bar = ProgressBar.new()
 	_caught_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_caught_bar.offset_left = -174; _caught_bar.offset_right = -14; _caught_bar.offset_top = 142; _caught_bar.offset_bottom = 156
+	_caught_bar.offset_left = -174; _caught_bar.offset_right = -14; _caught_bar.offset_top = 158; _caught_bar.offset_bottom = 172
 	_caught_bar.show_percentage = false
 	_caught_bar.modulate = Color(1.0, 0.35, 0.3)
 	_caught_bar.visible = false
@@ -843,7 +877,7 @@ func _build_ui() -> void:
 
 	_switch_btn = _make_pad_btn("SWITCH\n[TAB]", Color(0.20, 0.30, 0.46), Vector2(96, 46))
 	_switch_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_switch_btn.offset_left = -110; _switch_btn.offset_right = -14; _switch_btn.offset_top = 166; _switch_btn.offset_bottom = 212
+	_switch_btn.offset_left = -110; _switch_btn.offset_right = -14; _switch_btn.offset_top = 182; _switch_btn.offset_bottom = 228
 	_switch_btn.focus_mode = Control.FOCUS_NONE
 	_switch_btn.visible = false
 	_switch_btn.pressed.connect(func(): emit_signal("switch_pressed"))
@@ -870,13 +904,16 @@ func _build_ui() -> void:
 
 	# --- TOAST NOTIFICATION ---
 	_toast_lbl = Label.new()
-	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_lbl.offset_left = -240; _toast_lbl.offset_right = 240; _toast_lbl.offset_top = 100
+	_toast_lbl.custom_minimum_size.x = 440
+	_toast_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_lbl.add_theme_stylebox_override("normal", _make_card_style(Color(0.05, 0.08, 0.12, 0.80)))
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_lbl.add_theme_font_size_override("font_size", 17)
 	_toast_lbl.modulate = Color(1.0, 0.92, 0.56)
 	_toast_lbl.visible = false
-	root.add_child(_toast_lbl)
+	top_stack.add_child(_toast_lbl)
 
 	# --- ALWAYS-PRESENT CUSTOMIZABLE CONTROLLER: CAR (keeps PR #3 TouchStick!) ---
 	_touch_car_root = Control.new()
@@ -889,9 +926,9 @@ func _build_ui() -> void:
 	steer_stick.moved.connect(func(v: Vector2): if _vehicle: _vehicle.touch_steer = -v.x)
 
 	_create_custom_btn("car_gas",    _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-520, -90, 78, 66),  "throttle",     "GAS",    Color(0.14, 0.44, 0.24))
-	_create_custom_btn("car_brk",    _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-434, -90, 78, 66),  "brake",        "BRK",    Color(0.52, 0.16, 0.16))
-	_create_custom_btn("car_rev",    _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-348, -90, 78, 66),  "reverse",      "REV",    Color(0.32, 0.26, 0.14))
-	_create_custom_btn("car_hbrk",   _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-262, -90, 78, 66),  "handbrake",    "P-BRK",  Color(0.38, 0.18, 0.22))
+	_create_custom_btn("car_brk",    _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-434, -90, 78, 66),  "brake",        "BRAKE",  Color(0.52, 0.16, 0.16))
+	_create_custom_btn("car_rev",    _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-348, -90, 78, 66),  "reverse",      "REVERSE", Color(0.32, 0.26, 0.14))
+	_create_custom_btn("car_hbrk",   _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-262, -90, 78, 66),  "handbrake",    "PARK",   Color(0.38, 0.18, 0.22))
 	_create_custom_btn("car_lights", _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-520, -156, 78, 56), "headlights",   "LIGHTS", Color(0.24, 0.30, 0.40))
 	_create_custom_btn("car_horn",   _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-434, -156, 78, 56), "horn",         "HORN",   Color(0.42, 0.34, 0.12))
 	var c_fire  := _create_custom_btn("car_fire",  _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-348, -156, 78, 56), "avatar_fire",  "FIRE",  Color(0.68, 0.22, 0.12))
@@ -939,48 +976,48 @@ func _build_ui() -> void:
 	_customize_bar = PanelContainer.new()
 	_customize_bar.add_theme_stylebox_override("panel", _make_card_style(Color(0.03, 0.06, 0.10, 0.96), Color(0.30, 0.92, 1.0, 0.88)))
 	_customize_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_customize_bar.offset_left = -380; _customize_bar.offset_right = 380; _customize_bar.offset_top = 132; _customize_bar.offset_bottom = 248
+	_customize_bar.offset_left = -450; _customize_bar.offset_right = 450; _customize_bar.offset_top = 132; _customize_bar.offset_bottom = 248
 	_customize_bar.visible = false
 	root.add_child(_customize_bar)
 
 	var cbv := VBoxContainer.new(); cbv.add_theme_constant_override("separation", 6); _customize_bar.add_child(cbv)
 	var cb_top := HBoxContainer.new(); cb_top.add_theme_constant_override("separation", 8); cbv.add_child(cb_top)
 	_cust_id_lbl = Label.new()
-	_cust_id_lbl.text = "CUSTOMIZE: Tap & Drag any button!"
+	_cust_id_lbl.text = "Drag a button to move it"
 	_cust_id_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cust_id_lbl.add_theme_font_size_override("font_size", 13)
 	_cust_id_lbl.modulate = Color(0.45, 0.95, 1.0)
 	cb_top.add_child(_cust_id_lbl)
-	var b_add_c := Button.new(); b_add_c.text = "+ Add Btn"
+	var b_add_c := Button.new(); b_add_c.text = "Add button"
 	b_add_c.pressed.connect(func():
 		var created := ControlsManager.add_custom_button("camera_switch")
 		if not created.is_empty():
 			_rebuild_extra_custom_buttons()
 			_select_custom_btn(String(created["id"]))
-			show_toast("Added custom button! Drag & assign an action.")
+			show_toast("Button added. Drag it, then choose what it does")
 		else:
-			show_toast("Max 4 extra custom buttons reached")
+			show_toast("You can add up to 4 buttons")
 	)
-	var b_keys := Button.new(); b_keys.text = "Keys / Joy"
+	var b_keys := Button.new(); b_keys.text = "Keys"
 	b_keys.pressed.connect(func(): if _remap_panel: _remap_panel.open_panel())
 	var b_rst_l := Button.new(); b_rst_l.text = "Reset"
 	b_rst_l.pressed.connect(func():
 		ControlsManager.reset_layout_defaults()
 		_rebuild_extra_custom_buttons()
 		_reapply_all_btn_layouts()
-		show_toast("Button layout reset to defaults")
+		show_toast("Buttons are back in their usual places")
 	)
-	var b_done := Button.new(); b_done.text = "Save & Done"; b_done.modulate = Color(0.55, 1.0, 0.65)
+	var b_done := Button.new(); b_done.text = "Save"; b_done.modulate = Color(0.55, 1.0, 0.65)
 	b_done.pressed.connect(func():
 		ControlsManager.save_controls()
 		set_customize_mode(false)
-		show_toast("Custom button layout saved!")
+		show_toast("Buttons saved")
 	)
 	for hb in [b_add_c, b_keys, b_rst_l, b_done]:
 		cb_top.add_child(hb)
 
 	var cb_row := HBoxContainer.new(); cb_row.add_theme_constant_override("separation", 8); cbv.add_child(cb_row)
-	var act_lbl := Label.new(); act_lbl.text = "Action:"; act_lbl.add_theme_font_size_override("font_size", 11); cb_row.add_child(act_lbl)
+	var act_lbl := Label.new(); act_lbl.text = "Action:"; act_lbl.add_theme_font_size_override("font_size", 13); cb_row.add_child(act_lbl)
 	_cust_action_opt = OptionButton.new(); _cust_action_opt.custom_minimum_size = Vector2(150, 26)
 	for entry in ControlsManager.ACTION_CATALOG:
 		_cust_action_opt.add_item(String(entry["label"]))
@@ -994,7 +1031,7 @@ func _build_ui() -> void:
 	)
 	cb_row.add_child(_cust_action_opt)
 
-	var l_lbl := Label.new(); l_lbl.text = "Label:"; l_lbl.add_theme_font_size_override("font_size", 11); cb_row.add_child(l_lbl)
+	var l_lbl := Label.new(); l_lbl.text = "Label:"; l_lbl.add_theme_font_size_override("font_size", 13); cb_row.add_child(l_lbl)
 	_cust_label_edit = LineEdit.new(); _cust_label_edit.custom_minimum_size = Vector2(96, 26); _cust_label_edit.max_length = 16
 	_cust_label_edit.text_submitted.connect(func(nt: String):
 		if _selected_btn_id == "": return
@@ -1003,7 +1040,7 @@ func _build_ui() -> void:
 	)
 	cb_row.add_child(_cust_label_edit)
 
-	var s_lbl := Label.new(); s_lbl.text = "Size:"; s_lbl.add_theme_font_size_override("font_size", 11); cb_row.add_child(s_lbl)
+	var s_lbl := Label.new(); s_lbl.text = "Size:"; s_lbl.add_theme_font_size_override("font_size", 13); cb_row.add_child(s_lbl)
 	_cust_scale_slider = HSlider.new(); _cust_scale_slider.min_value = 0.65; _cust_scale_slider.max_value = 1.80; _cust_scale_slider.step = 0.05; _cust_scale_slider.value = 1.0; _cust_scale_slider.custom_minimum_size = Vector2(88, 22)
 	_cust_scale_slider.value_changed.connect(func(val: float):
 		if _cust_ignore_ui or _selected_btn_id == "": return
@@ -1012,7 +1049,7 @@ func _build_ui() -> void:
 	)
 	cb_row.add_child(_cust_scale_slider)
 
-	var o_lbl2 := Label.new(); o_lbl2.text = "Alpha:"; o_lbl2.add_theme_font_size_override("font_size", 11); cb_row.add_child(o_lbl2)
+	var o_lbl2 := Label.new(); o_lbl2.text = "Fade:"; o_lbl2.add_theme_font_size_override("font_size", 13); cb_row.add_child(o_lbl2)
 	_cust_alpha_slider = HSlider.new(); _cust_alpha_slider.min_value = 0.25; _cust_alpha_slider.max_value = 1.0; _cust_alpha_slider.step = 0.05; _cust_alpha_slider.value = 0.88; _cust_alpha_slider.custom_minimum_size = Vector2(78, 22)
 	_cust_alpha_slider.value_changed.connect(func(val: float):
 		if _cust_ignore_ui or _selected_btn_id == "": return
@@ -1038,10 +1075,9 @@ func _build_ui() -> void:
 	root.add_child(_bgm_panel)
 	var bgm_node := get_node_or_null("/root/BgmManager")
 	if bgm_node != null:
-		var on_track := func(t_title: String, _t_sub: String):
+		var on_track := func(_title: String, _sub: String):
 			if _bgm_btn != null:
 				_bgm_btn.modulate = Color(1.0, 0.88, 0.40) if bool(bgm_node.call("is_playing")) else Color(1, 1, 1)
-			show_toast("♪ %s" % t_title)
 		bgm_node.track_changed.connect(on_track)
 		tree_exiting.connect(func():
 			if bgm_node.track_changed.is_connected(on_track):
@@ -1059,44 +1095,215 @@ func _build_ui() -> void:
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 8)
 	_pause_panel.add_child(pv)
-	var ptitle := Label.new(); ptitle.text = "PAUSED — DARJEELING 3D"; ptitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ptitle := Label.new(); ptitle.text = "PAUSED"; ptitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ptitle.add_theme_font_size_override("font_size", 18)
 	pv.add_child(ptitle)
 
 	_btn_resume = Button.new(); _btn_resume.text = "Resume"; _btn_resume.pressed.connect(func(): emit_signal("resume_pressed"))
-	var btn_save := Button.new(); btn_save.text = "Save Position & Edits"; btn_save.pressed.connect(func(): emit_signal("save_pressed"))
-	var btn_bgm := Button.new(); btn_bgm.text = "♪ Nepali BGM Player"
+	var btn_save := Button.new(); btn_save.text = "Save"; btn_save.pressed.connect(func(): emit_signal("save_pressed"))
+	var btn_bgm := Button.new(); btn_bgm.text = "♪ Music"
 	btn_bgm.pressed.connect(func(): if _bgm_panel: _bgm_panel.open_panel())
-	var btn_cust := Button.new(); btn_cust.text = "Customize On-Screen Buttons"
+	var btn_cust := Button.new(); btn_cust.text = "Move the on-screen buttons"
 	btn_cust.pressed.connect(func():
 		emit_signal("resume_pressed")
 		set_customize_mode(true)
 	)
-	var btn_remap := Button.new(); btn_remap.text = "Key & Joystick Assignments"
+	var btn_remap := Button.new(); btn_remap.text = "Keys and gamepad"
 	btn_remap.pressed.connect(func(): if _remap_panel: _remap_panel.open_panel())
-	var btn_touch := Button.new(); btn_touch.text = "Show / Hide On-Screen Controller"
+	var btn_touch := Button.new(); btn_touch.text = "Show or hide the on-screen buttons"
 	btn_touch.pressed.connect(func():
 		GameConfig.show_touch_controls = not GameConfig.show_touch_controls
 		set_touch_visible(GameConfig.show_touch_controls)
 	)
-	var btn_menu := Button.new(); btn_menu.text = "Return to Main Menu"; btn_menu.pressed.connect(func(): emit_signal("main_menu_pressed"))
-	_btn_restart_trip = Button.new(); _btn_restart_trip.text = "Restart Trip"; _btn_restart_trip.visible = false
+	var btn_menu := Button.new(); btn_menu.text = "Main menu"; btn_menu.pressed.connect(func(): emit_signal("main_menu_pressed"))
+	_btn_restart_trip = Button.new(); _btn_restart_trip.text = "Restart trip"; _btn_restart_trip.visible = false
 	_btn_restart_trip.pressed.connect(func(): emit_signal("restart_trip_pressed"))
 	pv.add_child(_btn_resume); pv.add_child(_btn_restart_trip); pv.add_child(btn_save); pv.add_child(btn_bgm); pv.add_child(btn_cust); pv.add_child(btn_remap); pv.add_child(btn_touch); pv.add_child(btn_menu)
 
 	var pad_legend := Label.new()
-	pad_legend.text = "Custom buttons & Key/Joy bindings save automatically!\nDefaults: WASD Move · Shift Sprint · Space Jump · E Climb · Z Sit · J Fire"
+	pad_legend.text = "WASD: move  ·  Shift: run  ·  Space: jump\nE: climb  ·  Z: sit  ·  J: fire"
 	pad_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pad_legend.add_theme_font_size_override("font_size", 10)
+	pad_legend.add_theme_font_size_override("font_size", 13)
 	pad_legend.modulate = Color(0.76, 0.84, 0.86)
 	pv.add_child(pad_legend)
 
 	var attr := Label.new()
 	attr.text = "© OpenStreetMap contributors (ODbL)"
 	attr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	attr.add_theme_font_size_override("font_size", 10)
+	attr.add_theme_font_size_override("font_size", 12)
 	attr.modulate = Color(0.65, 0.72, 0.75)
 	pv.add_child(attr)
+
+	if GameConfig.is_phone:
+		_arrange_for_phone(root)
+	# Windows go above the controls, each on top of the one it is opened from
+	_dim = ColorRect.new()
+	_dim.color = Color(0.0, 0.02, 0.05, 0.62)
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.visible = false
+	root.add_child(_dim)
+	for window in [_editor_panel, _customize_bar, _chests_panel, _result_panel, _pause_panel, _bgm_panel, _remap_panel]:
+		window.move_to_front()
+	if not GameConfig.is_phone:
+		_dim.get_parent().move_child(_dim, _result_panel.get_index() - 1)
+	UiTheme.let_drag(root)
+
+
+## A phone keeps only what is needed while moving. Everything else is one tap away in the Menu.
+func _arrange_for_phone(root: Control) -> void:
+	for id in ["Tools", "Avatars"]:
+		root.get_node(id).visible = false
+	_explore_only.erase(root.get_node("Avatars"))
+	_explore_only.erase(_chests_btn)
+	_chests_btn.visible = false
+	_taxi_btn.visible = false
+	minimap.custom_minimum_size = Vector2(180, 180)
+	for b in _taxi_btn.get_parent().get_children():
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 56
+	_road_lbl.add_theme_font_size_override("font_size", 16)
+	_elev_lbl.add_theme_font_size_override("font_size", 14)
+	_mission_title.add_theme_font_size_override("font_size", 18)
+	_mission_detail.add_theme_font_size_override("font_size", 16)
+
+	var top := HBoxContainer.new()
+	top.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	top.offset_left = -246; top.offset_right = -14; top.offset_top = 14; top.offset_bottom = 78
+	root.add_child(top)
+	_cam_btn = _menu_button("Camera", func(): emit_signal("camera_pressed"))
+	top.add_child(_cam_btn)
+	top.add_child(_menu_button("Menu", func(): emit_signal("resume_pressed")))
+	_place(root.get_node("Gauge"), Control.PRESET_TOP_RIGHT, Rect2(-166, 88, 152, 84))
+	_speed_lbl.add_theme_font_size_override("font_size", 30)
+	_place(_wanted_lbl, Control.PRESET_TOP_RIGHT, Rect2(-190, 176, 176, 40))
+	_place(_caught_bar, Control.PRESET_TOP_RIGHT, Rect2(-174, 220, 160, 12))
+	_place(_switch_btn, Control.PRESET_TOP_RIGHT, Rect2(-126, 240, 112, 62))
+	_switch_btn.text = "SWITCH"
+	_place(_action_btn, Control.PRESET_CENTER_BOTTOM, Rect2(-105, -104, 210, 88))
+	_action_btn.add_theme_font_size_override("font_size", 19)
+
+	_place(_result_panel, Control.PRESET_CENTER, Rect2(-300, -120, 600, 240))
+	_result_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_result_lbl.add_theme_font_size_override("font_size", 19)
+	_place(_chests_panel, Control.PRESET_CENTER, Rect2(-330, -256, 660, 512))
+	_place(_editor_panel, Control.PRESET_CENTER_RIGHT, Rect2(-374, -256, 360, 512))
+	_place(_customize_bar, Control.PRESET_CENTER_TOP, Rect2(-466, 8, 932, 150))
+	for l in [_auth_status_lbl, _chest_list_lbl, _ed_sel_lbl, _ed_count_lbl, _cust_id_lbl]:
+		l.add_theme_font_size_override("font_size", 17)
+	_build_phone_menu()
+
+
+func _place(c: Control, preset: Control.LayoutPreset, r: Rect2) -> void:
+	c.set_anchors_preset(preset)
+	c.offset_left = r.position.x; c.offset_top = r.position.y
+	c.offset_right = r.end.x; c.offset_bottom = r.end.y
+
+
+func _menu_button(text: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(on_press)
+	return b
+
+
+func _build_phone_menu() -> void:
+	for c in _pause_panel.get_children():
+		_pause_panel.remove_child(c)
+		c.queue_free()
+	_place(_pause_panel, Control.PRESET_CENTER, Rect2(-440, -256, 880, 512))
+	_pause_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var v := _scroll_body(_pause_panel)
+	v.add_theme_constant_override("separation", 10)
+
+	# Closes the menu first, so the change can be seen
+	var tool := func(text: String, sig: Signal) -> Button:
+		return _menu_button(text, func():
+			resume_pressed.emit()
+			sig.emit()
+		)
+	var first := HBoxContainer.new()
+	_btn_resume = _menu_button("Resume", func(): resume_pressed.emit())
+	_btn_resume.modulate = Color(1.0, 0.88, 0.45)
+	_btn_restart_trip = _menu_button("Restart trip", func(): restart_trip_pressed.emit())
+	_btn_restart_trip.visible = false
+	for b in [_btn_resume, _btn_restart_trip, _menu_button("Main menu", func(): main_menu_pressed.emit())]:
+		first.add_child(b)
+	v.add_child(first)
+
+	var grid := GridContainer.new()
+	grid.columns = 4
+	v.add_child(grid)
+	var music := _menu_button("♪ Music", func(): _bgm_panel.open_panel())
+	var explore: Array[Control] = [
+		tool.call("Drive a taxi trip", taxi_pressed), tool.call("Chests", chests_pressed),
+		tool.call("Bird's-eye view", bird_eye_pressed), tool.call("Place names", labels_pressed),
+		tool.call("Build", build_mode_pressed), tool.call("Change time", time_pressed),
+		tool.call("Change weather", weather_pressed),
+	]
+	var move := _menu_button("Move buttons", func():
+		resume_pressed.emit()
+		set_customize_mode(true)
+	)
+	for b in [tool.call("Back on the road", reset_pressed), music, tool.call("Save", save_pressed), move]:
+		grid.add_child(b)
+	for b in explore:
+		grid.add_child(b)
+	_explore_only.append_array(explore)
+	if GameConfig.gamepad_connected:
+		grid.add_child(_menu_button("Gamepad", func(): _remap_panel.open_panel()))
+
+	var who := HBoxContainer.new()
+	v.add_child(who)
+	_explore_only.append(who)
+	var who_lbl := Label.new()
+	who_lbl.text = "Play as"
+	who.add_child(who_lbl)
+	_avatar_btns.clear()
+	for i in range(5):
+		var b := _menu_button(["Car", "Man", "Dog", "Cat", "Eagle"][i], func():
+			resume_pressed.emit()
+			avatar_selected.emit(i)
+		)
+		who.add_child(b)
+		_avatar_btns.append(b)
+	var credit := Label.new()
+	credit.text = "© OpenStreetMap contributors (ODbL)"
+	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	credit.add_theme_font_size_override("font_size", 13)
+	credit.modulate = Color(0.65, 0.72, 0.75)
+	v.add_child(credit)
+
+
+## A column inside a panel that can be scrolled when the screen is too low for it.
+func _scroll_body(panel: PanelContainer) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 6)
+	scroll.add_child(v)
+	return v
+
+
+## Makes a centred window as tall as its content, up to the height of a phone screen.
+func _fit_height(panel: PanelContainer) -> void:
+	var body: Control = panel.get_child(0).get_child(0)
+	var half := minf(256.0, body.get_combined_minimum_size().y * 0.5 + 12.0)
+	panel.offset_top = -half
+	panel.offset_bottom = half
+
+
+func _title_row(title: Label, on_close: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(on_close)
+	row.add_child(close)
+	return row
 
 
 ## A joystick in the bottom left corner, with a small caption above it.
@@ -1104,15 +1311,17 @@ func _make_stick(parent: Control, caption: String, accent: Color) -> TouchStick:
 	var stick := TouchStick.new()
 	stick.accent = accent
 	stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	stick.offset_left = 26; stick.offset_right = 216; stick.offset_top = -212; stick.offset_bottom = -22
+	var side := 224.0 if GameConfig.is_phone else 190.0
+	stick.offset_left = 26; stick.offset_right = 26 + side; stick.offset_top = -22 - side; stick.offset_bottom = -22
 	parent.add_child(stick)
 	var lbl := Label.new()
 	lbl.name = "Caption"
+	lbl.visible = not GameConfig.is_phone
 	lbl.text = caption
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	lbl.offset_top = -20; lbl.offset_bottom = -2
-	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_font_size_override("font_size", 13)
 	lbl.modulate = accent
 	stick.add_child(lbl)
 	return stick
@@ -1129,12 +1338,14 @@ func set_customize_mode(on: bool) -> void:
 	if not on:
 		_selected_btn_id = ""
 	else:
-		show_toast("Drag buttons to move · Tap a button to resize, rename, or assign action")
+		show_toast("Tap a button to change its size, name or action")
 
 
 func _create_custom_btn(btn_id: String, parent: Control, anchor_preset: int, base_rect: Rect2, default_action: String, default_label: String, bg: Color) -> Button:
 	var cfg := ControlsManager.get_button_config(btn_id, default_action, default_label)
 	var b := _make_pad_btn(String(cfg["label"]), bg, Vector2(36, 32))
+	if GameConfig.is_phone:
+		base_rect = PHONE_RECTS.get(btn_id, base_rect)
 	b.name = "Btn_" + btn_id
 	b.set_anchors_preset(anchor_preset)
 	parent.add_child(b)
@@ -1228,7 +1439,7 @@ func _select_custom_btn(btn_id: String) -> void:
 		return
 	var e: Dictionary = _custom_btn_registry[btn_id]
 	_cust_ignore_ui = true
-	_cust_id_lbl.text = "EDITING: %s" % btn_id.to_upper()
+	_cust_id_lbl.text = "Editing: %s" % String((e["btn"] as Button).text).replace("\n", " ")
 	_cust_label_edit.text = String((e["btn"] as Button).text)
 	_cust_scale_slider.value = float(e["scale"])
 	_cust_alpha_slider.value = float(e["opacity"])
@@ -1322,7 +1533,7 @@ func _dispatch_custom_action(action_id: String, pressed: bool) -> void:
 			if pressed and _is_car_mode and _vehicle:
 				_hb_active = not _hb_active
 				_vehicle.touch_handbrake = _hb_active
-				show_toast("Handbrake ON" if _hb_active else "Handbrake OFF")
+				show_toast("Handbrake on" if _hb_active else "Handbrake off")
 		"avatar_sprint":
 			if _avatar: _avatar.touch_sprint = pressed
 		"avatar_jump":
@@ -1386,22 +1597,24 @@ func toggle_bgm_panel() -> void:
 
 func _style_pad_btn(b: Button, bg: Color, edit_mode: bool, selected: bool) -> void:
 	var sb := StyleBoxFlat.new()
+	sb.set_content_margin_all(2)
 	sb.bg_color = Color(bg.r, bg.g, bg.b, 0.88)
 	sb.border_color = Color(1.0, 0.90, 0.25, 1.0) if selected else (Color(0.32, 0.92, 1.0, 0.92) if edit_mode else Color(0.95, 0.88, 0.62, 0.62))
 	sb.set_border_width_all(3 if selected else (2 if edit_mode else 1))
 	sb.set_corner_radius_all(8)
 	var sb_h := sb.duplicate() as StyleBoxFlat
-	sb_h.bg_color = Color(minf(1.0, bg.r + 0.14), minf(1.0, bg.g + 0.14), minf(1.0, bg.b + 0.14), 0.96)
+	sb_h.bg_color = Color(bg.lightened(0.35), 0.98)
 	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", sb_h)
+	b.add_theme_stylebox_override("hover", sb if GameConfig.is_phone else sb_h)
 	b.add_theme_stylebox_override("pressed", sb_h)
-	b.add_theme_color_override("font_color", Color(0.98, 0.98, 0.98))
+	for state in ["font_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(state, Color(0.98, 0.98, 0.98))
 
 
 func _make_pad_btn(lbl: String, bg: Color, min_sz: Vector2) -> Button:
 	var b := Button.new()
 	b.text = lbl
 	b.custom_minimum_size = min_sz
-	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_font_size_override("font_size", 17 if GameConfig.is_phone else 13)
 	_style_pad_btn(b, bg, false, false)
 	return b

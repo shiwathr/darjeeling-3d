@@ -30,6 +30,9 @@ func _run_all() -> void:
 	_assert(db.landmarks.size() >= 10, "WorldDatabase loaded >=10 real landmarks (%d)" % db.landmarks.size())
 	_assert(db.minimap_roads.size() > 100, "WorldDatabase loaded minimap roads (%d)" % db.minimap_roads.size())
 
+	_check_text()
+	await _check_phone_layout(root.get_node_or_null("GameConfig"))
+
 	# 2. A* RoutePlanner verification between real Darjeeling landmarks
 	var rp = root.get_node_or_null("RoutePlanner")
 	var lm0: Dictionary = db.landmarks[0]
@@ -699,6 +702,88 @@ func _check_story() -> void:
 	save.save_settings()
 	cfg.current_mode = 0
 	world.queue_free()
+	await process_frame
+
+
+## Every character the player can read must exist in the game's own fonts, because a browser has no others.
+func _check_text() -> void:
+	var font: Font = ThemeDB.fallback_font
+	var missing := {}
+	var files: Array = []
+	var dirs := ["res://scripts", "res://data"]
+	while not dirs.is_empty():
+		var d: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at(d):
+			if sub != "chunks":
+				dirs.append(d + "/" + sub)
+		for f in DirAccess.get_files_at(d):
+			if f.ends_with(".gd") or f.ends_with(".json"):
+				files.append(d + "/" + f)
+	for f in files:
+		for line in FileAccess.get_file_as_string(f).split("\n"):
+			if line.strip_edges().begins_with("#"):
+				continue
+			for ch in line:
+				if ch.unicode_at(0) > 126 and not font.has_char(ch.unicode_at(0)):
+					missing[ch] = f.get_file()
+	_assert(files.size() > 30 and missing.is_empty(), "The fonts can draw every character in the game %s" % missing)
+
+
+func _visible_buttons(node: Node, out: Array) -> void:
+	for c in node.get_children():
+		if (c is CanvasItem or c is CanvasLayer) and not c.visible:
+			continue
+		if c is BaseButton:
+			out.append(c)
+		_visible_buttons(c, out)
+
+
+## On a phone, buttons must be large enough for a thumb, on the screen and clear of each other.
+func _check_phone_layout(cfg) -> void:
+	var was_phone: bool = cfg.is_phone
+	var was_touch: bool = cfg.show_touch_controls
+	var was_size := root.size
+	cfg.is_phone = true
+	cfg.show_touch_controls = true
+	root.size = Vector2i(1500, 684)  # An iPhone held sideways, two pixels for each point
+	cfg.apply_ui_scale(false)
+	var hud = load("res://scripts/ui/hud.gd").new()
+	root.add_child(hud)
+	hud.set_taxi_layout(false)
+	var view := Rect2(Vector2.ZERO, root.get_visible_rect().size)
+	var point: float = view.size.y / 342.0
+	var bad: Array = []
+	for screen in ["car", "walk", "eagle", "menu", "choice"]:
+		hud._is_car_mode = screen == "car"
+		hud._is_eagle_mode = screen == "eagle"
+		hud.set_touch_visible(true)
+		hud.set_paused(screen == "menu")
+		if screen == "choice":
+			hud.show_choice({"ask": ["Question?", "Question?"], "options": [{"label": "One"}, {"label": "Two"}]})
+		await process_frame
+		await process_frame
+		var top: Node = hud._pause_panel if screen == "menu" else (hud._result_panel if screen == "choice" else hud)
+		var list: Array = []
+		_visible_buttons(top, list)
+		if list.size() < 2:
+			bad.append("%s: no buttons" % screen)
+		for i in range(list.size()):
+			var b: Rect2 = list[i].get_global_rect()
+			if minf(b.size.x, b.size.y) < 35.0 * point:
+				bad.append("%s: %s is too small" % [screen, list[i].text])
+			if not view.grow(1.0).encloses(b):
+				bad.append("%s: %s is off the screen" % [screen, list[i].text])
+			if list[i].text.contains("["):
+				bad.append("%s: %s shows a key" % [screen, list[i].text])
+			for j in range(i):
+				if b.grow(-1.0).intersects(list[j].get_global_rect()):
+					bad.append("%s: %s covers %s" % [screen, list[i].text, list[j].text])
+	_assert(bad.is_empty(), "Phone buttons are large, on the screen and never overlap %s" % [bad])
+	hud.queue_free()
+	cfg.is_phone = was_phone
+	cfg.show_touch_controls = was_touch
+	root.size = was_size
+	cfg.apply_ui_scale(false)
 	await process_frame
 
 

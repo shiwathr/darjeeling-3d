@@ -40,7 +40,7 @@ func _ready() -> void:
 	layer.add_child(_shade)
 	_title = _label(layer, 38, 0.30, 0.70)
 	_title.modulate = Color(0.98, 0.84, 0.42)
-	var skip := _label(layer, 13, 0.0, BAR_SHARE)
+	var skip := _label(layer, 18, 0.0, BAR_SHARE)
 	skip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	skip.text = "Tap to skip"
 	skip.modulate = Color(1, 1, 1, 0.6)

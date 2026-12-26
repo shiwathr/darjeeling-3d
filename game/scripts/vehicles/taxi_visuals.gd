@@ -128,15 +128,17 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 	_add_box("TaxiSign", Vector3(0.46, 0.13, 0.18), Vector3(0.0, 1.72, 0.28), taxi_sign_mat)
 	var sign_lbl := Label3D.new()
 	sign_lbl.text = "TAXI"
-	sign_lbl.font_size = 24
-	sign_lbl.pixel_size = 0.004
+	sign_lbl.font_size = 56
+	sign_lbl.pixel_size = 0.0021
+	sign_lbl.outline_size = 0
 	sign_lbl.modulate = Color(0.08, 0.08, 0.08)
 	sign_lbl.position = Vector3(0.0, 1.72, 0.375)
 	add_child(sign_lbl)
 	var sign_lbl_b := Label3D.new()
 	sign_lbl_b.text = "TAXI"
-	sign_lbl_b.font_size = 24
-	sign_lbl_b.pixel_size = 0.004
+	sign_lbl_b.font_size = 56
+	sign_lbl_b.pixel_size = 0.0021
+	sign_lbl_b.outline_size = 0
 	sign_lbl_b.modulate = Color(0.08, 0.08, 0.08)
 	sign_lbl_b.position = Vector3(0.0, 1.72, 0.185)
 	sign_lbl_b.rotation.y = PI

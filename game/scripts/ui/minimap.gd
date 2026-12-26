@@ -56,6 +56,7 @@ func _draw() -> void:
 	var px := player_pos.x
 	var pz := player_pos.z
 	var font := ThemeDB.fallback_font
+	var text_px := 13 if GameConfig.is_phone else 11
 
 	# 1. Draw real Darjeeling OSM road segments
 	var labeled_roads: Array = []
@@ -102,7 +103,7 @@ func _draw() -> void:
 		draw_polyline(rline, Color(0.20, 0.98, 0.52, 0.98), 3.2, false)
 
 	# 3. Draw real OSM place markers & decluttered place names (priority: Tier 1 > Tier 2 > Roads > Tier 3)
-	var used_boxes: Array[Rect2] = []
+	var used_boxes: Array[Rect2] = [Rect2(center - Vector2(12, 12), Vector2(24, 24))]  # Keep the player arrow clear
 	var place_src: Array = WorldDatabase.places if not WorldDatabase.places.is_empty() else WorldDatabase.landmarks
 	for pl in place_src:
 		var tier := int(pl.get("tier", 1))
@@ -117,16 +118,16 @@ func _draw() -> void:
 		var dot_r := 3.4 if tier == 1 else (2.4 if tier == 2 else 1.7)
 		draw_circle(mp, dot_r, dot_col)
 
-		if tier == 3 and zoom_m > 280.0:
+		if tier == 3 and zoom_m > 280.0 or tier == 2 and zoom_m > 600.0:
 			continue
 		var lbl_txt := String(pl.get("name", "")).strip_edges()
 		if lbl_txt == "":
 			continue
-		if lbl_txt.length() > 18:
-			lbl_txt = lbl_txt.left(17) + "…"
-		var fsize := 9 if tier == 1 else 8
-		var est_w := float(lbl_txt.length()) * (5.1 if tier == 1 else 4.5)
-		var box := Rect2(mp + Vector2(4, -9), Vector2(est_w, 12))
+		var text_w := font.get_string_size(lbl_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, text_px).x
+		var side := 6.0 if mp.x + text_w + 10.0 < size.x else -6.0 - text_w  # On the left when the right has no room
+		var box := Rect2(mp + Vector2(side, -text_px * 0.6), Vector2(text_w, text_px * 1.25))
+		if box.position.x < 4.0:
+			continue
 		if box.position.x + box.size.x > size.x - 4.0 or box.position.y < 14.0 or box.position.y + box.size.y > size.y - 4.0:
 			continue
 		var overlaps := false
@@ -134,20 +135,18 @@ func _draw() -> void:
 			if ub.intersects(box):
 				overlaps = true
 				break
-		if not overlaps and used_boxes.size() < 26:
+		if not overlaps and used_boxes.size() < 5:
 			used_boxes.append(box)
-			draw_string(font, mp + Vector2(5, 3), lbl_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.02, 0.03, 0.05, 0.95))
-			draw_string(font, mp + Vector2(4, 2), lbl_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(1.0, 0.94, 0.68) if tier == 1 else (Color(0.76, 1.0, 0.88) if tier == 2 else Color(0.94, 0.88, 0.82)))
+			_draw_name(font, Vector2(box.position.x, mp.y + text_px * 0.35), lbl_txt, text_px, Color(1.0, 0.94, 0.68) if tier == 1 else (Color(0.76, 1.0, 0.88) if tier == 2 else Color(0.94, 0.88, 0.82)))
 
 	# Draw decluttered major road names on minimap
 	for rl in labeled_roads:
-		if used_boxes.size() >= 30:
+		if used_boxes.size() >= 7:
 			break
 		var rtxt := String(rl["name"])
-		if rtxt.length() > 16:
-			rtxt = rtxt.left(15) + "…"
 		var rpos: Vector2 = rl["pos"]
-		var rbox := Rect2(rpos + Vector2(-24, -8), Vector2(float(rtxt.length()) * 4.4, 11))
+		var road_w := font.get_string_size(rtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, text_px).x
+		var rbox := Rect2(rpos + Vector2(-road_w * 0.5, -text_px * 0.6), Vector2(road_w, text_px * 1.25))
 		if rbox.position.x < 4.0 or rbox.position.x + rbox.size.x > size.x - 4.0 or rbox.position.y < 14.0 or rbox.position.y > size.y - 12.0:
 			continue
 		var ov := false
@@ -157,8 +156,7 @@ func _draw() -> void:
 				break
 		if not ov:
 			used_boxes.append(rbox)
-			draw_string(font, rpos + Vector2(1, 1), rtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.02, 0.03, 0.05, 0.95))
-			draw_string(font, rpos, rtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.70, 0.88, 1.0, 0.92))
+			_draw_name(font, Vector2(rbox.position.x, rpos.y + text_px * 0.35), rtxt, text_px, Color(0.70, 0.88, 1.0, 0.92))
 
 	# 4. Destination marker
 	if has_destination:
@@ -184,4 +182,9 @@ func _draw() -> void:
 
 	# 6. Compass N badge & scale readout
 	draw_string(font, Vector2(center.x - 4, 13), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.92, 0.56))
-	draw_string(font, Vector2(6, size.y - 5), "%dm" % int(round(zoom_m * 2.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.84, 0.90, 0.92, 0.82))
+	draw_string(font, Vector2(6, size.y - 5), "%d m" % int(round(zoom_m * 2.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.84, 0.90, 0.92, 0.82))
+
+
+func _draw_name(font: Font, at: Vector2, text: String, px: int, color: Color) -> void:
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 4, Color(0.02, 0.03, 0.05, 0.95))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)

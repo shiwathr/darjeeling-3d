@@ -20,7 +20,7 @@ const BUILTIN_TRACKS := [
 	{
 		"id": "darjeeling_dawn",
 		"title": "Darjeeling Dawn (Bansuri & Madal)",
-		"subtitle": "Built-in Nepali Folk · Bhupali · 92 BPM",
+		"subtitle": "Nepali folk · Bhupali",
 		"source": "builtin",
 		"bpm": 92.0,
 		"style": "dawn",
@@ -28,7 +28,7 @@ const BUILTIN_TRACKS := [
 	{
 		"id": "hill_cart_jhyaure",
 		"title": "Hill Cart Road (Jhyaure 6/8)",
-		"subtitle": "Built-in Nepali Folk · Jhyaure · 118 BPM",
+		"subtitle": "Nepali folk · Jhyaure",
 		"source": "builtin",
 		"bpm": 118.0,
 		"style": "jhyaure",
@@ -36,7 +36,7 @@ const BUILTIN_TRACKS := [
 	{
 		"id": "misty_chowrasta",
 		"title": "Misty Chowrasta (Evening Sarangi)",
-		"subtitle": "Built-in Nepali Folk · Pahadi · 74 BPM",
+		"subtitle": "Nepali folk · Pahadi",
 		"source": "builtin",
 		"bpm": 74.0,
 		"style": "sarangi",
@@ -44,7 +44,7 @@ const BUILTIN_TRACKS := [
 	{
 		"id": "ghoom_snow_calm",
 		"title": "Ghoom Ridge Snow (Mountain Calm)",
-		"subtitle": "Built-in Himalayan Calm · Chimes · 68 BPM",
+		"subtitle": "Himalayan calm · Chimes",
 		"source": "builtin",
 		"bpm": 68.0,
 		"style": "calm",

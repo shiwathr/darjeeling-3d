@@ -142,7 +142,8 @@ func _ready() -> void:
 	_install_fallback_fonts()
 
 	# In a phone browser "mobile" is not set, only web_android / web_ios.
-	is_phone = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	is_phone = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") \
+		or (OS.has_feature("web_macos") and DisplayServer.is_touchscreen_available())  # An iPad calls itself a Mac
 	if is_phone:
 		show_touch_controls = true
 		graphics_preset = GraphicsPreset.LOW
@@ -245,6 +246,14 @@ func get_weather_label() -> String:
 
 func emit_settings_changed() -> void:
 	emit_signal("settings_changed")
+
+
+var _key_hint := RegEx.create_from_string("\\s*\\[(TAB|[A-Z])\\]")
+
+
+## Removes keyboard hints such as "[E]" on a phone, which has no keys.
+func without_keys(text: String) -> String:
+	return _key_hint.sub(text, "", true) if is_phone else text
 
 
 ## Screens are laid out for 1080p. On a phone that makes buttons far too small to tap, so enlarge them.

@@ -169,15 +169,9 @@ func _build_chest_mesh(chest: Dictionary) -> Node3D:
 	beam.material_override = _beam_mat
 	root.add_child(beam)
 
-	var lbl := Label3D.new()
-	lbl.text = "CHEST: %s\n(%d pts)" % [String(chest.get("name", "Chest")), int(chest.get("rewardPoints", 100))]
-	lbl.position = Vector3(0.0, 2.5, 0.0)
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 42
-	lbl.outline_size = 10
-	lbl.pixel_size = 0.04
-	lbl.modulate = Color(1.0, 0.90, 0.32)
-	root.add_child(lbl)
+	# Trips and missions have their own signs to follow
+	if GameConfig.current_mode == GameConfig.GameMode.FREE_DRIVE:
+		root.add_child(PlaceLabelsOverlay.make_name("%s\n%d points" % [String(chest.get("name", "Chest")), int(chest.get("rewardPoints", 100))], Vector3(0.0, 2.5, 0.0), 2, Color(1.0, 0.90, 0.32)))
 	return root
 
 
@@ -203,14 +197,7 @@ func _build_peer_mesh(pname: String, av: String) -> Node3D:
 			_box(root, Vector3(0.46, 1.1, 0.30), Vector3(0, 0.75, 0), mat)
 			_box(root, Vector3(0.28, 0.28, 0.28), Vector3(0, 1.48, 0), mat)
 
-	var lbl := Label3D.new()
-	lbl.text = "%s (%s)" % [pname, av.capitalize()]
-	lbl.position = Vector3(0.0, 2.4, 0.0)
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = 38
-	lbl.outline_size = 8
-	lbl.pixel_size = 0.036
-	lbl.modulate = Color(0.56, 0.96, 1.0)
+	var lbl := PlaceLabelsOverlay.make_name(pname, Vector3(0.0, 2.4, 0.0), 2, Color(0.56, 0.96, 1.0))
 	root.add_child(lbl)
 	return root
 
