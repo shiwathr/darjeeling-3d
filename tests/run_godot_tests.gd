@@ -73,6 +73,14 @@ func _run_all() -> void:
 	_assert(world.vehicle != null, "PlayerTaxi spawned in world")
 
 	if world.vehicle != null:
+		# 5b. Default starting avatar is Eagle
+		var am = world.avatar_mgr
+		_assert(am != null and am.get_label() == "Eagle" and am.avatar.is_flying,
+			"Game starts as Eagle avatar soaring above Darjeeling")
+		am.switch_to(0)
+		await physics_frame
+		await physics_frame
+
 		# 6. Vehicle controls & physics check
 		var v = world.vehicle
 		var start_pos: Vector3 = v.global_position
@@ -227,7 +235,6 @@ func _run_all() -> void:
 		_assert(ed.delete_selected() and ed.get_building_count() == b_start, "WorldEditor deleted selected building cleanly")
 
 		# 16. Avatars (Car, Man, Dog, Cat, Eagle) & Skills
-		var am = world.avatar_mgr
 		for spec in [[1, "Man", "Sprint Leap"], [2, "Dog", "Bark & Sense"], [3, "Cat", "High Pounce"], [4, "Eagle", "Thermal Boost"]]:
 			am.switch_to(int(spec[0]))
 			_assert(am.get_label() == String(spec[1]) and am.get_skill_label() == String(spec[2]),

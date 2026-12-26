@@ -221,7 +221,12 @@ func _ready() -> void:
 	)
 
 	missions.setup(vehicle)
-	hud.show_toast("Welcome to Darjeeling (%s)" % vehicle.current_road_name)
+	if GameConfig.current_mode == GameConfig.GameMode.FREE_DRIVE:
+		avatar_mgr.switch_to(AvatarManager.AvatarType.EAGLE)
+		camera_rig.set_target(avatar_mgr.get_active_node(), true)
+		hud.show_toast("Soaring over %s as Eagle  |  X/Space: Thermal Boost, F/Q: Climb/Dive" % vehicle.current_road_name)
+	else:
+		hud.show_toast("Welcome to Darjeeling (%s)" % vehicle.current_road_name)
 
 
 func _toggle_bird_eye() -> void:

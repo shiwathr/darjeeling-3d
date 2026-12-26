@@ -23,6 +23,10 @@ signal save_pressed
 signal editor_save_pressed
 signal editor_export_pressed
 signal editor_action(action: String)
+signal chests_pressed
+signal google_auth_pressed
+signal owner_spawn_chest_pressed(chest_name: String, chest_hint: String, points: int)
+signal owner_seed_chests_pressed
 
 var _vehicle: VehicleBase
 var _avatar: AvatarController

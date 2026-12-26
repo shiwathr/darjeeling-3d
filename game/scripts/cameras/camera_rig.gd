@@ -58,10 +58,21 @@ func setup(target_node: Node3D, initial_mode: int = Mode.CHASE) -> void:
 	emit_signal("mode_changed", current_mode, get_mode_label())
 
 
-func set_target(target_node: Node3D) -> void:
+func set_target(target_node: Node3D, snap: bool = false) -> void:
 	target = target_node
 	if current_mode == Mode.BIRD_EYE:
 		_bird_pan = Vector3.ZERO
+	if snap and target != null:
+		var is_car := target is VehicleBody3D
+		var fwd := target.global_transform.basis.z.normalized()
+		var dist := chase_distance if is_car else maxf(3.8, chase_distance * 0.72)
+		var h := chase_height if is_car else 2.2
+		var pivot := target.global_position + Vector3(0.0, 1.5 if is_car else 1.0, 0.0)
+		_smooth_pos = pivot - fwd * dist + Vector3(0.0, h, 0.0)
+		_smooth_look = pivot + fwd * 3.5
+		if camera != null:
+			camera.global_position = _smooth_pos
+			camera.look_at(_smooth_look, Vector3.UP)
 
 
 func cycle_mode() -> int:
