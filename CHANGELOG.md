@@ -16,6 +16,7 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - Route guidance that follows the real road shape, with arrows on the road, and avoids doubling back at junctions.
 - Phones in a browser get larger buttons, lower graphics, less traffic and a "turn your phone" hint. Graphics also step down by themselves when the frame rate stays low.
 - An autopilot test that drives every trip with the real car physics.
+- A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
 - People in story missions could start talking before you reached them.

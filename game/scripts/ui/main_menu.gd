@@ -373,4 +373,20 @@ func _launch_story(index: int) -> void:
 func _launch(mode: GameConfig.GameMode, resume: bool) -> void:
 	GameConfig.current_mode = mode
 	GameConfig.resume_from_save = resume
+	_show_loading()
+	# Building the town freezes the picture, so wait until the loading screen is really on it
+	for i in range(2):
+		await get_tree().process_frame
 	get_tree().change_scene_to_file("res://scenes/world/world.tscn")
+
+
+func _show_loading() -> void:
+	var back := ColorRect.new()
+	back.color = Color(0.08, 0.13, 0.18)
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(back)
+	var text := _label("Loading Darjeeling...\nदार्जिलिङ लोड हुँदैछ...", 28, Color(0.98, 0.84, 0.42))
+	text.set_anchors_preset(Control.PRESET_FULL_RECT)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	back.add_child(text)
