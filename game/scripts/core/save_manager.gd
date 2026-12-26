@@ -20,6 +20,7 @@ var data: Dictionary = {
 	"graphics_chosen": false,
 	"spent_inr": 0,
 	"taxi_trips": {},
+	"story_done": 0,
 }
 
 
@@ -118,6 +119,21 @@ func record_trip(fare_inr: int) -> void:
 	data["trips_completed"] = int(data.get("trips_completed", 0)) + 1
 	data["total_fare_inr"] = int(data.get("total_fare_inr", 0)) + fare_inr
 	_write()
+
+
+## Replays pay too, but only a first finish opens the next mission.
+func record_story_mission(index: int, reward_inr: int) -> void:
+	data["story_done"] = maxi(int(data["story_done"]), index + 1)
+	data["total_fare_inr"] = int(data.get("total_fare_inr", 0)) + reward_inr
+	_write()
+
+
+## Takes what the player can afford and returns the amount.
+func pay_fine(amount_inr: int) -> int:
+	var paid := clampi(amount_inr, 0, maxi(0, get_wallet_inr()))
+	data["spent_inr"] = int(data.get("spent_inr", 0)) + paid
+	_write()
+	return paid
 
 
 func record_challenge_time(seconds: float) -> void:

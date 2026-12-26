@@ -9,6 +9,7 @@ enum GameMode {
 	TAXI,
 	CHALLENGE,
 	PARKING,
+	STORY,
 }
 
 enum GraphicsPreset {
@@ -34,6 +35,7 @@ enum WeatherPreset {
 var current_mode: GameMode = GameMode.FREE_DRIVE
 var resume_from_save: bool = false
 var taxi_trip_index: int = 0
+var story_mission_index: int = 0
 ## Phones and tablets, whether in the app or a browser
 var is_phone: bool = false
 var selected_vehicle_id: String = "taxi_hatchback"
@@ -209,6 +211,8 @@ func get_mode_label() -> String:
 			return "Challenge"
 		GameMode.PARKING:
 			return "Parking"
+		GameMode.STORY:
+			return "Story"
 	return "Free Drive"
 
 

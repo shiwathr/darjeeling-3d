@@ -10,6 +10,9 @@ var _horn_active: bool = false
 var _horn_phase_a: float = 0.0
 var _horn_phase_b: float = 0.0
 var _rain_level: float = 0.0
+var _siren_active: bool = false
+var _siren_phase: float = 0.0
+var _siren_time: float = 0.0
 var _audio_active: bool = false
 
 
@@ -38,6 +41,10 @@ func set_horn(active: bool) -> void:
 	_horn_active = active
 
 
+func set_siren(active: bool) -> void:
+	_siren_active = active
+
+
 func set_rain_level(level: float) -> void:
 	_rain_level = clampf(level, 0.0, 1.0)
 
@@ -57,8 +64,13 @@ func _process(_delta: float) -> void:
 			_horn_phase_a = fmod(_horn_phase_a + 415.0 / rate, 1.0)
 			_horn_phase_b = fmod(_horn_phase_b + 523.0 / rate, 1.0)
 			horn_sig = (sin(_horn_phase_a * TAU) + sin(_horn_phase_b * TAU)) * 0.18
+		var siren_sig := 0.0
+		if _siren_active:
+			_siren_time = fmod(_siren_time + 1.0 / rate, 1.4)
+			_siren_phase = fmod(_siren_phase + (620.0 if _siren_time < 0.7 else 470.0) / rate, 1.0)
+			siren_sig = sin(_siren_phase * TAU) * 0.07
 		var rain_sig := 0.0
 		if _rain_level > 0.01:
 			rain_sig = (randf() * 2.0 - 1.0) * 0.06 * _rain_level
-		var s := clampf((engine_sig + horn_sig + rain_sig) * vol, -0.85, 0.85)
+		var s := clampf((engine_sig + horn_sig + siren_sig + rain_sig) * vol, -0.85, 0.85)
 		_engine_pb.push_frame(Vector2(s, s))

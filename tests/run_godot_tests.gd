@@ -361,10 +361,9 @@ func _run_all() -> void:
 		av.toggle_sit()
 
 	await _check_taxi_game(world)
-
-	# Cleanup
 	world.queue_free()
 	await process_frame
+	await _check_story()
 
 	print("=== RESULT: %d PASSED, %d FAILED ===" % [_passed, _failures])
 	quit(0 if _failures == 0 else 1)
@@ -484,4 +483,131 @@ func _check_taxi_game(world) -> void:
 
 	save.data = saved
 	save.save_settings()
+	await process_frame
+
+
+func _check_story() -> void:
+	var save = root.get_node("SaveManager")
+	var cfg = root.get_node("GameConfig")
+	var saved: Dictionary = save.data.duplicate(true)
+	save.data["story_done"] = 0
+	save.data["total_fare_inr"] = 500
+	save.data["spent_inr"] = 0
+	var story_data = load("res://scripts/gameplay/story_missions.gd")
+	var stops: Array = load("res://scripts/gameplay/taxi_trips.gd").stop_ids()
+
+	var data_ok := true
+	for i in range(story_data.count()):
+		var m: Dictionary = story_data.get_mission(i)
+		data_ok = data_ok and stops.has(m["start"]) and int(m["reward_inr"]) > 0 and cfg.TimePreset.has(m["time"]) and cfg.WeatherPreset.has(m["weather"])
+		var lines: Array = m["intro"] + m["outro"]
+		for step in m["steps"]:
+			data_ok = data_ok and step["type"] in ["drive", "walk", "chase", "race", "lose_police"] and String(step["text"]) != ""
+			data_ok = data_ok and (step["type"] == "lose_police" or stops.has(step["to"]))
+			for key in ["npc", "who"]:
+				if step.has(key):
+					data_ok = data_ok and story_data.character(step[key]).has("name")
+			lines += step.get("lines", [])
+		for line in lines:
+			data_ok = data_ok and line.size() == 3 and story_data.character(line[0]).has("name") and line[1] != "" and line[2] != ""
+	_assert(story_data.count() == 5 and data_ok, "All 5 story missions have valid places, people and lines in both languages")
+	_assert(story_data.is_unlocked(0) and not story_data.is_unlocked(1), "Only the first mission is open at the start")
+
+	cfg.current_mode = 4
+	cfg.story_mission_index = 0
+	var world = (load("res://scenes/world/world.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	for i in range(8):
+		await physics_frame
+	var s = world.story
+	var v = world.vehicle
+	var av = world.avatar_mgr.avatar
+	_assert(s.is_on_foot() and s._npc != null and v.freeze, "The story starts on foot, with the taxi parked and Maya waiting")
+	_assert(world.chest_hunt.process_mode == Node.PROCESS_MODE_DISABLED, "Story mode sends no positions to Firebase")
+
+	# Getting in and out
+	av.global_position = v.global_position + Vector3(20, 1, 0)
+	s.press_action()
+	_assert(s.is_on_foot(), "A car out of reach can't be entered")
+	av.global_position = v.global_position + Vector3(1.8, 0.5, 0)
+	var parked_at: Vector3 = v.global_position
+	s.press_action()
+	_assert(not s.is_on_foot() and not v.freeze and v.global_position.distance_to(parked_at) < 0.1, "Getting in leaves the car where it is")
+	v.linear_velocity = Vector3(10, 0, 0)
+	s.press_action()
+	_assert(not s.is_on_foot(), "You can't step out of a moving car")
+	v.linear_velocity = Vector3.ZERO
+	s.press_action()
+	_assert(s.is_on_foot() and av.global_position.distance_to(v.global_position) < 3.0, "Getting out puts you beside the car")
+
+	# Taking someone else's car
+	s.enter_free_roam()
+	world.parked.set_physics_process(false)
+	world.life_mgr.set_process(false)
+	var walkers: Array = world.life_mgr._people.duplicate()
+	world.life_mgr._people.clear()
+	var at := Transform3D(Basis(), v.global_position + Vector3(0, 0, 9))
+	world.parked._add("sedan", Color.RED, at, "test_car", false)
+	av.global_position = at.origin + Vector3(1.8, 0.5, 0)
+	s.press_action()
+	_assert(not s.is_on_foot() and s._car_kind == "sedan" and v.global_position.distance_to(at.origin) < 0.1, "A parked car can be taken")
+	_assert(not world.parked.find_mine().is_empty() and s.own_car_position() != Vector3.INF, "Your own taxi waits where you left it, marked on the map")
+	_assert(world.police.stars == 0, "Nobody saw it, so the police aren't called")
+	var walker := Node3D.new()
+	world.add_child(walker)
+	walker.global_position = at.origin + Vector3(10, 0, 0)
+	world.life_mgr._people.append({"node": walker})
+	s.press_action()
+	world.parked._add("jeep", Color.BLUE, Transform3D(Basis(), at.origin + Vector3(0, 0, 9)), "test_car_2", false)
+	av.global_position = at.origin + Vector3(1.8, 0.5, 9)
+	s.press_action()
+	_assert(s._car_kind == "jeep" and world.police.stars == 1, "Taking a car in front of a witness brings the police")
+	world.life_mgr._people.clear()
+	walker.queue_free()
+	for w in walkers:
+		w["node"].queue_free()
+
+	# Hiding and getting caught
+	var p = world.police
+	p._been_seen = true
+	p._hidden_sec = p.hide_seconds() - 0.1
+	p._look(0.2)
+	_assert(p.stars == 0, "Staying out of sight long enough loses the police")
+	p.set_wanted(3)
+	p.add_star("more")
+	_assert(p.stars == 3, "The wanted level stops at 3 stars")
+	var clear_day: float = p.sight_range_m()
+	cfg.weather_preset = cfg.WeatherPreset.HEAVY_FOG
+	_assert(p.sight_range_m() < clear_day, "Fog makes it easier to hide")
+	s.start_mission(1)
+	p.set_wanted(2)
+	var fails: Array = []
+	s.mission_failed.connect(func(_i, why): fails.append(why))
+	var before: int = save.get_wallet_inr()
+	p._add_jeep(PackedVector3Array([v.global_position + Vector3(6, 0, 0), v.global_position + Vector3(7, 0, 0)]), -1)
+	v.linear_velocity = Vector3.ZERO
+	p._update_caught(3.1)
+	_assert(p.stars == 0 and fails.size() == 1 and save.get_wallet_inr() == before - 100, "Being caught fails the mission and costs a fine")
+	save.data["total_fare_inr"] = int(save.data["spent_inr"]) + 30
+	_assert(save.pay_fine(150) == 30 and save.get_wallet_inr() == 0, "A fine never takes more than you have")
+
+	save.record_story_mission(0, 200)
+	save.record_story_mission(0, 200)
+	_assert(story_data.finished() == 1 and story_data.is_unlocked(1) and save.get_wallet_inr() == 400, "Finishing a mission pays and opens the next one")
+
+	# A taxi trip as a side job, then back to town
+	s.enter_free_roam()
+	p.set_wanted(1)
+	world._start_taxi()
+	_assert(not world.missions.is_trip_active(), "A taxi trip can't be used to escape the police")
+	p.set_wanted(0)
+	world._start_taxi()
+	_assert(world.missions.is_trip_active() and s.state == 2 and s._car_kind == "taxi", "Taxi trips can be driven from story mode")
+	world.hud.free_roam_pressed.emit()
+	_assert(not world.missions.is_trip_active() and s.state == 0, "Leaving the trip returns to free roam")
+
+	save.data = saved
+	save.save_settings()
+	cfg.current_mode = 0
+	world.queue_free()
 	await process_frame

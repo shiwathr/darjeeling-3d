@@ -10,6 +10,8 @@ var zoom_m: float = 420.0  # visible half-extent in meters
 var route_points: PackedVector2Array = PackedVector2Array()
 var destination_xz: Vector2 = Vector2.ZERO
 var has_destination: bool = false
+var police_positions: Array = []
+var own_car_pos: Vector3 = Vector3.INF
 
 
 func _ready() -> void:
@@ -164,6 +166,11 @@ func _draw() -> void:
 		dp.x = clampf(dp.x, 8.0, size.x - 8.0)
 		dp.y = clampf(dp.y, 8.0, size.y - 8.0)
 		draw_circle(dp, 5.5, Color(0.18, 0.96, 0.48, 1.0))
+
+	if own_car_pos != Vector3.INF:
+		draw_rect(Rect2(_world_to_map(own_car_pos.x, own_car_pos.z, center, scale) - Vector2(4, 4), Vector2(8, 8)), Color(0.35, 0.65, 1.0))
+	for at in police_positions:
+		draw_circle(_world_to_map(at.x, at.z, center, scale), 4.5, Color(1.0, 0.2, 0.2))
 
 	# 5. Player direction arrow
 	var dir := Vector2(sin(player_yaw_rad), cos(player_yaw_rad)).normalized()

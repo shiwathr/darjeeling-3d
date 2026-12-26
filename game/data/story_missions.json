@@ -1,0 +1,72 @@
+{
+  "title": "Hill Town Stories",
+  "characters": {
+    "hero": {"name": "Kiran", "jacket": "24487a"},
+    "sister": {"name": "Maya", "jacket": "b8324a"},
+    "rival": {"name": "Dorje", "jacket": "d79a1e"},
+    "villain": {"name": "Bikram", "jacket": "2b2b30"},
+    "inspector": {"name": "Inspector Tamang", "jacket": "8a7748"}
+  },
+  "missions": [
+    {
+      "id": "home_again", "title": "Home Again", "start": "station", "on_foot": true, "npc": "sister",
+      "reward_inr": 200, "time": "DAY", "weather": "CLEAR",
+      "intro": [
+        ["sister", "Kiran! You are home at last. No time to rest, I need your help.", "किरण! बल्ल घर आइपुग्यौ। आराम गर्ने समय छैन, मलाई सहयोग चाहियो।"],
+        ["sister", "Take this tea to the Municipality. Your taxi is parked just there.", "यो चिया नगरपालिकामा पुर्‍याइदेऊ। तिम्रो ट्याक्सी त्यहीँ छ।"]
+      ],
+      "steps": [
+        {"type": "drive", "to": "municipality", "text": "Drive the tea to the Municipality"},
+        {"type": "walk", "to": "municipality", "npc": "inspector", "text": "Get out and hand over the tea"}
+      ],
+      "outro": [
+        ["inspector", "Your sister's tea? The best in town. But this box is not hers.", "तिम्री दिदीको चिया? सहरकै राम्रो। तर यो बाकस उनको होइन।"],
+        ["inspector", "Someone is swapping good tea for bad. Keep your eyes open.", "कसैले राम्रो चिया नराम्रोसँग साटिरहेको छ। आँखा खुला राख।"]
+      ]
+    },
+    {
+      "id": "the_swap", "title": "The Swap", "start": "municipality", "reward_inr": 300, "time": "DAY", "weather": "MISTY_FOG",
+      "intro": [["sister", "That jeep! He just took our tea boxes. Follow him, Kiran!", "त्यो जीप! उसले हाम्रो चियाको बाकस लग्यो। पछ्याऊ, किरण!"]],
+      "steps": [
+        {"type": "chase", "from": "municipality", "to": "pagoda", "who": "villain", "kind": "jeep", "color": "2b2b30", "speed_ms": 9.0, "text": "Stay close to the black jeep"}
+      ],
+      "outro": [
+        ["villain", "Fine, take your boxes! You don't know who you are playing with.", "ल, बाकस लैजाऊ! कोसँग खेल्दैछौ, तिमीलाई थाहा छैन।"],
+        ["hero", "His name is Bikram. This is bigger than one box of tea.", "उसको नाम विक्रम हो। कुरा एक बाकस चियाको मात्र होइन।"]
+      ]
+    },
+    {
+      "id": "zoo_road", "title": "Race to the Zoo", "start": "chowrasta", "reward_inr": 400, "time": "SUNSET", "weather": "CLEAR",
+      "intro": [["rival", "You want to know about Bikram? Beat me to the zoo and I will talk.", "विक्रमको बारेमा जान्न चाहन्छौ? चिडियाखानासम्म मलाई जित, अनि भन्छु।"]],
+      "steps": [
+        {"type": "race", "from": "chowrasta", "to": "zoo", "who": "rival", "kind": "hatch", "color": "d79a1e", "speed_ms": 8.0, "text": "Reach the zoo before Dorje"}
+      ],
+      "outro": [["rival", "Good driving! Bikram hides the real tea on Gandhi Road. Go early.", "राम्रो चलायौ! विक्रमले असली चिया गान्धी रोडमा लुकाउँछ। सबेरै जाऊ।"]]
+    },
+    {
+      "id": "set_up", "title": "Set Up", "start": "mahakal", "reward_inr": 500, "time": "SUNRISE", "weather": "MISTY_FOG",
+      "intro": [["sister", "The tea is in a store on Gandhi Road. Be quick, and be careful.", "चिया गान्धी रोडको गोदाममा छ। छिटो गर, तर होसियार।"]],
+      "steps": [
+        {"type": "drive", "to": "chowrasta", "text": "Collect the tea on Gandhi Road"},
+        {"type": "lose_police", "stars": 2, "text": "Lose the police",
+          "lines": [["villain", "Hello, police? The tea thief is on Gandhi Road. Driving a taxi.", "हेलो, प्रहरी? चिया चोर गान्धी रोडमा छ। ट्याक्सी चलाउँदैछ।"]]},
+        {"type": "drive", "to": "station", "text": "Take the tea to Maya at the station"}
+      ],
+      "outro": [["sister", "It is all here! Now we only need proof. Bikram leaves from Ghoom tonight.", "सबै यहीँ छ! अब प्रमाण मात्र चाहियो। विक्रम आज राति घुमबाट निस्कँदैछ।"]]
+    },
+    {
+      "id": "batasia", "title": "Night at Batasia", "start": "ghoom", "reward_inr": 800, "time": "NIGHT", "weather": "HEAVY_FOG",
+      "intro": [["hero", "There he is. He has the account book with him. Not this time, Bikram.", "ऊ त्यहाँ छ। हिसाबको खाता उसैसँग छ। यसपालि उम्कन पाउँदैनौ, विक्रम।"]],
+      "steps": [
+        {"type": "chase", "from": "ghoom", "to": "station", "who": "villain", "kind": "jeep", "color": "2b2b30", "speed_ms": 9.5, "stars": 1, "text": "Catch Bikram. The police still think it was you!"},
+        {"type": "lose_police", "stars": 2, "text": "You have the book. Lose the police"},
+        {"type": "drive", "to": "batasia", "text": "Drive to Batasia Loop"},
+        {"type": "walk", "to": "batasia", "npc": "inspector", "text": "Give the book to Inspector Tamang"}
+      ],
+      "outro": [
+        ["inspector", "So it was Bikram all along. I owe you an apology, Kiran.", "त्यसो भए सुरुदेखि नै विक्रम रहेछ। माफ गर, किरण।"],
+        ["sister", "Come home. The first cup is yours.", "घर आऊ। पहिलो कप तिम्रै हो।"]
+      ]
+    }
+  ]
+}

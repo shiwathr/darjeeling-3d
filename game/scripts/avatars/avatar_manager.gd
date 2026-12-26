@@ -69,7 +69,7 @@ func switch_to(new_type: int) -> int:
 		avatar.visible = false
 		avatar.set_physics_process(false)
 		vehicle.visible = true
-		vehicle.set_physics_process(true)
+		vehicle.set_parked(false)
 		vehicle.collision_layer = 8
 		var road_hit := WorldDatabase.get_nearest_road_point(cur_pos, true)
 		var target_pos := cur_pos + Vector3(0.0, 1.2, 0.0)
@@ -94,6 +94,45 @@ func switch_to(new_type: int) -> int:
 		emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), avatar)
 
 	return current_type
+
+
+## Story mode: step out beside the car, which stays parked where it is.
+func exit_vehicle() -> void:
+	current_type = AvatarType.MAN
+	vehicle.set_parked(true)
+	avatar.configure(current_type)
+	avatar.enter_story_mode()
+	var basis := vehicle.global_transform.basis
+	# The driver sits on the right. Use the other door when something is in the way.
+	var spot := _door_spot(-basis.x)
+	if spot == Vector3.INF:
+		spot = _door_spot(basis.x)
+	if spot == Vector3.INF:
+		spot = vehicle.global_position + Vector3(0.0, 2.2, 0.0)
+	avatar.global_position = spot
+	avatar.rotation = Vector3(0.0, atan2(basis.z.x, basis.z.z), 0.0)
+	avatar.velocity = Vector3.ZERO
+	avatar.visible = true
+	avatar.set_physics_process(true)
+	emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), avatar)
+
+
+func _door_spot(side: Vector3) -> Vector3:
+	var from := vehicle.global_position + Vector3(0.0, 1.0, 0.0)
+	var space := vehicle.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(from, from + side * 2.0, 4 | PathCar.LAYER)
+	return from + side * 1.55 if space.intersect_ray(ray).is_empty() else Vector3.INF
+
+
+## Story mode: get into the car without moving it.
+func enter_vehicle() -> void:
+	current_type = AvatarType.CAR
+	avatar.visible = false
+	avatar.set_physics_process(false)
+	avatar.stop_input()
+	avatar.global_position = vehicle.global_position + Vector3(0.0, -50.0, 0.0)
+	vehicle.set_parked(false)
+	emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), vehicle)
 
 
 func trigger_active_skill() -> bool:

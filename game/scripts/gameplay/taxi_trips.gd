@@ -30,6 +30,11 @@ static func get_trip(index: int) -> Dictionary:
 	return _trips[clampi(index, 0, _trips.size() - 1)]
 
 
+static func stop_ids() -> Array:
+	_ensure_loaded()
+	return _stops.keys()
+
+
 static func stop_name(stop_id: String) -> String:
 	_ensure_loaded()
 	return String(_stops[stop_id]["name"])

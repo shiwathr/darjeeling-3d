@@ -3,6 +3,9 @@ extends Node3D
 ## Extensible road-graph AI traffic manager for Darjeeling Town.
 ## Spawns lightweight cars/taxis/jeeps that follow actual road graph connectivity.
 
+const LANE_M := 1.3
+const SQUEEZE_PAST_SEC := 4.0
+
 var _target: Node3D
 var _agents: Array[Dictionary] = []
 var _spawn_timer: float = 0.0
@@ -19,6 +22,10 @@ func setup(player: Node3D) -> void:
 	_target = player
 
 
+func set_target(node: Node3D) -> void:
+	_target = node
+
+
 func _process(delta: float) -> void:
 	if _target == null or not GameConfig.traffic_enabled or not WorldDatabase.is_loaded:
 		return
@@ -32,27 +39,20 @@ func _process(delta: float) -> void:
 	var to_remove: Array[int] = []
 	for i in range(_agents.size()):
 		var ag := _agents[i]
-		var node: Node3D = ag["node"]
-		var target_pos: Vector3 = ag["to_pos"]
-		var spd: float = float(ag["speed"])
-
-		# Simple collision avoidance near player vehicle
-		if node.global_position.distance_to(ppos) < 8.5:
-			continue
-
-		var to_vec := target_pos - node.global_position
-		var dist := to_vec.length()
-		if dist < 2.2:
-			var path: PackedVector3Array = ag["path"]
-			ag["path_i"] = int(ag["path_i"]) + 1
-			if int(ag["path_i"]) < path.size():
-				ag["to_pos"] = path[ag["path_i"]]
-			else:
-				_advance_agent(ag)
-		else:
-			var dir := to_vec / dist
-			node.global_position += dir * spd * delta
-			node.look_at(node.global_position + dir, Vector3.UP)
+		var node: PathCar = ag["node"]
+		var to_player := ppos - node.global_position
+		# Wait for a player in front, but not for one behind
+		if to_player.length() < 8.5 and to_player.dot(node.global_transform.basis.z) > 0.0:
+			ag["waited"] = float(ag["waited"]) + delta
+			if float(ag["waited"]) < SQUEEZE_PAST_SEC:
+				continue
+			node.collision_layer = 0  # Blocked on a narrow road: let both of them through
+		elif float(ag["waited"]) > 0.0 and to_player.length() > 12.0:
+			ag["waited"] = 0.0
+			node.collision_layer = PathCar.LAYER if GameConfig.current_mode == GameConfig.GameMode.STORY else 0
+		if node.at_end():
+			_advance_agent(ag)
+		node.drive(float(ag["speed"]) * delta, delta)
 
 		if node.global_position.distance_to(ppos) > 360.0:
 			to_remove.append(i)
@@ -87,17 +87,14 @@ func _maintain_traffic() -> void:
 			continue
 		var edge: Dictionary = nbs[randi() % nbs.size()]
 		var next_id := String(edge["to"])
-		var path := _lane_path(edge["pts"])
-		var mesh_node := _create_traffic_mesh(randi() % _car_colors.size())
-		mesh_node.position = pos
-		add_child(mesh_node)
+		var car := _create_traffic_car()
+		add_child(car)
+		car.set_path(offset_path(edge["pts"], LANE_M))
 		_agents.append({
-			"node": mesh_node,
+			"node": car,
 			"prev_id": nid,
 			"curr_id": next_id,
-			"path": path,
-			"path_i": 0,
-			"to_pos": path[0],
+			"waited": 0.0,
 			"speed": randf_range(5.5, 9.5),
 		})
 		break
@@ -116,40 +113,23 @@ func _advance_agent(ag: Dictionary) -> void:
 	var edge: Dictionary = choices[randi() % choices.size()] if not choices.is_empty() else nbs[0]
 	ag["prev_id"] = curr
 	ag["curr_id"] = String(edge["to"])
-	ag["path"] = _lane_path(edge["pts"])
-	ag["path_i"] = 0
-	ag["to_pos"] = ag["path"][0]
+	ag["node"].path = offset_path(edge["pts"], LANE_M)
+	ag["node"].path_i = 0
 
 
-## Follow the real road shape, keeping to the left lane as in India.
-func _lane_path(pts: PackedVector3Array) -> PackedVector3Array:
+## The road shape moved sideways (positive is left), at the height of the road surface. India drives on the left.
+static func offset_path(pts: PackedVector3Array, left_m: float) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for i in range(pts.size()):
 		var dir := pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
 		var left := Vector3(dir.z, 0.0, -dir.x).normalized()
-		out.append(pts[i] + left * 1.3 + Vector3(0.0, 0.72, 0.0))
+		out.append(pts[i] + left * left_m + Vector3(0.0, RoadBuilder.ROAD_DECK_OFFSET_M, 0.0))
 	return out
 
 
-func _create_traffic_mesh(color_idx: int) -> Node3D:
-	var holder := Node3D.new()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = _car_colors[color_idx % _car_colors.size()]
-	mat.roughness = 0.42
-	mat.metallic = 0.25
-
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(1.55, 0.65, 3.6)
-	body.mesh = bm
-	body.material_override = mat
-	holder.add_child(body)
-
-	var cab := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(1.38, 0.56, 2.0)
-	cab.mesh = cm
-	cab.position = Vector3(0.0, 0.55, -0.15)
-	cab.material_override = mat
-	holder.add_child(cab)
-	return holder
+## In story mode other cars are solid, so the player has to drive around them.
+func _create_traffic_car() -> PathCar:
+	var car := PathCar.create(["hatch", "sedan", "jeep"].pick_random(), _car_colors.pick_random())
+	if not GameConfig.current_mode == GameConfig.GameMode.STORY:
+		car.collision_layer = 0
+	return car

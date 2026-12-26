@@ -30,6 +30,11 @@ signal owner_seed_chests_pressed
 signal car_fire_pressed
 signal next_trip_pressed
 signal restart_trip_pressed
+signal action_pressed
+
+signal free_roam_pressed
+signal next_mission_pressed
+signal restart_mission_pressed
 
 var _vehicle: VehicleBase
 var _avatar: AvatarController
@@ -79,7 +84,14 @@ var _dialogue_timer: float = 0.0
 var _result_panel: PanelContainer
 var _result_title: Label
 var _result_lbl: Label
-var _btn_next_trip: Button
+var _result_btns: Array[Button] = []
+var _result_actions: Array = []
+var _story_hidden: Array[Control] = []  # Special skills, which an ordinary person does not have
+var _action_btn: Button
+var _wanted_lbl: Label
+var _caught_bar: ProgressBar
+var _wanted_hidden: bool = false
+var _blink_t: float = 0.0
 var _avatar_btns: Array[Button] = []
 var _ed_cat_btn: Button
 var _ed_floors_lbl: Label
@@ -242,10 +254,40 @@ func set_taxi_layout(on: bool) -> void:
 	_btn_restart_trip.visible = on
 
 
+func set_story_layout() -> void:
+	set_taxi_layout(true)
+	_btn_restart_trip.text = "Restart Mission"
+	_btn_sprint.text = "RUN"
+	_ctrl_badge_lbl.text = "WALK"
+	for c in _story_hidden:
+		c.visible = false
+
+
+## The get in / get out button. An empty text hides it.
+func set_action(text: String) -> void:
+	_action_btn.text = text
+	_action_btn.visible = text != ""
+
+
+func set_wanted(stars: int, hidden: bool) -> void:
+	_wanted_lbl.visible = stars > 0
+	_wanted_lbl.text = "★".repeat(stars) + "☆".repeat(PoliceManager.MAX_STARS - stars)
+	_wanted_hidden = hidden
+
+
+func set_caught(share: float) -> void:
+	_caught_bar.visible = share > 0.02
+	_caught_bar.value = share * 100.0
+
+
 func show_dialogue(who: String, text_en: String, text_ne: String) -> void:
 	_dialogue_lbl.text = "%s: %s\n%s" % [who, text_en, text_ne]
 	_dialogue_card.visible = true
 	_dialogue_timer = 8.0
+
+
+func is_trip_result_open() -> bool:
+	return _result_panel.visible
 
 
 func hide_trip_result() -> void:
@@ -259,10 +301,29 @@ func show_trip_result(index: int, result: Dictionary) -> void:
 		int(result["fare"]), int(result["tip"]), float(result["comfort"]),
 		"on time" if bool(result["on_time"]) else "late", int(result["total"]), SaveManager.get_wallet_inr(),
 	]
-	var next := TaxiTrips.next_index()
-	_btn_next_trip.text = "Next: %s" % String(TaxiTrips.get_trip(next)["title"])
+	var in_story := GameConfig.current_mode == GameConfig.GameMode.STORY
+	_show_result([
+		["Next: %s" % String(TaxiTrips.get_trip(TaxiTrips.next_index())["title"]), next_trip_pressed],
+		["Drive again", restart_trip_pressed],
+		["Back to town", free_roam_pressed] if in_story else ["Menu & Garage", main_menu_pressed],
+	])
+
+
+func show_story_result(title: String, text: String, actions: Array) -> void:
+	_result_title.text = title
+	_result_lbl.text = text
+	_show_result(actions)
+
+
+## Each action is a button label and the signal it sends. The first one is the large button.
+func _show_result(actions: Array) -> void:
+	_result_actions = actions
+	for i in range(_result_btns.size()):
+		_result_btns[i].visible = i < actions.size()
+		if i < actions.size():
+			_result_btns[i].text = String(actions[i][0])
 	_result_panel.visible = true
-	_btn_next_trip.grab_focus()
+	_result_btns[0].grab_focus()
 
 
 func show_toast(msg: String) -> void:
@@ -297,6 +358,10 @@ func _process(delta: float) -> void:
 		_dialogue_timer -= delta
 		if _dialogue_timer <= 0.0:
 			_dialogue_card.visible = false
+	if _wanted_lbl.visible:
+		_blink_t += delta
+		# Blinking stars mean the police have lost sight of you
+		_wanted_lbl.modulate.a = 1.0 if not _wanted_hidden or fmod(_blink_t, 0.7) < 0.4 else 0.25
 	if _follow_node != null and minimap != null:
 		var fwd := _follow_node.global_transform.basis.z
 		minimap.update_state(_follow_node.global_position, atan2(fwd.x, fwd.z))
@@ -659,20 +724,44 @@ func _build_ui() -> void:
 	_result_lbl.add_theme_font_size_override("font_size", 16)
 	_result_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rv.add_child(_result_lbl)
-	_btn_next_trip = Button.new()
-	_btn_next_trip.custom_minimum_size = Vector2(0, 46)
-	_btn_next_trip.pressed.connect(func(): emit_signal("next_trip_pressed"))
-	rv.add_child(_btn_next_trip)
+	for i in range(3):
+		var rb := Button.new()
+		rb.pressed.connect(func(): (_result_actions[i][1] as Signal).emit())
+		_result_btns.append(rb)
+	_result_btns[0].custom_minimum_size = Vector2(0, 46)
+	rv.add_child(_result_btns[0])
 	var r_row := HBoxContainer.new()
 	rv.add_child(r_row)
-	var r_retry := Button.new(); r_retry.text = "Drive again"
-	r_retry.pressed.connect(func(): emit_signal("restart_trip_pressed"))
-	var r_menu := Button.new(); r_menu.text = "Menu & Garage"
-	r_menu.pressed.connect(func(): emit_signal("main_menu_pressed"))
-	for b in [r_retry, r_menu]:
+	for b in [_result_btns[1], _result_btns[2]]:
 		b.custom_minimum_size = Vector2(0, 40)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r_row.add_child(b)
+
+	# --- STORY: WANTED STARS, CAUGHT METER AND GET IN / OUT ---
+	_wanted_lbl = Label.new()
+	_wanted_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_wanted_lbl.offset_left = -266; _wanted_lbl.offset_right = -14; _wanted_lbl.offset_top = 92
+	_wanted_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_wanted_lbl.add_theme_font_size_override("font_size", 34)
+	_wanted_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.22))
+	_wanted_lbl.add_theme_constant_override("outline_size", 6)
+	_wanted_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_wanted_lbl.visible = false
+	root.add_child(_wanted_lbl)
+	_caught_bar = ProgressBar.new()
+	_caught_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_caught_bar.offset_left = -174; _caught_bar.offset_right = -14; _caught_bar.offset_top = 142; _caught_bar.offset_bottom = 156
+	_caught_bar.show_percentage = false
+	_caught_bar.modulate = Color(1.0, 0.35, 0.3)
+	_caught_bar.visible = false
+	root.add_child(_caught_bar)
+	_action_btn = _make_pad_btn("", Color(0.60, 0.42, 0.06), Vector2(132, 58))
+	_action_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_action_btn.offset_left = -150; _action_btn.offset_right = -10; _action_btn.offset_top = -78; _action_btn.offset_bottom = -16
+	_action_btn.focus_mode = Control.FOCUS_NONE
+	_action_btn.visible = false
+	_action_btn.pressed.connect(func(): emit_signal("action_pressed"))
+	root.add_child(_action_btn)
 
 	# --- TOAST NOTIFICATION ---
 	_toast_lbl = Label.new()
@@ -740,6 +829,7 @@ func _build_ui() -> void:
 	var c_skill := _make_pad_btn("TURBO", Color(0.62, 0.46, 0.10), Vector2(76, 50))
 	c_skill.pressed.connect(func(): emit_signal("skill_pressed"))
 	_explore_only.append(c_fire)
+	_story_hidden.append(c_skill)
 	for b in [gas_btn, brk_btn, rev_btn, hb_btn, c_lights, c_horn, c_fire, c_skill]:
 		crg.add_child(b)
 
@@ -815,6 +905,7 @@ func _build_ui() -> void:
 
 	for b in [_btn_sprint, _btn_jump, _btn_climb, _btn_sit, _btn_fire, av_skill_btn]:
 		arg.add_child(b)
+	_story_hidden.append_array([_btn_climb, _btn_sit, _btn_fire, av_skill_btn])
 
 	# Extra Eagle Altitude Pad right above the Avatar Action Pad
 	_touch_eagle_alt = Control.new()
