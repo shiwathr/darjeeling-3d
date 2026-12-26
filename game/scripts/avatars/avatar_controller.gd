@@ -29,6 +29,11 @@ var touch_sprint: bool = false
 var touch_jump_pressed: bool = false
 var touch_climb: bool = false
 var is_sitting: bool = false
+## Story mode: an ordinary person who walks, runs and jumps, without special skills
+var is_ordinary: bool = false
+var _person: CharacterModel
+var _person_id: String = "aarav"
+var _person_look: Dictionary = {"jacket": "24487a"}
 
 ## Skill & fire runtime state
 var skill_name: String = "Sprint Leap"
@@ -79,6 +84,24 @@ func _ready() -> void:
 	configure(kind)
 
 
+func enter_story_mode() -> void:
+	is_ordinary = true
+	collision_mask |= 8 | PathCar.LAYER
+
+
+## Which of the story's leads the player is. Shown the next time they are on foot.
+func set_person(id: String, look: Dictionary) -> void:
+	_person_id = id
+	_person_look = look
+
+
+func stop_input() -> void:
+	touch_move = Vector2.ZERO
+	touch_sprint = false
+	touch_jump_pressed = false
+	touch_climb = false
+
+
 func get_kind_label() -> String:
 	match kind:
 		Kind.MAN:
@@ -98,6 +121,7 @@ func configure(new_kind: int) -> void:
 	touch_climb = false
 	touch_sprint = false
 	_limb_nodes.clear()
+	_person = null
 	_wing_l = null
 	_wing_r = null
 	_tail_node = null
@@ -118,7 +142,12 @@ func configure(new_kind: int) -> void:
 			skill_max_cooldown = 3.2
 			cap.radius = 0.34; cap.height = 1.72
 			if _col_shape: _col_shape.position = Vector3(0, 0.86, 0)
-			if _visual_root: _build_man(_visual_root)
+			if _visual_root:
+				if is_ordinary:
+					_person = CharacterModel.create(_person_id, Color(String(_person_look["jacket"])), _person_look)
+					_visual_root.add_child(_person)
+				else:
+					_build_man(_visual_root)
 		Kind.DOG:
 			move_speed = 9.0
 			jump_velocity = 7.2
@@ -286,11 +315,17 @@ func _physics_process(delta: float) -> void:
 	# Gather keyboard / gamepad / touch input
 	var fwd_in := Input.get_action_strength("throttle") - Input.get_action_strength("brake") + touch_move.y
 	var turn_in := Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right") - touch_move.x
+	if GameConfig.gamepad_connected:
+		var pad := Vector2(Input.get_joy_axis(GameConfig.gamepad_device_id, JOY_AXIS_LEFT_X), -Input.get_joy_axis(GameConfig.gamepad_device_id, JOY_AXIS_LEFT_Y))
+		if pad.length() > 0.2:
+			var walk := TouchStick.to_walk(pad.limit_length(1.0))
+			fwd_in += walk.y
+			turn_in = -walk.x  # The stick's sideways part is already in steer_left and steer_right
 	fwd_in = clampf(fwd_in, -1.0, 1.0)
 	turn_in = clampf(turn_in, -1.0, 1.0)
 
 	var is_sprinting := touch_sprint or Input.is_key_pressed(KEY_SHIFT)
-	var is_climbing := touch_climb or Input.is_key_pressed(KEY_E)
+	var is_climbing := (touch_climb or Input.is_key_pressed(KEY_E)) and not is_ordinary
 
 	if absf(fwd_in) > 0.15 or is_climbing or is_sprinting:
 		is_sitting = false
@@ -300,7 +335,10 @@ func _physics_process(delta: float) -> void:
 		trigger_jump()
 	if Input.is_action_just_pressed("handbrake") or touch_skill_pressed:
 		touch_skill_pressed = false
-		trigger_skill()
+		if is_ordinary:
+			trigger_jump()
+		else:
+			trigger_skill()
 
 	# Smooth turning around Y (yaw)
 	var turn_rate := 2.9 if kind != Kind.EAGLE else 2.2
@@ -371,6 +409,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _animate(delta: float, horiz_speed: float) -> void:
+	if _person != null:
+		_person.animate(horiz_speed, delta)
+		return
 	if is_flying:
 		_anim_phase += delta * (9.5 if _skill_boost_timer > 0.0 else 6.2)
 		var flap := sin(_anim_phase) * 0.55

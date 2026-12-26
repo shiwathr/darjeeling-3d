@@ -5,12 +5,20 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- On-screen joystick for walking and steering. A controller's left stick now walks too.
+- Story mode, "Shadows of the Hills", set in 1980: a narrated opening and the first three missions, played as Aarav, Maya and Karan. The story, places and dialogue are in `game/data/story_missions.json`.
+- Talking to people, hands-on jobs, film photographs, and choices the game remembers.
+- Switch between the three leads in free roam (`Tab` or the SWITCH button).
+- Get in and out of any parked car. Taking someone's car in front of a witness, or driving dangerously near people, brings the police.
+- Police with a wanted level of 1 to 3 stars. Break their line of sight to lose them; fog, night and going on foot make hiding easier.
+- Models placed in `game/assets/characters/` replace the simple figures without code changes.
 - Taxi game: ten story trips in English and Nepali, with comfort, stars, tips, a garage and a leaderboard. It is now the main menu's first choice.
 - Route guidance that follows the real road shape, with arrows on the road, and avoids doubling back at junctions.
 - Phones in a browser get larger buttons, lower graphics, less traffic and a "turn your phone" hint. Graphics also step down by themselves when the frame rate stays low.
 - An autopilot test that drives every trip with the real car physics.
 
 ### Fixed
+- People walked straight between junctions, through houses and below the road. They now keep to the edge of the road and jump clear of cars.
 - Road surfaces faced downwards: roads were invisible from above and cars drove on the ground beneath them.
 - Roads met at different heights at most junctions, by up to 10 m. They now join level.
 - Guardrails no longer block side roads, road shoulders are solid, and buildings that stood in a lane are left out.

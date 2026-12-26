@@ -10,6 +10,9 @@ var _horn_active: bool = false
 var _horn_phase_a: float = 0.0
 var _horn_phase_b: float = 0.0
 var _rain_level: float = 0.0
+var _siren_active: bool = false
+var _siren_phase: float = 0.0
+var _siren_time: float = 0.0
 var _audio_active: bool = false
 
 
@@ -38,8 +41,45 @@ func set_horn(active: bool) -> void:
 	_horn_active = active
 
 
+func set_siren(active: bool) -> void:
+	_siren_active = active
+
+
 func set_rain_level(level: float) -> void:
 	_rain_level = clampf(level, 0.0, 1.0)
+
+
+## Plays a short generated sound: "bell", "shutter" or "birds".
+func play_sound(id: String) -> void:
+	if not _audio_active:
+		return
+	var rate := 22050
+	var seconds: float = {"bell": 2.6, "shutter": 0.16, "birds": 2.4}[id]
+	var bytes := PackedByteArray()
+	bytes.resize(int(seconds * rate) * 2)
+	for i in range(int(seconds * rate)):
+		var t := float(i) / rate
+		var s := 0.0
+		match id:
+			"bell":
+				s = (sin(t * TAU * 392.0) * 0.5 + sin(t * TAU * 784.0 * 1.19) * 0.28 + sin(t * TAU * 1568.0) * 0.12) * exp(-t * 1.9)
+			"shutter":
+				s = randf_range(-1.0, 1.0) * (exp(-t * 90.0) + 0.7 * exp(-absf(t - 0.09) * 160.0))
+			"birds":
+				# Three short falling chirps, then two more
+				var c := fmod(t, 0.24)
+				var on := (t < 0.72 or (t > 1.3 and t < 1.78)) and c < 0.11
+				s = sin(TAU * (3400.0 * c - 5200.0 * c * c)) * sin(c / 0.11 * PI) * 0.35 if on else 0.0
+		bytes.encode_s16(i * 2, int(clampf(s * GameConfig.master_volume, -1.0, 1.0) * 15000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.data = bytes
+	var player := AudioStreamPlayer.new()
+	player.stream = wav
+	add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()
 
 
 func _process(_delta: float) -> void:
@@ -57,8 +97,13 @@ func _process(_delta: float) -> void:
 			_horn_phase_a = fmod(_horn_phase_a + 415.0 / rate, 1.0)
 			_horn_phase_b = fmod(_horn_phase_b + 523.0 / rate, 1.0)
 			horn_sig = (sin(_horn_phase_a * TAU) + sin(_horn_phase_b * TAU)) * 0.18
+		var siren_sig := 0.0
+		if _siren_active:
+			_siren_time = fmod(_siren_time + 1.0 / rate, 1.4)
+			_siren_phase = fmod(_siren_phase + (620.0 if _siren_time < 0.7 else 470.0) / rate, 1.0)
+			siren_sig = sin(_siren_phase * TAU) * 0.07
 		var rain_sig := 0.0
 		if _rain_level > 0.01:
 			rain_sig = (randf() * 2.0 - 1.0) * 0.06 * _rain_level
-		var s := clampf((engine_sig + horn_sig + rain_sig) * vol, -0.85, 0.85)
+		var s := clampf((engine_sig + horn_sig + siren_sig + rain_sig) * vol, -0.85, 0.85)
 		_engine_pb.push_frame(Vector2(s, s))

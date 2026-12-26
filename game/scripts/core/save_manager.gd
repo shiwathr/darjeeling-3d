@@ -20,6 +20,9 @@ var data: Dictionary = {
 	"graphics_chosen": false,
 	"spent_inr": 0,
 	"taxi_trips": {},
+	"story_finished": [],
+	"story_choices": {},
+	"story_bonds": {},
 }
 
 
@@ -118,6 +121,44 @@ func record_trip(fare_inr: int) -> void:
 	data["trips_completed"] = int(data.get("trips_completed", 0)) + 1
 	data["total_fare_inr"] = int(data.get("total_fare_inr", 0)) + fare_inr
 	_write()
+
+
+## Replays pay too, but only a first finish opens the next mission.
+func record_story_mission(id: String, reward_inr: int) -> void:
+	if not data["story_finished"].has(id):
+		data["story_finished"].append(id)
+	data["total_fare_inr"] = int(data.get("total_fare_inr", 0)) + reward_inr
+	_write()
+
+
+## Remembers a choice, and how it changes the way people feel about the leads.
+## Bonds are hidden values from 0 (hostile) to 100 (loyal), starting at 50. A replay replaces the old choice.
+func record_story_choice(choice: Dictionary, picked: Dictionary) -> void:
+	var id := String(choice["id"])
+	var before := String(data["story_choices"].get(id, ""))
+	for option in choice["options"]:
+		if String(option["id"]) == before:
+			_change_bonds(option.get("bonds", {}), -1.0)
+	data["story_choices"][id] = String(picked["id"])
+	_change_bonds(picked.get("bonds", {}), 1.0)
+	_write()
+
+
+func get_bond(pair: String) -> float:
+	return clampf(float(data["story_bonds"].get(pair, 50.0)), 0.0, 100.0)
+
+
+func _change_bonds(changes: Dictionary, times: float) -> void:
+	for pair in changes:
+		data["story_bonds"][pair] = float(data["story_bonds"].get(pair, 50.0)) + float(changes[pair]) * times
+
+
+## Takes what the player can afford and returns the amount.
+func pay_fine(amount_inr: int) -> int:
+	var paid := clampi(amount_inr, 0, maxi(0, get_wallet_inr()))
+	data["spent_inr"] = int(data.get("spent_inr", 0)) + paid
+	_write()
+	return paid
 
 
 func record_challenge_time(seconds: float) -> void:

@@ -10,6 +10,10 @@ var _eagles: Array[Dictionary] = []
 var _wind_timer: float = 0.0
 var _spawn_timer: float = 0.0
 var _anim_t: float = 0.0
+var _last_pos: Vector3 = Vector3.ZERO
+
+## People keep to the edge of the road
+const WALK_OFFSET_M := 2.5
 
 const JACKET_COLORS := [
 	Color(0.78, 0.22, 0.20),
@@ -28,6 +32,14 @@ func setup(player_node: Node3D) -> void:
 
 func set_target(player_node: Node3D) -> void:
 	_target = player_node
+
+
+func count_people_within(pos: Vector3, radius: float) -> int:
+	var n := 0
+	for p in _people:
+		if p["node"].global_position.distance_to(pos) < radius:
+			n += 1
+	return n
 
 
 func get_entity_counts() -> Dictionary:
@@ -51,26 +63,36 @@ func _process(delta: float) -> void:
 		_maintain_population()
 
 	var ppos := _target.global_position
+	var player_vel: Vector3 = (ppos - _last_pos) / maxf(delta, 0.001)
+	_last_pos = ppos
+	var player_speed := player_vel.length() if player_vel.length() < 60.0 else 0.0
 	var night_slow := 0.5 if GameConfig.time_preset == GameConfig.TimePreset.NIGHT else 1.0
 
 	# Move walking Darjeeling townfolk
 	for i in range(_people.size() - 1, -1, -1):
 		var p := _people[i]
 		var n: Node3D = p["node"]
-		var goal: Vector3 = p["to"]
 		var spd: float = float(p["speed"]) * night_slow
-		if n.global_position.distance_to(ppos) < 3.6:
-			continue  # Wait courteously for player vehicle/avatar
-		var to := goal - n.global_position
-		to.y = 0.0
-		var d := to.length()
-		if d < 1.8:
-			_pick_next_node(p, false)
+		var away := n.global_position - ppos
+		if away.length() < 5.0 and player_speed > 2.5:
+			# Jump clear of a car or a running player
+			var side := player_vel.cross(Vector3.UP).normalized()
+			n.position += side * signf(side.dot(away) + 0.001) * delta * 5.0
+			continue
+		if away.length() < 2.2:
+			continue  # Wait courteously for the player
+		var path: PackedVector3Array = p["path"]
+		var to := path[p["path_i"]] - n.global_position
+		if to.length() < 0.6:
+			p["path_i"] += 1
+			if p["path_i"] >= path.size():
+				_pick_next_node(p)
 		else:
-			var dir := to / d
+			var dir := to.normalized()
 			n.position += dir * spd * delta
-			n.position.y = WorldDatabase.get_ground_height(n.position.x, n.position.z) + 0.35 + absf(sin(_anim_t * 5.0 + float(p["phase"]))) * 0.06
 			n.rotation.y = atan2(dir.x, dir.z)
+			n.get_child(0).position.y = absf(sin(_anim_t * 5.0 + float(p["phase"]))) * 0.06
+
 		if n.global_position.distance_to(ppos) > 280.0:
 			n.queue_free()
 			_people.remove_at(i)
@@ -84,7 +106,7 @@ func _process(delta: float) -> void:
 		to.y = 0.0
 		var d := to.length()
 		if d < 1.8:
-			_pick_next_node(c, true)
+			_pick_next_node(c)
 		else:
 			var dir := to / d
 			n.position += dir * float(c["speed"]) * delta
@@ -141,7 +163,8 @@ func _try_spawn_walker(nodes: Dictionary, main_ids: Array, is_critter: bool) -> 
 		var nbs := RoutePlanner.get_neighbors(nid)
 		if nbs.is_empty():
 			continue
-		var next_id := String(nbs[randi() % nbs.size()]["to"])
+		var edge: Dictionary = nbs.pick_random()
+		var next_id := String(edge["to"])
 		var to_pos := RoutePlanner.get_node_pos(next_id)
 		var is_dog := randf() < 0.65
 		var mesh_n := _make_critter_mesh(is_dog) if is_critter else _make_person_mesh()
@@ -158,11 +181,14 @@ func _try_spawn_walker(nodes: Dictionary, main_ids: Array, is_critter: bool) -> 
 		if is_critter:
 			_critters.append(rec)
 		else:
+			rec["side"] = [-1.0, 1.0].pick_random()
+			_set_walk(rec, edge)
+			mesh_n.position = rec["path"][0]
 			_people.append(rec)
 		break
 
 
-func _pick_next_node(rec: Dictionary, _is_critter: bool) -> void:
+func _pick_next_node(rec: Dictionary) -> void:
 	var curr := String(rec["curr_id"])
 	var prev := String(rec["prev_id"])
 	var nbs := RoutePlanner.get_neighbors(curr)
@@ -171,11 +197,19 @@ func _pick_next_node(rec: Dictionary, _is_critter: bool) -> void:
 	var opts: Array = []
 	for e in nbs:
 		if String(e["to"]) != prev:
-			opts.append(String(e["to"]))
-	var next_id := String(opts[randi() % opts.size()]) if not opts.is_empty() else String(nbs[0]["to"])
+			opts.append(e)
+	var edge: Dictionary = opts.pick_random() if not opts.is_empty() else nbs[0]
+	var next_id := String(edge["to"])
 	rec["prev_id"] = curr
 	rec["curr_id"] = next_id
 	rec["to"] = RoutePlanner.get_node_pos(next_id) + Vector3(randf_range(-2.2, 2.2), 0.0, randf_range(-2.2, 2.2))
+	_set_walk(rec, edge)
+
+
+func _set_walk(rec: Dictionary, edge: Dictionary) -> void:
+	if rec.has("side"):
+		rec["path"] = TrafficManager.offset_path(edge["pts"], float(rec["side"]) * WALK_OFFSET_M)
+		rec["path_i"] = 0
 
 
 func _make_person_mesh() -> Node3D:
@@ -185,9 +219,11 @@ func _make_person_mesh() -> Node3D:
 	var smat := StandardMaterial3D.new(); smat.albedo_color = Color(0.76, 0.56, 0.42)
 	var pmat := StandardMaterial3D.new(); pmat.albedo_color = Color(0.16, 0.18, 0.22)
 
-	_add_box(root, Vector3(0.32, 0.68, 0.20), Vector3(0, 0.34, 0), pmat)
-	_add_box(root, Vector3(0.40, 0.56, 0.24), Vector3(0, 0.96, 0), jmat)
-	_add_box(root, Vector3(0.24, 0.26, 0.24), Vector3(0, 1.40, 0), smat)
+	var body := Node3D.new()
+	root.add_child(body)
+	_add_box(body, Vector3(0.32, 0.68, 0.20), Vector3(0, 0.34, 0), pmat)
+	_add_box(body, Vector3(0.40, 0.56, 0.24), Vector3(0, 0.96, 0), jmat)
+	_add_box(body, Vector3(0.24, 0.26, 0.24), Vector3(0, 1.40, 0), smat)
 	return root
 
 

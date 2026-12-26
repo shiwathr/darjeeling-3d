@@ -30,6 +30,13 @@ signal owner_seed_chests_pressed
 signal car_fire_pressed
 signal next_trip_pressed
 signal restart_trip_pressed
+signal action_pressed
+signal choice_made(option: int)
+signal switch_pressed
+
+signal free_roam_pressed
+signal next_mission_pressed
+signal restart_mission_pressed
 
 var _vehicle: VehicleBase
 var _avatar: AvatarController
@@ -79,7 +86,17 @@ var _dialogue_timer: float = 0.0
 var _result_panel: PanelContainer
 var _result_title: Label
 var _result_lbl: Label
-var _btn_next_trip: Button
+var _result_btns: Array[Button] = []
+var _result_actions: Array = []
+var _story_hidden: Array[Control] = []  # Special skills, which an ordinary person does not have
+var _action_btn: Button
+var _switch_btn: Button
+var _title_card: Label
+var _flash: ColorRect
+var _wanted_lbl: Label
+var _caught_bar: ProgressBar
+var _wanted_hidden: bool = false
+var _blink_t: float = 0.0
 var _avatar_btns: Array[Button] = []
 var _ed_cat_btn: Button
 var _ed_floors_lbl: Label
@@ -242,10 +259,41 @@ func set_taxi_layout(on: bool) -> void:
 	_btn_restart_trip.visible = on
 
 
+func set_story_layout() -> void:
+	set_taxi_layout(true)
+	_btn_restart_trip.text = "Restart Mission"
+	_btn_sprint.text = "RUN"
+	_ctrl_badge_lbl.text = "WALK"
+	for c in _story_hidden:
+		c.visible = false
+
+
+## The get in / get out button. An empty text hides it.
+func set_action(text: String) -> void:
+	_action_btn.text = text
+	_action_btn.visible = text != ""
+
+
+func set_wanted(stars: int, hidden: bool) -> void:
+	_wanted_lbl.visible = stars > 0
+	_wanted_lbl.text = "★".repeat(stars) + "☆".repeat(PoliceManager.MAX_STARS - stars)
+	_wanted_hidden = hidden
+
+
+func set_caught(share: float) -> void:
+	_caught_bar.visible = share > 0.02
+	_caught_bar.value = share * 100.0
+
+
 func show_dialogue(who: String, text_en: String, text_ne: String) -> void:
-	_dialogue_lbl.text = "%s: %s\n%s" % [who, text_en, text_ne]
+	# The narrator has no name
+	_dialogue_lbl.text = "%s%s\n%s" % [who + ": " if who != "" else "", text_en, text_ne]
 	_dialogue_card.visible = true
 	_dialogue_timer = 8.0
+
+
+func is_trip_result_open() -> bool:
+	return _result_panel.visible
 
 
 func hide_trip_result() -> void:
@@ -259,10 +307,62 @@ func show_trip_result(index: int, result: Dictionary) -> void:
 		int(result["fare"]), int(result["tip"]), float(result["comfort"]),
 		"on time" if bool(result["on_time"]) else "late", int(result["total"]), SaveManager.get_wallet_inr(),
 	]
-	var next := TaxiTrips.next_index()
-	_btn_next_trip.text = "Next: %s" % String(TaxiTrips.get_trip(next)["title"])
+	var in_story := GameConfig.current_mode == GameConfig.GameMode.STORY
+	_show_result([
+		["Next: %s" % String(TaxiTrips.get_trip(TaxiTrips.next_index())["title"]), next_trip_pressed],
+		["Drive again", restart_trip_pressed],
+		["Back to town", free_roam_pressed] if in_story else ["Menu & Garage", main_menu_pressed],
+	])
+
+
+func show_story_result(title: String, text: String, actions: Array) -> void:
+	_result_title.text = title
+	_result_lbl.text = text
+	_show_result(actions)
+
+
+## A story decision. Nothing has focus, so a held key can't pick by accident.
+func show_choice(choice: Dictionary) -> void:
+	_result_title.text = "Your choice"
+	_result_lbl.text = "%s\n%s" % [choice["ask"][0], choice["ask"][1]]
+	_dialogue_card.visible = false
+	var actions := []
+	for i in range(choice["options"].size()):
+		actions.append([String(choice["options"][i]["label"]), choice_made, i])
+	_show_result(actions)
+	if not GameConfig.gamepad_connected:
+		_result_btns[0].release_focus()
+
+
+## Large words in the middle of the screen that fade by themselves.
+func show_title_card(big: String, small: String) -> void:
+	_title_card.text = big if small == "" else "%s\n%s" % [big, small]
+	_title_card.modulate.a = 0.0
+	_dialogue_card.visible = false
+	var tw := create_tween()
+	tw.tween_property(_title_card, "modulate:a", 1.0, 0.5)
+	tw.tween_interval(2.4)
+	tw.tween_property(_title_card, "modulate:a", 0.0, 0.8)
+
+
+func flash_photo() -> void:
+	_flash.color.a = 0.9
+	create_tween().tween_property(_flash, "color:a", 0.0, 0.45)
+
+
+func set_switch_visible(vis: bool) -> void:
+	_switch_btn.visible = vis
+
+
+## Each action is a button label, the signal it sends and an optional value. The first one is the large button.
+func _show_result(actions: Array) -> void:
+	_result_actions = actions
+	for i in range(_result_btns.size()):
+		_result_btns[i].visible = i < actions.size()
+		if i < actions.size():
+			_result_btns[i].text = String(actions[i][0])
 	_result_panel.visible = true
-	_btn_next_trip.grab_focus()
+	_result_btns[0].grab_focus()
 
 
 func show_toast(msg: String) -> void:
@@ -289,6 +389,7 @@ func set_touch_visible(vis: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	TouchStick.locked = _pause_panel.visible or _result_panel.visible
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_lbl != null:
@@ -297,13 +398,17 @@ func _process(delta: float) -> void:
 		_dialogue_timer -= delta
 		if _dialogue_timer <= 0.0:
 			_dialogue_card.visible = false
+	if _wanted_lbl.visible:
+		_blink_t += delta
+		# Blinking stars mean the police have lost sight of you
+		_wanted_lbl.modulate.a = 1.0 if not _wanted_hidden or fmod(_blink_t, 0.7) < 0.4 else 0.25
 	if _follow_node != null and minimap != null:
 		var fwd := _follow_node.global_transform.basis.z
 		minimap.update_state(_follow_node.global_position, atan2(fwd.x, fwd.z))
 	if not _is_car_mode and _avatar != null:
 		var hspd := Vector2(_avatar.velocity.x, _avatar.velocity.z).length() * 3.6
 		_speed_lbl.text = "%d" % int(round(hspd))
-		_gear_lbl.text = _avatar.get_kind_label().to_upper().left(3)
+		_gear_lbl.text = "WALK" if _avatar.is_ordinary else _avatar.get_kind_label().to_upper().left(3)
 		var cd_pct := 100.0 if _avatar.skill_cooldown <= 0.0 else (1.0 - _avatar.skill_cooldown / maxf(0.1, _avatar.skill_max_cooldown)) * 100.0
 		_rpm_bar.value = cd_pct
 
@@ -657,22 +762,81 @@ func _build_ui() -> void:
 	rv.add_child(_result_title)
 	_result_lbl = Label.new()
 	_result_lbl.add_theme_font_size_override("font_size", 16)
+	_result_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_result_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rv.add_child(_result_lbl)
-	_btn_next_trip = Button.new()
-	_btn_next_trip.custom_minimum_size = Vector2(0, 46)
-	_btn_next_trip.pressed.connect(func(): emit_signal("next_trip_pressed"))
-	rv.add_child(_btn_next_trip)
+	for i in range(3):
+		var rb := Button.new()
+		rb.pressed.connect(func():
+			var action: Array = _result_actions[i]
+			if action.size() > 2:
+				_result_panel.visible = false
+				(action[1] as Signal).emit(action[2])
+			else:
+				(action[1] as Signal).emit()
+		)
+		_result_btns.append(rb)
+	_result_btns[0].custom_minimum_size = Vector2(0, 46)
+	rv.add_child(_result_btns[0])
 	var r_row := HBoxContainer.new()
 	rv.add_child(r_row)
-	var r_retry := Button.new(); r_retry.text = "Drive again"
-	r_retry.pressed.connect(func(): emit_signal("restart_trip_pressed"))
-	var r_menu := Button.new(); r_menu.text = "Menu & Garage"
-	r_menu.pressed.connect(func(): emit_signal("main_menu_pressed"))
-	for b in [r_retry, r_menu]:
+	for b in [_result_btns[1], _result_btns[2]]:
 		b.custom_minimum_size = Vector2(0, 40)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r_row.add_child(b)
+
+	# --- STORY: WANTED STARS, CAUGHT METER AND GET IN / OUT ---
+	_wanted_lbl = Label.new()
+	_wanted_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_wanted_lbl.offset_left = -266; _wanted_lbl.offset_right = -14; _wanted_lbl.offset_top = 92
+	_wanted_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_wanted_lbl.add_theme_font_size_override("font_size", 34)
+	_wanted_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.22))
+	_wanted_lbl.add_theme_constant_override("outline_size", 6)
+	_wanted_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_wanted_lbl.visible = false
+	root.add_child(_wanted_lbl)
+	_caught_bar = ProgressBar.new()
+	_caught_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_caught_bar.offset_left = -174; _caught_bar.offset_right = -14; _caught_bar.offset_top = 142; _caught_bar.offset_bottom = 156
+	_caught_bar.show_percentage = false
+	_caught_bar.modulate = Color(1.0, 0.35, 0.3)
+	_caught_bar.visible = false
+	root.add_child(_caught_bar)
+	_action_btn = _make_pad_btn("", Color(0.60, 0.42, 0.06), Vector2(132, 58))
+	_action_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_action_btn.offset_left = -150; _action_btn.offset_right = -10; _action_btn.offset_top = -78; _action_btn.offset_bottom = -16
+	_action_btn.focus_mode = Control.FOCUS_NONE
+	_action_btn.visible = false
+	_action_btn.pressed.connect(func(): emit_signal("action_pressed"))
+	root.add_child(_action_btn)
+
+	_switch_btn = _make_pad_btn("SWITCH\n[TAB]", Color(0.20, 0.30, 0.46), Vector2(96, 46))
+	_switch_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_switch_btn.offset_left = -110; _switch_btn.offset_right = -14; _switch_btn.offset_top = 166; _switch_btn.offset_bottom = 212
+	_switch_btn.focus_mode = Control.FOCUS_NONE
+	_switch_btn.visible = false
+	_switch_btn.pressed.connect(func(): emit_signal("switch_pressed"))
+	root.add_child(_switch_btn)
+
+	_title_card = Label.new()
+	_title_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_title_card.anchor_top = 0.24
+	_title_card.anchor_bottom = 0.52
+	_title_card.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_card.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_title_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_card.add_theme_font_size_override("font_size", 34)
+	_title_card.add_theme_color_override("font_color", Color(0.98, 0.84, 0.42))
+	_title_card.add_theme_constant_override("outline_size", 8)
+	_title_card.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_title_card.modulate.a = 0.0
+	root.add_child(_title_card)
+	_flash = ColorRect.new()
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.color = Color(1, 1, 1, 0)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_flash)
 
 	# --- TOAST NOTIFICATION ---
 	_toast_lbl = Label.new()
@@ -691,22 +855,8 @@ func _build_ui() -> void:
 	_touch_car_root.visible = GameConfig.show_touch_controls and _is_car_mode
 	root.add_child(_touch_car_root)
 
-	var car_left := PanelContainer.new()
-	car_left.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.95, 0.78, 0.30, 0.55)))
-	car_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	car_left.offset_left = 16; car_left.offset_right = 212; car_left.offset_top = -126; car_left.offset_bottom = -16
-	_touch_car_root.add_child(car_left)
-	var clv := VBoxContainer.new(); clv.add_theme_constant_override("separation", 6); car_left.add_child(clv)
-	var cl_lbl := Label.new(); cl_lbl.text = "CAR STEERING"; cl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cl_lbl.add_theme_font_size_override("font_size", 11); cl_lbl.modulate = Color(1.0, 0.86, 0.42); clv.add_child(cl_lbl)
-	var cl_row := HBoxContainer.new(); cl_row.add_theme_constant_override("separation", 8); clv.add_child(cl_row)
-	var left_steer := _make_pad_btn("◀", Color(0.16, 0.28, 0.38), Vector2(82, 62))
-	left_steer.button_down.connect(func(): if _vehicle: _vehicle.touch_steer = 1.0)
-	left_steer.button_up.connect(func(): if _vehicle: _vehicle.touch_steer = 0.0)
-	var right_steer := _make_pad_btn("▶", Color(0.16, 0.28, 0.38), Vector2(82, 62))
-	right_steer.button_down.connect(func(): if _vehicle: _vehicle.touch_steer = -1.0)
-	right_steer.button_up.connect(func(): if _vehicle: _vehicle.touch_steer = 0.0)
-	cl_row.add_child(left_steer); cl_row.add_child(right_steer)
+	var steer_stick := _make_stick(_touch_car_root, "STEER", Color(0.95, 0.78, 0.30))
+	steer_stick.moved.connect(func(v: Vector2): if _vehicle: _vehicle.touch_steer = -v.x)
 
 	var car_right := PanelContainer.new()
 	car_right.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.95, 0.78, 0.30, 0.55)))
@@ -740,6 +890,7 @@ func _build_ui() -> void:
 	var c_skill := _make_pad_btn("TURBO", Color(0.62, 0.46, 0.10), Vector2(76, 50))
 	c_skill.pressed.connect(func(): emit_signal("skill_pressed"))
 	_explore_only.append(c_fire)
+	_story_hidden.append(c_skill)
 	for b in [gas_btn, brk_btn, rev_btn, hb_btn, c_lights, c_horn, c_fire, c_skill]:
 		crg.add_child(b)
 
@@ -750,36 +901,9 @@ func _build_ui() -> void:
 	_touch_avatar_root.visible = GameConfig.show_touch_controls and not _is_car_mode
 	root.add_child(_touch_avatar_root)
 
-	# Bottom-Left D-Pad (Move / Steer)
-	var av_left := PanelContainer.new()
-	av_left.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.40, 0.88, 0.96, 0.55)))
-	av_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	av_left.offset_left = 16; av_left.offset_right = 240; av_left.offset_top = -222; av_left.offset_bottom = -16
-	_touch_avatar_root.add_child(av_left)
-	var alv := VBoxContainer.new(); alv.add_theme_constant_override("separation", 4); av_left.add_child(alv)
-	_ctrl_badge_lbl = Label.new(); _ctrl_badge_lbl.text = "EAGLE CONTROLS"; _ctrl_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_ctrl_badge_lbl.add_theme_font_size_override("font_size", 11); _ctrl_badge_lbl.modulate = Color(0.56, 0.94, 1.0); alv.add_child(_ctrl_badge_lbl)
-
-	var a_f := _make_pad_btn("▲ GO", Color(0.14, 0.34, 0.44), Vector2(72, 48))
-	a_f.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	a_f.button_down.connect(func(): if _avatar: _avatar.touch_move.y = 1.0)
-	a_f.button_up.connect(func(): if _avatar: _avatar.touch_move.y = 0.0)
-	alv.add_child(a_f)
-
-	var mid_row := HBoxContainer.new(); mid_row.alignment = BoxContainer.ALIGNMENT_CENTER; mid_row.add_theme_constant_override("separation", 10); alv.add_child(mid_row)
-	var a_l := _make_pad_btn("◀", Color(0.14, 0.30, 0.40), Vector2(78, 48))
-	a_l.button_down.connect(func(): if _avatar: _avatar.touch_move.x = -1.0)
-	a_l.button_up.connect(func(): if _avatar: _avatar.touch_move.x = 0.0)
-	var a_r := _make_pad_btn("▶", Color(0.14, 0.30, 0.40), Vector2(78, 48))
-	a_r.button_down.connect(func(): if _avatar: _avatar.touch_move.x = 1.0)
-	a_r.button_up.connect(func(): if _avatar: _avatar.touch_move.x = 0.0)
-	mid_row.add_child(a_l); mid_row.add_child(a_r)
-
-	var a_b := _make_pad_btn("▼ BACK", Color(0.18, 0.24, 0.34), Vector2(82, 48))
-	a_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	a_b.button_down.connect(func(): if _avatar: _avatar.touch_move.y = -1.0)
-	a_b.button_up.connect(func(): if _avatar: _avatar.touch_move.y = 0.0)
-	alv.add_child(a_b)
+	var walk_stick := _make_stick(_touch_avatar_root, "EAGLE CONTROLS", Color(0.40, 0.88, 0.96))
+	walk_stick.moved.connect(func(v: Vector2): if _avatar: _avatar.touch_move = TouchStick.to_walk(v))
+	_ctrl_badge_lbl = walk_stick.get_node("Caption")
 
 	# Bottom-Right Avatar Action Pad: SPRINT, JUMP/FLAP, CLIMB, SIT/PERCH, FIRE, SKILL
 	var av_right := PanelContainer.new()
@@ -815,6 +939,7 @@ func _build_ui() -> void:
 
 	for b in [_btn_sprint, _btn_jump, _btn_climb, _btn_sit, _btn_fire, av_skill_btn]:
 		arg.add_child(b)
+	_story_hidden.append_array([_btn_climb, _btn_sit, _btn_fire, av_skill_btn])
 
 	# Extra Eagle Altitude Pad right above the Avatar Action Pad
 	_touch_eagle_alt = Control.new()
@@ -877,6 +1002,25 @@ func _build_ui() -> void:
 	attr.add_theme_font_size_override("font_size", 10)
 	attr.modulate = Color(0.65, 0.72, 0.75)
 	pv.add_child(attr)
+
+
+## A joystick in the bottom left corner, with a small caption above it.
+func _make_stick(parent: Control, caption: String, accent: Color) -> TouchStick:
+	var stick := TouchStick.new()
+	stick.accent = accent
+	stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	stick.offset_left = 26; stick.offset_right = 216; stick.offset_top = -212; stick.offset_bottom = -22
+	parent.add_child(stick)
+	var lbl := Label.new()
+	lbl.name = "Caption"
+	lbl.text = caption
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	lbl.offset_top = -20; lbl.offset_bottom = -2
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.modulate = accent
+	stick.add_child(lbl)
+	return stick
 
 
 func _make_pad_btn(lbl: String, bg: Color, min_sz: Vector2) -> Button:

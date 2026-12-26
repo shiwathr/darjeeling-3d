@@ -3,6 +3,7 @@
 ## Modes
 - **Explore** (Free Drive): Unbounded exploration across Darjeeling Town with vehicle reset, time/weather cycling, and real geographic minimap.
 - **Taxi Trips** (the main game): ten story trips with passengers who speak English and Nepali. See [Taxi Trips](#taxi-trips).
+- **Story**: "Shadows of the Hills", set in 1980. See [Story](#story).
 - **Driving Challenges**: Timed Hill Climb trials between iconic Darjeeling landmarks.
 - **Parking Drill**: Precision stop inside a designated taxi bay using low speed and handbrake.
 
@@ -17,11 +18,29 @@ Follow the green arrows, stop beside the passenger, drive them to their stop, th
 
 Trips, stops and passenger lines live in `game/data/taxi_trips.json`. If fares or the number of trips change, update the score limits in `firestore.rules` as well; a test checks they match.
 
+## Story
+The first mission of each lead (Aarav, Maya and Karan) is open from the start. Play them from the main menu, or choose "Free roam" and go to the yellow marker.
+
+- **Action button** (`E`, controller `A`, or on screen): talk, go to the next line, take a photo, repair, pick up. Beside a car it gets in or out.
+- **Photos**: stand 3 to 16 m away and face the subject.
+- **Choices** are saved. They change later lines and hidden relationship values from 0 to 100, and replaying a mission replaces the old choice.
+- **Switching leads**: `Tab` or the SWITCH button, in free roam. Each lead waits where you left them until you leave story mode. Money is shared for now.
+
+- **Get in / out**: `E`, controller `A`, or the on-screen button. The car has to be nearly still.
+- **Any parked car** can be taken. If someone within 25 m sees it, you get a star.
+- **Dangerous driving** (over 30 km/h right beside people) also earns a star. People jump clear and are never hurt.
+- **Losing the police**: stay out of their sight for 9, 12 or 15 seconds with 1, 2 or 3 stars. The stars blink while you are hidden. Fog, rain, night with the lights off, and going on foot all help.
+- **Getting caught**: a jeep close by while you are slow or on foot fills the red bar. It costs ₹50 per star and fails the mission.
+- **Money** is shared with the taxi game. Taxi trips can be driven as a side job from free roam.
+- Story mode is single-player and sends nothing to Firebase.
+
+The story is data: characters, dialogue, places, choices and rewards are in `game/data/story_missions.json`. Chases, races and police escapes are used by the drafts for later acts in `tests/data/story_drafts.json`. For character models see `game/assets/characters/README.md`.
+
 ## Controls
 - **PC**: `WASD`/Arrows drive, `Space` handbrake, `C` camera switch, `F` headlights, `Q`/`E` indicators, `H` horn, `R` reset onto nearest road, `N` cycle time of day, `M` cycle weather (Clear / Misty Fog / Heavy Fog / Rain), `T` next taxi trip, `Esc` pause, Mouse Wheel chase camera distance.
 - **Game Controller (Xbox / PlayStation / Bluetooth)**:
   - `RT` / `R2`: Analog Accelerate · `LT` / `L2`: Analog Brake / Reverse
-  - `Left Stick`: Analog Steering (precision curved response) · `Right Stick Y`: Chase Camera Zoom
+  - `Left Stick`: Analog Steering, or walking when on foot · `Right Stick Y`: Chase Camera Zoom
   - `B` / `Circle`: Handbrake · `Y` / `Triangle`: Switch Camera · `X` / `Square`: Reset to Road
   - `LB` / `RB` (`L1` / `R1`): Left / Right Indicators · `L3` / `D-Pad Down`: Horn
   - `D-Pad Up`: Headlights · `D-Pad Left`: Weather · `D-Pad Right`: Time of Day
@@ -30,7 +49,7 @@ Trips, stops and passenger lines live in `game/data/taxi_trips.json`. If fares o
   - **1-finger drag**: orbit camera (Chase/Cinematic) or pan map (Bird's-Eye View).
   - **2-finger pinch**: smooth zoom in/out.
   - **Tap in Build Mode**: place a new building on terrain or select an authored building to edit.
-  - Adaptive on-screen buttons switch automatically between **Car** (`◀`/`▶`, `GAS`, `BRK`, `REV`, `P-BRK`) and **Avatars** (`◀`/`▶`/`GO`/`BACK`, plus `UP`/`DN` altitude for Eagle).
+  - A **joystick** on the left steers the car or walks: push up to walk, sideways to turn, down to step back. The buttons on the right change between car (`GAS`, `BRK`, `REV`, `P-BRK`) and on foot (`RUN`, `JUMP`), and can be held while steering.
 
 ## Avatars & Unique Skills (`V` to cycle, `X` for Skill)
 | Avatar | Physics & Role | Unique Skill (`X` / `SKILL`) |

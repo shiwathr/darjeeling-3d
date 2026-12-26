@@ -16,6 +16,9 @@ var missions: MissionManager
 var chest_hunt: ChestHuntManager
 var camera_rig: CameraRig
 var hud: GameHUD
+var parked: ParkedCars
+var police: PoliceManager
+var story: StoryManager
 var vehicle: VehicleBase
 
 var _paused: bool = false
@@ -68,6 +71,20 @@ func _ready() -> void:
 	chest_hunt = ChestHuntManager.new()
 	chest_hunt.name = "ChestHuntManager"
 	add_child(chest_hunt)
+
+	if _is_story():
+		parked = ParkedCars.new()
+		parked.name = "ParkedCars"
+		add_child(parked)
+		police = PoliceManager.new()
+		police.name = "PoliceManager"
+		add_child(police)
+		story = StoryManager.new()
+		story.name = "StoryManager"
+		add_child(story)
+		# Story mode is played alone: no shared chests, no position updates
+		chest_hunt.process_mode = Node.PROCESS_MODE_DISABLED
+		chest_hunt.visible = false
 
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
@@ -136,6 +153,8 @@ func _ready() -> void:
 	missions.trip_finished.connect(func(index: int, result: Dictionary): hud.show_trip_result(index, result))
 	hud.next_trip_pressed.connect(func(): missions.start_next_trip())
 	hud.restart_trip_pressed.connect(_restart_trip)
+	if _is_story():
+		_connect_story()
 
 	chest_hunt.chest_found.connect(func(cname: String, pts: int):
 		hud.show_toast("FOUND %s! +%d pts!" % [cname, pts])
@@ -157,6 +176,13 @@ func _ready() -> void:
 		env_ctrl.set_target(active_node)
 		life_mgr.set_target(active_node)
 		chest_hunt.set_active_player(active_node, lbl)
+		traffic.set_target(active_node)
+		if _is_story():
+			parked.set_target(active_node)
+			police.set_target(active_node)
+			hud.set_active_avatar(kind, lbl, skill_lbl, active_node)
+			hud.set_story_layout()
+			return
 		if kind != AvatarManager.AvatarType.CAR:
 			missions.cancel_trip()
 			hud.set_taxi_layout(false)
@@ -240,7 +266,13 @@ func _ready() -> void:
 	)
 
 	missions.setup(vehicle)
-	if GameConfig.current_mode == GameConfig.GameMode.FREE_DRIVE:
+	if _is_story():
+		parked.set_target(vehicle)
+		police.set_target(vehicle)
+		hud.set_story_layout()
+		place_labels.set_labels_visible(false)
+		story.setup(self)
+	elif GameConfig.current_mode == GameConfig.GameMode.FREE_DRIVE:
 		avatar_mgr.switch_to(AvatarManager.AvatarType.EAGLE)
 		camera_rig.set_target(avatar_mgr.get_active_node(), true)
 		hud.show_toast("Soaring over %s as Eagle  |  X/Space: Thermal Boost, F/Q: Climb/Dive" % vehicle.current_road_name)
@@ -248,7 +280,60 @@ func _ready() -> void:
 		hud.show_toast("Welcome to Darjeeling (%s)" % vehicle.current_road_name)
 
 
+func _is_story() -> bool:
+	return GameConfig.current_mode == GameConfig.GameMode.STORY
+
+
+func _connect_story() -> void:
+	story.objective_changed.connect(func(t: String, d: String): hud.set_mission_info(t, d, 0.0))
+	story.dialogue_line.connect(func(who: String, en: String, ne: String): hud.show_dialogue(who, en, ne))
+	story.prompt_changed.connect(hud.set_action)
+	story.guide.route_changed.connect(func(pts: PackedVector2Array, dest: Vector2, act: bool): hud.minimap.set_route(pts, dest, act))
+	story.title_card.connect(hud.show_title_card)
+	story.choice_requested.connect(hud.show_choice)
+	story.photo_taken.connect(hud.flash_photo)
+	hud.choice_made.connect(story.choose)
+	hud.switch_pressed.connect(story.switch_lead)
+	story.mission_finished.connect(func(index: int, reward: int):
+		var over := StoryMissions.finished() >= StoryMissions.count()
+		var next := StoryMissions.get_mission(StoryMissions.next_index())
+		var actions := [["Next: %s (%s)" % [String(next["title"]), String(StoryMissions.character(String(next["hero"]))["name"])], hud.next_mission_pressed]] if not over else []
+		actions.append_array([["Free roam", hud.free_roam_pressed], ["Play again", hud.restart_mission_pressed]])
+		hud.show_story_result("To be continued" if over else "Mission complete", "%s\nEarned ₹%d  ·  Wallet ₹%d" % [String(StoryMissions.get_mission(index)["title"]), reward, SaveManager.get_wallet_inr()], actions)
+	)
+	story.mission_failed.connect(func(_index: int, reason: String):
+		hud.show_story_result("Mission failed", reason, [["Try again", hud.restart_mission_pressed], ["Free roam", hud.free_roam_pressed], ["Main menu", hud.main_menu_pressed]])
+	)
+	police.wanted_changed.connect(hud.set_wanted)
+	police.caught_progress.connect(hud.set_caught)
+	police.crime_reported.connect(hud.show_toast)
+	hud.action_pressed.connect(story.press_action)
+	hud.next_mission_pressed.connect(func(): _begin_story(StoryMissions.next_index()))
+	hud.restart_mission_pressed.connect(func(): _begin_story(story.mission_index))
+	hud.free_roam_pressed.connect(func():
+		hud.hide_trip_result()
+		missions.cancel_trip()
+		hud.set_story_layout()
+		story.enter_free_roam()
+	)
+
+
+func _begin_story(index: int) -> void:
+	hud.hide_trip_result()
+	story.start_mission(index)
+
+
+func set_story_atmosphere(time_name: String, weather_name: String) -> void:
+	_set_atmosphere(GameConfig.TimePreset[time_name], GameConfig.WeatherPreset[weather_name])
+
+
 func _start_taxi() -> void:
+	if _is_story() and story.current_step_type() != "":
+		hud.show_toast("Finish the mission first")
+		return
+	if _is_story() and police.stars > 0:
+		hud.show_toast("Lose the police first")
+		return
 	if missions.is_trip_active():
 		hud.show_toast("Finish this trip first, or restart it from Pause")
 	else:
@@ -258,11 +343,16 @@ func _start_taxi() -> void:
 func _restart_trip() -> void:
 	if _paused:
 		_toggle_pause()
-	missions.restart_trip()
+	if _is_story() and not missions.is_trip_active() and not hud.is_trip_result_open():
+		_begin_story(story.mission_index)
+	else:
+		missions.restart_trip()
 
 
 ## Puts the taxi on the road for a trip, with that trip's time of day and weather.
 func _place_taxi(pos: Vector3, yaw_deg: float) -> void:
+	if _is_story():
+		story.pause_for_taxi()
 	hud.set_taxi_layout(true)
 	hud.hide_trip_result()
 	place_labels.set_labels_visible(false)
@@ -272,8 +362,10 @@ func _place_taxi(pos: Vector3, yaw_deg: float) -> void:
 	camera_rig.set_mode(CameraRig.Mode.CHASE)
 	camera_rig.set_target(vehicle, true)
 	var trip := TaxiTrips.get_trip(GameConfig.taxi_trip_index)
-	var time_preset: int = GameConfig.TimePreset[String(trip["time"])]
-	var weather_preset: int = GameConfig.WeatherPreset[String(trip["weather"])]
+	_set_atmosphere(GameConfig.TimePreset[String(trip["time"])], GameConfig.WeatherPreset[String(trip["weather"])])
+
+
+func _set_atmosphere(time_preset: int, weather_preset: int) -> void:
 	env_ctrl.set_atmosphere(time_preset, weather_preset)
 	var needs_lights := time_preset == GameConfig.TimePreset.NIGHT or weather_preset == GameConfig.WeatherPreset.HEAVY_FOG
 	if vehicle.headlights_on != needs_lights:
@@ -364,7 +456,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.show_toast("%s: %s" % [String(res["action"]).capitalize(), String(res["record"].get("name", ""))])
 			return
 
-	if event is InputEventKey and event.pressed and not event.echo:
+	if _is_story():
+		var pad_a: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A
+		if pad_a or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E):
+			story.press_action()
+			return
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
+			story.switch_lead()
+			return
+	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_G: _toggle_bird_eye()
 			KEY_L: _toggle_labels()
@@ -394,9 +494,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		vehicle.toggle_indicator_right()
 	elif event.is_action_pressed("reset_vehicle"):
 		_reset_to_nearest_road()
-	elif event.is_action_pressed("cycle_time"):
+	elif event.is_action_pressed("cycle_time") and not _is_story():
 		env_ctrl.cycle_time()
-	elif event.is_action_pressed("cycle_weather"):
+	elif event.is_action_pressed("cycle_weather") and not _is_story():
 		env_ctrl.cycle_weather()
 	elif event.is_action_pressed("taxi_mission"):
 		_start_taxi()
@@ -430,6 +530,10 @@ func _trigger_car_flare() -> void:
 
 func _process(delta: float) -> void:
 	_watch_frame_rate(delta)
+	if _is_story():
+		hud.minimap.police_positions = police.jeep_positions()
+		hud.minimap.own_car_pos = story.own_car_position()
+		hud.set_switch_visible(story.state == StoryManager.State.FREE)
 	var active := avatar_mgr.get_active_node()
 	if active == null:
 		return
@@ -442,7 +546,7 @@ func _process(delta: float) -> void:
 		var elev := WorldDatabase.world_to_elevation_m(active.global_position.y)
 		var temp_c := GameConfig.get_temperature_c(elev)
 		var ll := WorldDatabase.world_to_wgs84_approx(active.global_position)
-		var extra := vehicle.current_surface_name if avatar_mgr.current_type == AvatarManager.AvatarType.CAR else "%s Avatar" % avatar_mgr.get_label()
+		var extra := vehicle.current_surface_name if avatar_mgr.current_type == AvatarManager.AvatarType.CAR else ("On foot" if _is_story() else "%s Avatar" % avatar_mgr.get_label())
 		if env_ctrl != null and env_ctrl.is_snowing:
 			extra += " · SNOW"
 		hud.set_location_info("%s · %s" % [vehicle.current_road_name, extra], elev, ll, temp_c, GameConfig.wind_kmh)

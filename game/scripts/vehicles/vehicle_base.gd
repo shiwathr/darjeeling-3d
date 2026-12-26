@@ -53,6 +53,8 @@ var _wheels: Array[VehicleWheel3D] = []
 var _front_wheels: Array[VehicleWheel3D] = []
 var _rear_wheels: Array[VehicleWheel3D] = []
 var _headlights: Array[SpotLight3D] = []
+var _other_body: MeshInstance3D  # Shown instead of the taxi when driving another car
+var _force_scale: float = 1.0
 
 
 func _ready() -> void:
@@ -189,7 +191,7 @@ func _physics_process(delta: float) -> void:
 			pitch_up = clampf(fwd_dir.y, 0.0, 0.35)
 			var hill_assist := 1.0 + pitch_up * 2.1
 			if speed_kmh < max_speed_kmh:
-				drive_force = max_engine_force * throttle_in * g_mult * hill_assist
+				drive_force = max_engine_force * _force_scale * throttle_in * g_mult * hill_assist
 	else:
 		# Downhill engine braking on steep Darjeeling slopes
 		if fwd_speed_ms > 2.0 and fwd_dir.y < -0.04:
@@ -291,6 +293,43 @@ func reset_to_pose(pos: Vector3, yaw_deg: float) -> void:
 	steering = 0.0
 	global_position = pos
 	global_rotation = Vector3(0.0, deg_to_rad(yaw_deg + 180.0), 0.0)
+
+
+## Makes this car look and drive like another kind: "taxi" or one of CarMesh.KINDS.
+func set_look(kind: String, color: Color) -> void:
+	var is_taxi := kind == "taxi"
+	for part in _visuals.find_children("*", "MeshInstance3D", true, false):
+		part.visible = is_taxi
+	if _other_body == null:
+		_other_body = MeshInstance3D.new()
+		_other_body.name = "OtherBody"
+		add_child(_other_body)
+	_other_body.visible = not is_taxi
+	if not is_taxi:
+		_other_body.mesh = CarMesh.get_mesh(kind, color, false)
+	_force_scale = 1.0 if is_taxi else float(CarMesh.KINDS[kind]["force"])
+	max_speed_kmh = 95.0 if is_taxi else float(CarMesh.KINDS[kind]["top_kmh"])
+
+
+func place_at(at: Transform3D) -> void:
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	global_transform = at
+
+
+## Parks the car while nobody is driving, so it can't roll down the hill.
+func set_parked(parked: bool) -> void:
+	freeze = parked
+	set_physics_process(not parked)
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	touch_throttle = 0.0
+	touch_brake = 0.0
+	touch_steer = 0.0
+	touch_reverse = false
+	if parked:
+		speed_kmh = 0.0
+		AudioManager.set_engine_state(0.0, 0.0)
 
 
 func _apply_lights(braking: bool) -> void:

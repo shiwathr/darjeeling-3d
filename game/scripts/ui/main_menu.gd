@@ -59,14 +59,23 @@ func _build_menu() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 9)
 	card.add_child(v)
-	v.add_child(_label("DARJEELING TAXI", 34, Color(0.98, 0.84, 0.42)))
+	v.add_child(_label("DARJEELING 3D", 34, Color(0.98, 0.84, 0.42)))
 	v.add_child(_label("Drive the hill roads of the real Darjeeling", 14, Color(0.80, 0.86, 0.90)))
 
 	var next := TaxiTrips.next_index()
 	var play := _button("▶  Trip %d: %s" % [next + 1, String(TaxiTrips.get_trip(next)["title"])], 60, func(): _launch_trip(next))
 	play.add_theme_font_size_override("font_size", 20)
 	v.add_child(play)
-	v.add_child(_button("All Trips", 42, func(): _show_panel("trips")))
+	var story_next := StoryMissions.next_index()
+	var story_btn := _button("▶  Story: %s" % String(StoryMissions.get_mission(story_next)["title"]), 50, func(): _launch_story(story_next))
+	story_btn.add_theme_font_size_override("font_size", 18)
+	v.add_child(story_btn)
+	var lists := HBoxContainer.new()
+	v.add_child(lists)
+	for spec in [["All Trips", "trips"], ["All Missions", "story"]]:
+		var lb := _button(String(spec[0]), 42, func(): _show_panel(String(spec[1])))
+		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lists.add_child(lb)
 	v.add_child(_button("Garage", 42, func(): _show_panel("garage")))
 	v.add_child(_button("Leaderboard", 42, func():
 		_show_panel("board")
@@ -131,6 +140,7 @@ func _build_menu() -> void:
 	iv.add_child(_label("Map © OpenStreetMap contributors (ODbL 1.0)\nElevation: AWS Open Data Terrain Tiles", 11, Color(0.70, 0.76, 0.80)))
 
 	_build_trips_panel()
+	_build_story_panel()
 	_garage_list = _make_panel("garage", "GARAGE")
 	_refresh_garage()
 	_board_lbl = _label("", 16)
@@ -195,8 +205,9 @@ func _show_panel(id: String) -> void:
 
 func _refresh_stats() -> void:
 	var score := SaveManager.get_taxi_score()
-	_stats_lbl.text = "Trips finished: %d / %d\nStars: %d / %d\nWallet: ₹%d" % [
-		score["trips"], TaxiTrips.count(), score["stars"], TaxiTrips.count() * 3, SaveManager.get_wallet_inr(),
+	_stats_lbl.text = "Trips finished: %d / %d\nStars: %d / %d\nStory missions: %d / %d\nWallet: ₹%d" % [
+		score["trips"], TaxiTrips.count(), score["stars"], TaxiTrips.count() * 3,
+		StoryMissions.finished(), StoryMissions.count(), SaveManager.get_wallet_inr(),
 	]
 
 
@@ -214,6 +225,19 @@ func _build_trips_panel() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.disabled = not unlocked
 		list.add_child(b)
+
+
+func _build_story_panel() -> void:
+	var list := _make_panel("story", StoryMissions.title().to_upper())
+	list.add_child(_label(StoryMissions.chapter(), 16))
+	for i in range(StoryMissions.count()):
+		var mission := StoryMissions.get_mission(i)
+		var state := "Done" if StoryMissions.is_done(i) else ("" if StoryMissions.is_unlocked(i) else "Locked")
+		var b := _button("%d. %s   %s\nPlay as %s  ·  ₹%d" % [i + 1, String(mission["title"]), state, String(StoryMissions.character(String(mission["hero"]))["name"]), int(mission["reward_inr"])], 58, func(): _launch_story(i))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.disabled = not StoryMissions.is_unlocked(i)
+		list.add_child(b)
+	list.add_child(_label(StoryMissions.notice(), 12, Color(0.72, 0.78, 0.82)))
 
 
 func _refresh_garage() -> void:
@@ -322,6 +346,12 @@ func _build_settings_panel() -> void:
 func _launch_trip(index: int) -> void:
 	GameConfig.taxi_trip_index = index
 	_launch(GameConfig.GameMode.TAXI, false)
+
+
+func _launch_story(index: int) -> void:
+	GameConfig.story_mission_index = index
+	GameConfig.play_story_opening = index == 0 and not StoryMissions.is_done(0)
+	_launch(GameConfig.GameMode.STORY, false)
 
 
 func _launch(mode: GameConfig.GameMode, resume: bool) -> void:

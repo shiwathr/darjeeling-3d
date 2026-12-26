@@ -361,10 +361,9 @@ func _run_all() -> void:
 		av.toggle_sit()
 
 	await _check_taxi_game(world)
-
-	# Cleanup
 	world.queue_free()
 	await process_frame
+	await _check_story()
 
 	print("=== RESULT: %d PASSED, %d FAILED ===" % [_passed, _failures])
 	quit(0 if _failures == 0 else 1)
@@ -484,4 +483,300 @@ func _check_taxi_game(world) -> void:
 
 	save.data = saved
 	save.save_settings()
+	await process_frame
+
+
+func _check_story() -> void:
+	var save = root.get_node("SaveManager")
+	var cfg = root.get_node("GameConfig")
+	var saved: Dictionary = save.data.duplicate(true)
+	save.data["story_finished"] = []
+	save.data["story_choices"] = {}
+	save.data["story_bonds"] = {}
+	save.data["total_fare_inr"] = 500
+	save.data["spent_inr"] = 0
+	var story_data = load("res://scripts/gameplay/story_missions.gd")
+	_check_story_data(story_data, cfg, 3)
+	_assert(range(3).all(func(m): return story_data.is_unlocked(m)), "Each lead's first mission is open from the start")
+	await _check_opening_missions(story_data, save, cfg)
+
+	# Chases and the police are tested with missions kept for later acts
+	story_data.use_file(ProjectSettings.globalize_path("res://").path_join("../tests/data/story_drafts.json"))
+	_check_story_data(story_data, cfg, 5)
+	save.data["story_finished"] = []
+	save.data["total_fare_inr"] = 500
+	save.data["spent_inr"] = 0
+	cfg.current_mode = 4
+	cfg.story_mission_index = 0
+	var world = (load("res://scenes/world/world.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	for i in range(8):
+		await physics_frame
+	var s = world.story
+	var v = world.vehicle
+	var av = world.avatar_mgr.avatar
+	_assert(s.is_on_foot() and s._cast.has("karan") and v.freeze, "The story starts on foot, with the car parked and Karan waiting")
+	_assert(av._person.name.contains("aarav") and s._car_kind == "jeep", "The first mission is played as Aarav, with the family jeep")
+	_assert(world.chest_hunt.process_mode == Node.PROCESS_MODE_DISABLED, "Story mode sends no positions to Firebase")
+
+	# Getting in and out
+	av.global_position = v.global_position + Vector3(20, 1, 0)
+	s.press_action()
+	_assert(s.is_on_foot(), "A car out of reach can't be entered")
+	av.global_position = v.global_position + Vector3(1.8, 0.5, 0)
+	var parked_at: Vector3 = v.global_position
+	s.press_action()
+	_assert(not s.is_on_foot() and not v.freeze and v.global_position.distance_to(parked_at) < 0.1, "Getting in leaves the car where it is")
+	v.linear_velocity = Vector3(10, 0, 0)
+	s.press_action()
+	_assert(not s.is_on_foot(), "You can't step out of a moving car")
+	v.linear_velocity = Vector3.ZERO
+	s.press_action()
+	_assert(s.is_on_foot() and av.global_position.distance_to(v.global_position) < 3.0, "Getting out puts you beside the car")
+
+	await _check_touch(world)
+
+	# Taking someone else's car
+	s.enter_free_roam()
+	world.parked.set_physics_process(false)
+	world.life_mgr.set_process(false)
+	var walkers: Array = world.life_mgr._people.duplicate()
+	world.life_mgr._people.clear()
+	var at := Transform3D(Basis(), v.global_position + Vector3(0, 0, 9))
+	world.parked._add("sedan", Color.RED, at, "test_car", false)
+	av.global_position = at.origin + Vector3(1.8, 0.5, 0)
+	s.press_action()
+	_assert(not s.is_on_foot() and s._car_kind == "sedan" and v.global_position.distance_to(at.origin) < 0.1, "A parked car can be taken")
+	_assert(not world.parked.find_mine().is_empty() and s.own_car_position() != Vector3.INF, "Your own taxi waits where you left it, marked on the map")
+	_assert(world.police.stars == 0, "Nobody saw it, so the police aren't called")
+	var walker := Node3D.new()
+	world.add_child(walker)
+	walker.global_position = at.origin + Vector3(10, 0, 0)
+	world.life_mgr._people.append({"node": walker})
+	s.press_action()
+	world.parked._add("jeep", Color.BLUE, Transform3D(Basis(), at.origin + Vector3(0, 0, 9)), "test_car_2", false)
+	av.global_position = at.origin + Vector3(1.8, 0.5, 9)
+	s.press_action()
+	_assert(s._car_kind == "jeep" and world.police.stars == 1, "Taking a car in front of a witness brings the police")
+	world.life_mgr._people.clear()
+	walker.queue_free()
+	for w in walkers:
+		w["node"].queue_free()
+
+	# Hiding and getting caught
+	var p = world.police
+	p._been_seen = true
+	p._hidden_sec = p.hide_seconds() - 0.1
+	p._look(0.2)
+	_assert(p.stars == 0, "Staying out of sight long enough loses the police")
+	p.set_wanted(3)
+	p.add_star("more")
+	_assert(p.stars == 3, "The wanted level stops at 3 stars")
+	var clear_day: float = p.sight_range_m()
+	cfg.weather_preset = cfg.WeatherPreset.HEAVY_FOG
+	_assert(p.sight_range_m() < clear_day, "Fog makes it easier to hide")
+	s.start_mission(2)
+	s.press_action()
+	_assert(av._person.name.contains("maya") and s._car_kind == "hatch", "The third mission is played as Maya, in Maya's own car")
+	s.start_mission(1)
+	_assert(s._car_kind == "taxi", "Karan drives the taxi")
+	p.set_wanted(2)
+	var fails: Array = []
+	s.mission_failed.connect(func(_i, why): fails.append(why))
+	var before: int = save.get_wallet_inr()
+	p._add_jeep(PackedVector3Array([v.global_position + Vector3(6, 0, 0), v.global_position + Vector3(7, 0, 0)]), -1)
+	v.linear_velocity = Vector3.ZERO
+	p._update_caught(3.1)
+	_assert(p.stars == 0 and fails.size() == 1 and save.get_wallet_inr() == before - 100, "Being caught fails the mission and costs a fine")
+	save.data["total_fare_inr"] = int(save.data["spent_inr"]) + 30
+	_assert(save.pay_fine(150) == 30 and save.get_wallet_inr() == 0, "A fine never takes more than you have")
+
+	save.record_story_mission("the_return", 200)
+	save.record_story_mission("the_return", 200)
+	_assert(story_data.finished() == 1 and story_data.is_done(0) and save.get_wallet_inr() == 400, "Finishing a mission pays and opens the next one")
+
+	# A taxi trip as a side job, then back to town
+	s.enter_free_roam()
+	p.set_wanted(1)
+	world._start_taxi()
+	_assert(not world.missions.is_trip_active(), "A taxi trip can't be used to escape the police")
+	p.set_wanted(0)
+	world._start_taxi()
+	_assert(world.missions.is_trip_active() and s.state == 2 and s._car_kind == "taxi", "Taxi trips can be driven from story mode")
+	world.hud.free_roam_pressed.emit()
+	_assert(not world.missions.is_trip_active() and s.state == 0, "Leaving the trip returns to free roam")
+
+	story_data.use_file(story_data.DATA_PATH)
+	save.data = saved
+	save.save_settings()
+	cfg.current_mode = 0
+	world.queue_free()
+	await process_frame
+
+
+func _touch(finger: int, at: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = finger
+	e.position = at
+	e.pressed = down
+	root.push_input(e, true)
+
+
+## Several fingers at once on the joystick and the buttons. Starts and ends on foot beside the car.
+func _check_touch(world) -> void:
+	var hud = world.hud
+	var v = world.vehicle
+	var av = world.avatar_mgr.avatar
+	hud.set_touch_visible(true)
+	await process_frame
+	var walk = hud._touch_avatar_root.find_children("*", "TouchStick", true, false)[0]
+	var c: Vector2 = walk.get_global_rect().get_center()
+	_touch(0, c, true)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 0
+	drag.position = c - Vector2(0, 90)
+	root.push_input(drag, true)
+	_assert(av.touch_move.y > 0.95 and absf(av.touch_move.x) < 0.05, "Pushing the joystick up walks forward")
+	drag.position = c + Vector2(0, 90)
+	root.push_input(drag, true)
+	_assert(av.touch_move.y < -0.95, "Pulling the joystick down steps back")
+	_touch(0, c, false)
+	_assert(av.touch_move == Vector2.ZERO, "Letting go of the joystick stops the walk")
+
+	world.story.press_action()
+	await process_frame
+	var steer = hud._touch_car_root.find_children("*", "TouchStick", true, false)[0]
+	var gas = hud._touch_car_root.find_children("*", "Button", true, false).filter(func(b): return b.text == "GAS")[0]
+	var g: Vector2 = gas.get_global_rect().get_center()
+	_touch(0, g, true)
+	_touch(1, steer.get_global_rect().get_center() - Vector2(60, 0), true)
+	_assert(v.touch_throttle == 1.0 and v.touch_steer > 0.5, "Two fingers can hold GAS and steer left together")
+	_touch(1, Vector2.ZERO, false)
+	_assert(v.touch_throttle == 1.0 and v.touch_steer == 0.0, "Lifting one finger leaves the other working")
+	hud._pause_panel.visible = true
+	await process_frame
+	await process_frame
+	_touch(0, g, false)
+	_touch(1, steer.get_global_rect().get_center() - Vector2(60, 0), true)
+	_assert(v.touch_throttle == 0.0 and v.touch_steer == 0.0, "The joystick does nothing behind the pause menu")
+	_touch(1, Vector2.ZERO, false)
+	hud._pause_panel.visible = false
+	await process_frame
+	await process_frame
+	_touch(0, g, true)
+	v.linear_velocity = Vector3.ZERO
+	world.story.press_action()
+	_assert(world.story.is_on_foot() and v.touch_throttle == 0.0, "Getting out lets go of GAS")
+	_touch(0, g, false)
+
+
+func _check_story_data(story_data, cfg, expected: int) -> void:
+	var places: Array = story_data.place_ids()
+	var people: Array = story_data.character_ids()
+	var kinds := ["drive", "talk", "use", "photo", "choice", "chase", "race", "lose_police"]
+	var bad: Array = []
+	for i in range(story_data.count()):
+		var m: Dictionary = story_data.get_mission(i)
+		var here := String(m["id"])
+		if not (people.has(m["hero"]) and places.has(m["start"]) and int(m["reward_inr"]) > 0 and cfg.TimePreset.has(m["time"]) and cfg.WeatherPreset.has(m["weather"])):
+			bad.append(here)
+		var cast: Array = m.get("cast", []).map(func(c): return c["id"])
+		for c in m.get("cast", []):
+			if not places.has(c["at"]) or not (c.has("prop") or people.has(c["id"])):
+				bad.append("%s cast %s" % [here, c["id"]])
+		var lines: Array = m["intro"] + m["outro"]
+		var choices := {}
+		for step in m["steps"]:
+			var at := "%s %s" % [here, step.get("text", step.get("id", "?"))]
+			if not step["type"] in kinds or (step["type"] != "choice" and String(step.get("text", "")) == ""):
+				bad.append(at)
+			for key in ["to", "from", "at"]:
+				if step.has(key) and not places.has(step[key]):
+					bad.append("%s: %s" % [at, step[key]])
+			for key in ["who", "board", "drop"]:
+				if step.has(key) and not people.has(step[key]):
+					bad.append("%s: %s" % [at, step[key]])
+			if step["type"] == "talk" and not cast.has(step["who"]) and not step.has("to"):
+				bad.append("%s: nobody there" % at)
+			for id in step.get("of", []):
+				if not cast.has(id):
+					bad.append("%s: %s" % [at, id])
+			lines += step.get("lines", []) + step.get("done", [])
+			if step["type"] == "choice":
+				choices[step["id"]] = step["options"].map(func(o): return o["id"])
+				for option in step["options"]:
+					lines += option["lines"]
+		for line in lines:
+			var ok: bool = line.size() in [3, 4] and people.has(line[0]) and line[1] != "" and line[2] != ""
+			if ok and line.size() == 4:
+				var cond := String(line[3]).split("=")
+				ok = choices.has(cond[0]) and choices[cond[0]].has(cond[1])
+			if not ok:
+				bad.append("%s line %s" % [here, line])
+	_assert(story_data.count() == expected and bad.is_empty(), "All %d missions have valid places, people and lines in both languages %s" % [expected, bad if not bad.is_empty() else ""])
+
+
+## The 1980 missions: talking, choices that are remembered, photos, and switching between the leads.
+func _check_opening_missions(story_data, save, cfg) -> void:
+	cfg.current_mode = 4
+	cfg.story_mission_index = 0
+	var world = (load("res://scenes/world/world.tscn") as PackedScene).instantiate()
+	root.add_child(world)
+	for i in range(8):
+		await physics_frame
+	var s = world.story
+	var av = world.avatar_mgr.avatar
+	var beside := func(id: String, metres: float):
+		var node: Node3D = s._cast[id]["node"]
+		av.global_position = node.global_position + node.global_transform.basis.z * metres + Vector3(0, 0.4, 0)
+		var to: Vector3 = node.global_position - av.global_position
+		av.rotation.y = atan2(to.x, to.z)
+	av.global_position = s._cast["mira"]["pos"] + Vector3(0, 1, 30)
+	s.press_action()
+	_assert(not s._talking, "People out of reach can't be spoken to")
+	beside.call("mira", 2.0)
+	s.press_action()
+	_assert(s._talking and s._lines.size() == 2, "Talking to someone starts their lines")
+	for i in range(8):
+		s.press_action()
+		await physics_frame
+	_assert(s.step_i == 1 and not s._talking, "NEXT goes through the lines and on to the next step")
+
+	s._begin_step(6)
+	_assert(s._choosing and world.hud._result_panel.visible, "A choice opens the choice card")
+	world.hud._result_btns[1].pressed.emit()
+	_assert(save.data["story_choices"].get("partner") == "ask" and save.get_bond("aarav_devendra") == 60.0 and not world.hud._result_panel.visible, "The choice is saved and changes a relationship")
+	save.record_story_choice(s._mission["steps"][6], s._mission["steps"][6]["options"][0])
+	_assert(save.get_bond("aarav_devendra") == 40.0, "Choosing again on a replay replaces the old effect")
+	var told: Array = story_data.lines_for_now(s._mission["steps"][8]["lines"])
+	_assert(told.size() == 2 and String(told[1][3]) == "partner=yes", "Later lines depend on the choice")
+
+	s.start_mission(1)
+	s._begin_step(4)
+	for i in range(3):
+		await physics_frame
+	beside.call("tap", 6.0)
+	_assert(s._photo_ready(), "A photo needs the subject in front")
+	av.rotation.y += PI
+	_assert(not s._photo_ready(), "Facing away, there is no photo")
+	av.rotation.y -= PI
+	s.press_action()
+	_assert(s._photo_i == 1 and s.step_i == 4, "Each photo moves on to the next subject")
+
+	_assert(s._hero == "maya", "The second mission is played as Maya")
+	s.switch_lead()
+	_assert(s._hero == "maya", "Leads can't be switched during a mission")
+	s.enter_free_roam()
+	av.global_position += Vector3(0, 0.5, 0)
+	var left_at: Vector3 = av.global_position
+	s.switch_lead()
+	_assert(s._hero == "karan" and s._car_kind == "taxi" and av.global_position.distance_to(left_at) > 100.0, "Switching goes to Karan, at home with the taxi")
+	s.switch_lead()
+	s.switch_lead()
+	_assert(s._hero == "maya" and av.global_position.distance_to(left_at) < 0.1, "Switching back finds Maya where you left off")
+	save.record_story_mission("first_assignment", 80)
+	s.enter_free_roam()
+	_assert(story_data.next_for("maya") == -1 and story_data.next_for("karan") == 2 and world.hud._mission_detail.text.contains("Aarav"), "With Maya's mission done, the game points to the next lead")
+	world.queue_free()
+	await process_frame
 	await process_frame

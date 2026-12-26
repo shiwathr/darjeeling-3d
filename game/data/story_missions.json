@@ -1,0 +1,414 @@
+{
+  "title": "Shadows of the Hills",
+  "chapter": "Part I  ·  Act I: The Ordinary Years",
+  "notice": "A work of fiction. The people, companies and events are invented.",
+  "opening": [
+    {"at": "station", "from": [-60, 70, 90], "to": [-20, 48, 50], "look": [40, 8, -80], "seconds": 6.5, "sound": "birds", "en": "In the hills, everyone knows someone.", "ne": "पहाडमा सबैले कसै न कसैलाई चिन्छन्।"},
+    {"at": "rai_home", "from": [-26, 7, -1], "to": [-17, 4.5, -1], "look": [4, 1.5, 3], "seconds": 5.5, "en": "Every family has a story.", "ne": "हरेक परिवारको एउटा कथा हुन्छ।"},
+    {"at": "chronicle", "from": [-28, 8, 0], "to": [-16, 5, 0], "look": [12, 2, 2], "seconds": 5.5, "en": "Every road leads somewhere.", "ne": "हरेक बाटो कतै न कतै पुग्छ।"},
+    {"at": "garage", "from": [-24, 7, 0], "to": [-14, 4.5, 0], "look": [8, 1.5, 2], "seconds": 5.5, "en": "And every secret has a price.", "ne": "अनि हरेक रहस्यको एउटा मूल्य हुन्छ।"},
+    {"at": "municipality", "from": [70, 60, 70], "to": [90, 80, 95], "look": [-40, 0, -120], "seconds": 6.0, "sound": "bell", "title": "DARJEELING\nSHADOWS OF THE HILLS\n1980"}
+  ],
+  "places": {
+    "rai_home": {"name": "Rai family home", "pos_xz": [135, 63]},
+    "pema_shop": {"name": "Pema's shop", "pos_xz": [311, -406]},
+    "chronicle": {"name": "The Himalayan Chronicle", "pos_xz": [337, -630]},
+    "water_tap": {"name": "Neighbourhood tap", "pos_xz": [371, -888]},
+    "property_office": {"name": "Property office", "pos_xz": [340, -761]},
+    "gurung_home": {"name": "Gurung family home", "pos_xz": [153, -297]},
+    "garage": {"name": "Suman's garage", "pos_xz": [73, -240]},
+    "fuel": {"name": "Fuel pump", "pos_xz": [58, -140]},
+    "hotel_gate": {"name": "Hotel gate", "pos_xz": [332, -535]}
+  },
+  "characters": {
+    "aarav": {
+      "name": "Aarav",
+      "jacket": "24487a",
+      "full_name": "Aarav Rai",
+      "home": "rai_home",
+      "car": {"kind": "jeep", "color": "4f6b4a"}
+    },
+    "maya": {
+      "name": "Maya",
+      "jacket": "b8324a",
+      "full_name": "Maya Tamang",
+      "home": "chronicle",
+      "car": {"kind": "hatch", "color": "d8cfb4"}
+    },
+    "karan": {"name": "Karan", "jacket": "d79a1e", "full_name": "Karan Gurung", "home": "gurung_home"},
+    "narrator": {"name": "", "jacket": "000000"},
+    "devendra": {"name": "Devendra", "jacket": "6b5a45", "hair": "9a9a98"},
+    "mira": {"name": "Mira", "jacket": "8a3f6a", "skirt": "5c2a48"},
+    "aditi": {"name": "Aditi", "jacket": "3f8a7a", "skirt": "2f3f5a", "size": 0.94},
+    "pema": {"name": "Pema", "jacket": "a8662c", "hair": "4a4644"},
+    "editor": {"name": "Editor", "jacket": "4a5060", "hair": "b8b6b0"},
+    "ritesh": {"name": "Ritesh", "jacket": "7a4a2c"},
+    "resident_a": {"name": "Resident", "jacket": "5a7a4a", "skirt": "6a4a3a", "hair": "6a6664"},
+    "resident_b": {"name": "Neighbour", "jacket": "9a5a4a"},
+    "buyer": {"name": "Angry man", "jacket": "8a2f2a"},
+    "agent": {"name": "Land agent", "jacket": "3a3a42"},
+    "nisha": {"name": "Nisha", "jacket": "b86a8a", "skirt": "7a3a5a"},
+    "tenzing": {"name": "Tenzing", "jacket": "d8b03a", "size": 0.62},
+    "suman": {"name": "Suman", "jacket": "3a4a5a"},
+    "passenger": {"name": "Passenger", "jacket": "d8d2c4", "hair": "1a1614"}
+  },
+  "missions": [
+    {
+      "id": "a_new_morning",
+      "title": "A New Morning",
+      "year": "1980",
+      "hero": "aarav",
+      "start": "rai_home",
+      "facing": "pema_shop",
+      "back": 8,
+      "on_foot": true,
+      "reward_inr": 100,
+      "time": "DAY",
+      "weather": "MISTY_FOG",
+      "cast": [
+        {"id": "mira", "at": "rai_home", "along": 5, "side": 3.6},
+        {"id": "devendra", "at": "rai_home", "along": -4, "side": 3.6},
+        {"id": "aditi", "at": "rai_home", "along": -10, "side": 3.6},
+        {"id": "pema", "at": "pema_shop", "along": 6, "side": 2.7}
+      ],
+      "intro": [
+        ["narrator", "Darjeeling, 1980. The Rai family is already awake.", "दार्जिलिङ, १९८०। राई परिवार उठिसकेको छ।"]
+      ],
+      "steps": [
+        {
+          "type": "talk",
+          "who": "mira",
+          "text": "Say good morning to your mother",
+          "lines": [
+            ["mira", "Eat something before you go. Dreams are heavy on an empty stomach.", "जानुअघि केही खाऊ। खाली पेटमा सपना गह्रौँ हुन्छ।"],
+            ["aarav", "I will, Ama. Today I am going to see the shop.", "खान्छु, आमा। आज म पसल हेर्न जाँदैछु।"]
+          ]
+        },
+        {
+          "type": "talk",
+          "who": "devendra",
+          "text": "Talk to your father",
+          "lines": [
+            ["devendra", "The newspaper says prices are up again. And you want to open a business?", "पत्रिकामा भाउ फेरि बढ्यो भन्छ। अनि तिमी व्यापार खोल्न चाहन्छौ?"],
+            ["aarav", "I want something of my own, Baba. Not your name on the door.", "मलाई आफ्नै केही चाहिन्छ, बाबा। ढोकामा तपाईंको नाम होइन।"],
+            ["devendra", "Then read every paper before you sign it. Every line.", "त्यसो भए सही गर्नुअघि हरेक कागज पढ। हरेक हरफ।"]
+          ]
+        },
+        {
+          "type": "talk",
+          "who": "aditi",
+          "text": "Talk to your sister",
+          "lines": [
+            ["aditi", "He is only worried, Dada. Bring me something from the bazaar!", "उहाँ चिन्ता मात्र गर्नुहुन्छ, दादा। मलाई बजारबाट केही ल्याइदेऊ है!"]
+          ]
+        },
+        {"type": "drive", "to": "pema_shop", "text": "Drive to the shop on Gandhi Road"},
+        {
+          "type": "use",
+          "at": "pema_shop",
+          "along": -3,
+          "side": 3.4,
+          "label": "LOOK AROUND",
+          "seconds": 2.5,
+          "text": "Look at the empty premises",
+          "done": [
+            ["aarav", "Small. The roof needs work. But people walk past all day.", "सानो छ। छाना मर्मत गर्नुपर्छ। तर दिनभरि मान्छे हिँड्छन्।"]
+          ]
+        },
+        {
+          "type": "talk",
+          "who": "pema",
+          "text": "Meet the shopkeeper",
+          "lines": [
+            ["pema", "You like it? I will not live forever. Half the shop can be yours.", "मन पर्‍यो? म सधैँ बाँच्दिनँ। पसलको आधा भाग तिम्रो हुन सक्छ।"],
+            ["pema", "But another man is asking too. I need your word today.", "तर अर्को मान्छे पनि सोध्दैछ। मलाई आजै तिम्रो वचन चाहिन्छ।"]
+          ]
+        },
+        {
+          "type": "choice",
+          "id": "partner",
+          "ask": ["Pema wants an answer today.", "पेमालाई आजै जवाफ चाहिन्छ।"],
+          "options": [
+            {
+              "id": "yes",
+              "label": "Shake hands now",
+              "bonds": {"aarav_devendra": -10, "aarav_pema": 15},
+              "lines": [
+                ["pema", "Good! A man who decides. We start on Monday.", "राम्रो! निर्णय गर्ने मान्छे। सोमबारदेखि सुरु गरौँ।"]
+              ]
+            },
+            {
+              "id": "ask",
+              "label": "Ask Father first",
+              "bonds": {"aarav_devendra": 10, "aarav_pema": -5},
+              "lines": [
+                ["pema", "Your father? Fine. One day. Not two.", "बाबालाई? ठिकै छ। एक दिन। दुई दिन होइन।"]
+              ]
+            }
+          ]
+        },
+        {"type": "drive", "to": "rai_home", "text": "Drive home"},
+        {
+          "type": "talk",
+          "who": "devendra",
+          "text": "Tell your father",
+          "lines": [
+            ["aarav", "It is done, Baba. I gave Pema my hand.", "भयो, बाबा। मैले पेमालाई वचन दिएँ।", "partner=yes"],
+            ["devendra", "Without one word to me? Then you will carry it alone.", "मलाई एक शब्द नभनी? त्यसो भए भार तिमी एक्लैले बोक्नुपर्छ।", "partner=yes"],
+            ["aarav", "Pema offers half the shop. I wanted to ask you first.", "पेमाले पसलको आधा भाग दिन्छन्। पहिले तपाईंलाई सोध्न चाहेँ।", "partner=ask"],
+            ["devendra", "You asked. That is worth more than a shop. We will read the papers together.", "तिमीले सोध्यौ। त्यो पसलभन्दा ठूलो कुरा हो। कागज सँगै पढौँला।", "partner=ask"]
+          ]
+        }
+      ],
+      "outro": [
+        ["narrator", "That evening an envelope comes for Devendra. Property papers.", "त्यो साँझ देवेन्द्रलाई एउटा खाम आउँछ। जग्गाका कागज।"],
+        ["narrator", "He reads one page, looks at the door, and hides them.", "उहाँ एक पाना पढ्नुहुन्छ, ढोकातिर हेर्नुहुन्छ, र लुकाउनुहुन्छ।"]
+      ]
+    },
+    {
+      "id": "first_assignment",
+      "title": "The First Assignment",
+      "year": "1980",
+      "hero": "maya",
+      "start": "chronicle",
+      "facing": "water_tap",
+      "back": 8,
+      "on_foot": true,
+      "reward_inr": 80,
+      "time": "DAY",
+      "weather": "CLEAR",
+      "cast": [
+        {"id": "editor", "at": "chronicle", "along": 5, "side": 3.6},
+        {"id": "ritesh", "at": "chronicle", "along": -6, "side": 3.6},
+        {"id": "tap", "prop": "tap", "at": "water_tap", "along": 7, "side": 2.9},
+        {"id": "buckets", "prop": "buckets", "at": "water_tap", "along": 10.5, "side": 2.9},
+        {"id": "resident_a", "at": "water_tap", "along": 4, "side": 3.0},
+        {"id": "resident_b", "at": "water_tap", "along": 14, "side": 3.0},
+        {"id": "buyer", "at": "property_office", "along": 1, "side": 3.6, "turn": 80},
+        {"id": "agent", "at": "property_office", "along": -0.6, "side": 3.6, "turn": -80}
+      ],
+      "intro": [
+        ["narrator", "The Himalayan Chronicle. Maya Tamang's first day.", "द हिमालयन क्रोनिकल। माया तामाङको पहिलो दिन।"]
+      ],
+      "steps": [
+        {
+          "type": "talk",
+          "who": "editor",
+          "text": "Report to the editor",
+          "lines": [
+            ["editor", "You are the new one? The tap up the road has been dry for nine days.", "नयाँ तिमी हौ? माथिको धारा नौ दिनदेखि सुकेको छ।"],
+            ["editor", "Not big news. But for forty families it is the only news. Go.", "ठूलो समाचार होइन। तर चालीस परिवारका लागि समाचार यही हो। जाऊ।"]
+          ]
+        },
+        {
+          "type": "talk",
+          "who": "ritesh",
+          "text": "Get a camera from Ritesh",
+          "lines": [
+            ["ritesh", "Two frames left on this film. Don't waste them on clouds.", "यो रिलमा दुई फोटो बाँकी छ। बादलमा खेर नफाल है।"]
+          ]
+        },
+        {
+          "type": "talk",
+          "who": "resident_a",
+          "text": "Interview people at the tap",
+          "lines": [
+            ["resident_a", "We carry water from the stream before sunrise. My knees know every step.", "हामी बिहानै खोलाबाट पानी बोक्छौँ। मेरो घुँडाले हरेक खुड्किलो चिन्छ।"],
+            ["maya", "May I write that? In your words?", "म त्यो लेख्न सक्छु? तपाईंकै शब्दमा?"]
+          ]
+        },
+        {
+          "type": "talk",
+          "who": "resident_b",
+          "text": "Interview one more neighbour",
+          "lines": [
+            ["resident_b", "They sold the land with the spring on it. Nobody asked us.", "मूल भएको जग्गा बेचिदिए। हामीलाई कसैले सोधेन।"]
+          ]
+        },
+        {
+          "type": "photo",
+          "of": ["tap", "buckets"],
+          "text": "Photograph the dry tap and the empty buckets",
+          "done": [
+            ["maya", "That is the film finished. Back to the office.", "रिल सकियो। अब अफिस फर्कौँ।"]
+          ]
+        },
+        {
+          "type": "talk",
+          "who": "buyer",
+          "text": "Two men are arguing. Go closer",
+          "lines": [
+            ["buyer", "I paid you for that plot in March! Now another man has the deed!", "त्यो घडेरीको पैसा मैले चैतमै तिरेँ! अहिले अर्कैसँग लालपुर्जा छ!"],
+            ["agent", "Lower your voice. Papers can be corrected.", "बिस्तारै बोल्नुहोस्। कागज सच्याउन सकिन्छ।"],
+            ["maya", "The same land, sold twice...", "एउटै जग्गा, दुई पटक बेचेको..."]
+          ]
+        },
+        {
+          "type": "talk",
+          "who": "editor",
+          "text": "Hand in your report",
+          "lines": [
+            ["editor", "Clean writing. Good photographs. We print it tomorrow.", "सफा लेखाइ। राम्रा फोटो। भोलि छाप्छौँ।"],
+            ["editor", "And this note about land sold twice. Where did you hear those names?", "अनि दुई पटक बेचेको जग्गाको यो टिपोट। यी नाम कहाँ सुन्यौ?"]
+          ]
+        },
+        {
+          "type": "choice",
+          "id": "source",
+          "ask": ["The editor is waiting for an answer.", "सम्पादक जवाफ पर्खिरहेका छन्।"],
+          "options": [
+            {
+              "id": "tell",
+              "label": "Tell him everything",
+              "bonds": {"maya_editor": 10},
+              "lines": [
+                ["maya", "Outside the property office. Two men, just now.", "जग्गा कार्यालयको बाहिर। दुई जना, भर्खरै।"],
+                ["editor", "Thank you for being honest. Now forget it for a while.", "इमानदार भएकोमा धन्यवाद। अब केही समय यो बिर्स।"]
+              ]
+            },
+            {
+              "id": "protect",
+              "label": "Protect the man",
+              "bonds": {"maya_editor": -5},
+              "lines": [
+                ["maya", "From someone who would lose a lot if I said.", "भनेँ भने धेरै गुमाउने मान्छेबाट।"],
+                ["editor", "First day, and already protecting a source. Be careful with that.", "पहिलो दिन, अनि स्रोत जोगाउन थालिसक्यौ। होसियार।"]
+              ]
+            }
+          ]
+        }
+      ],
+      "outro": [
+        ["editor", "Some stories are more complicated than they look, Maya.", "केही कथा देखिनेभन्दा जटिल हुन्छन्, माया।"],
+        ["narrator", "She keeps a copy of the note in her own drawer.", "उनी टिपोटको एउटा प्रति आफ्नै घर्रामा राख्छिन्।"]
+      ]
+    },
+    {
+      "id": "first_ride",
+      "title": "The First Ride",
+      "year": "1980",
+      "hero": "karan",
+      "start": "gurung_home",
+      "facing": "garage",
+      "back": 8,
+      "on_foot": true,
+      "reward_inr": 150,
+      "time": "DAY",
+      "weather": "MISTY_FOG",
+      "cast": [
+        {"id": "nisha", "at": "gurung_home", "along": 5, "side": 2.9},
+        {"id": "tenzing", "at": "gurung_home", "along": 9, "side": 2.9},
+        {"id": "suman", "at": "garage", "along": 1, "side": 2.9},
+        {"id": "passenger", "at": "station", "along": 0, "side": 3.6}
+      ],
+      "intro": [
+        ["narrator", "Karan Gurung owns a taxi. Or the bank owns Karan. It depends on the day.", "करण गुरुङको आफ्नै ट्याक्सी छ। कि करण नै ऋणको हो। दिनअनुसार फरक पर्छ।"]
+      ],
+      "steps": [
+        {
+          "type": "talk",
+          "who": "nisha",
+          "text": "Talk to Nisha",
+          "lines": [
+            ["nisha", "The first payment is due in three weeks. Did you count it?", "पहिलो किस्ता तीन हप्तामा तिर्नुपर्छ। हिसाब गर्‍यौ?"],
+            ["karan", "I counted it twice. It was the same both times!", "दुई पटक गरेँ। दुवै पटक उही आयो!"]
+          ]
+        },
+        {
+          "type": "talk",
+          "who": "tenzing",
+          "text": "Say goodbye to Tenzing",
+          "lines": [
+            ["tenzing", "Baba, my car is faster than your car!", "बाबा, मेरो गाडी तपाईंको भन्दा छिटो छ!"],
+            ["karan", "Today, yes. Wait until Suman uncle fixes mine.", "आज चाहिँ हो। सुमन काकाले मेरो बनाएपछि हेर्दै गर।"]
+          ]
+        },
+        {
+          "type": "use",
+          "label": "INSPECT TAXI",
+          "seconds": 2.5,
+          "text": "Inspect the taxi",
+          "done": [
+            ["karan", "Oil, fine. Tyres, almost fine. That noise... not fine.", "तेल ठिक छ। टायर झन्डै ठिक छ। त्यो आवाज... ठिक छैन।"]
+          ]
+        },
+        {"type": "drive", "to": "garage", "text": "Drive to Suman's garage"},
+        {
+          "type": "talk",
+          "who": "suman",
+          "text": "Talk to Suman",
+          "lines": [
+            ["suman", "Who sold you this? Did you see it in daylight?", "यो कसले बेच्यो? उज्यालोमा हेरेका थियौ?"],
+            ["suman", "Here, hold this. We fix it together, you pay me next month.", "ल, यो समाऊ। सँगै बनाऔँ, पैसा अर्को महिना देऊ।"]
+          ]
+        },
+        {
+          "type": "use",
+          "label": "REPAIR TAXI",
+          "seconds": 4,
+          "text": "Repair the taxi with Suman",
+          "done": [
+            ["suman", "Listen to that. Like a cat. An old, angry cat.", "सुन त। बिरालो जस्तै। बुढो, रिसाएको बिरालो।"]
+          ]
+        },
+        {"type": "drive", "to": "fuel", "text": "Drive to the fuel pump"},
+        {"type": "use", "label": "FILL UP", "seconds": 3, "in_car": true, "text": "Buy fuel"},
+        {
+          "type": "drive",
+          "to": "station",
+          "board": "passenger",
+          "text": "Look for a passenger at the station",
+          "done": [
+            ["passenger", "To the hotel on Gandhi Road. I pay three times the fare. No conversation.", "गान्धी रोडको होटल। भाडाको तीन गुणा दिन्छु। कुराकानी होइन।"]
+          ]
+        },
+        {
+          "type": "drive",
+          "to": "hotel_gate",
+          "drop": "passenger",
+          "text": "Take the passenger to the hotel",
+          "done": [
+            ["passenger", "Here. You never saw me. Good evening.", "यो लेऊ। तिमीले मलाई देखेकै छैनौ। नमस्ते।"]
+          ]
+        },
+        {
+          "type": "use",
+          "label": "PICK UP PAPER",
+          "in_car": true,
+          "text": "Something is on the back seat",
+          "done": [
+            ["karan", "He took his briefcase but left this. A trading company. No address.", "ब्रिफकेस लगे, तर यो छाडे। एउटा ट्रेडिङ कम्पनी। ठेगाना छैन।"]
+          ]
+        },
+        {
+          "type": "choice",
+          "id": "paper",
+          "ask": ["What do you do with the folded paper?", "पट्याएको कागज के गर्छौ?"],
+          "options": [
+            {
+              "id": "keep",
+              "label": "Keep it",
+              "bonds": {"karan_nisha": -5},
+              "lines": [
+                ["karan", "He said I never saw him. He didn't say I never saw this.", "उसलाई देखेको छैन भन्यो। यो देखेको छैन त भनेन।"]
+              ]
+            },
+            {
+              "id": "return",
+              "label": "Give it back",
+              "bonds": {"karan_nisha": 5},
+              "lines": [
+                ["karan", "Sir! You dropped this!", "सर! यो खस्यो!"],
+                ["passenger", "Did you read it? No? Good. Remember that answer.", "पढ्यौ? पढेनौ? राम्रो। त्यो जवाफ सम्झिराख।"]
+              ]
+            }
+          ]
+        }
+      ],
+      "outro": [
+        ["narrator", "The money covers half the payment. Karan does not ask why it was so much.", "त्यो पैसाले आधा किस्ता पुग्छ। किन यति धेरै, करण सोध्दैनन्।"],
+        ["narrator", "Three people. Three small secrets. The hills remember everything.", "तीन जना। तीन साना रहस्य। पहाडले सबै कुरा सम्झन्छ।"]
+      ]
+    }
+  ]
+}
