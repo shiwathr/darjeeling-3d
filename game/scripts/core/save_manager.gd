@@ -15,7 +15,8 @@ var data: Dictionary = {
 	"parking_completed": 0,
 	"graphics_preset": 1,
 	"paint_index": 0,
-	"show_touch_controls": false,
+	"show_touch_controls": true,
+	"controller_pref_v2": false,
 }
 
 
@@ -44,8 +45,10 @@ func load_game() -> Dictionary:
 			GameConfig.graphics_preset = clampi(int(data["graphics_preset"]), 0, 2) as GameConfig.GraphicsPreset
 		if OS.has_feature("mobile"):
 			GameConfig.show_touch_controls = true
-		elif data.has("show_touch_controls"):
+		elif bool(data.get("controller_pref_v2", false)) and data.has("show_touch_controls"):
 			GameConfig.show_touch_controls = bool(data["show_touch_controls"])
+		else:
+			GameConfig.show_touch_controls = true
 	return data
 
 

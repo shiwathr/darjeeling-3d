@@ -4,11 +4,15 @@ extends Node3D
 
 signal atmosphere_changed(time_label: String, weather_label: String)
 
+const SNOWLINE_M := 2220.0  # Real winter snowfall line across upper Darjeeling ridges (Ghoom / Jalapahar / high Eagle flight)
+
 var sun: DirectionalLight3D
 var world_env: WorldEnvironment
+var is_snowing: bool = false
 var _env: Environment
 var _sky_mat: ProceduralSkyMaterial
 var _rain_particles: CPUParticles3D
+var _snow_particles: CPUParticles3D
 var _target: Node3D
 var _mats: MaterialLibrary
 
@@ -21,8 +25,14 @@ func _ready() -> void:
 	sky.sky_material = _sky_mat
 	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	_env.ambient_light_energy = 0.85
-	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env.ambient_light_energy = 0.48
+	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	_env.tonemap_exposure = 1.04
+	_env.tonemap_white = 1.15
+	_env.adjustment_enabled = true
+	_env.adjustment_brightness = 1.02
+	_env.adjustment_contrast = 1.18
+	_env.adjustment_saturation = 1.14
 	_env.fog_enabled = true
 	_env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 
@@ -34,6 +44,8 @@ func _ready() -> void:
 	sun.name = "SunLight"
 	sun.shadow_enabled = bool(GraphicsManager.get_spec()["shadows_enabled"])
 	sun.directional_shadow_max_distance = float(GraphicsManager.get_spec()["shadow_distance"])
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.15
 	add_child(sun)
 
 	# Lightweight rain emitter following player camera (CPU particles work cleanly on Mobile/Android)
@@ -58,6 +70,29 @@ func _ready() -> void:
 	_rain_particles.emitting = false
 	add_child(_rain_particles)
 
+	# High-altitude Himalayan snowfall emitter active above SNOWLINE_M (2220m)
+	_snow_particles = CPUParticles3D.new()
+	_snow_particles.name = "SnowParticles"
+	_snow_particles.amount = 340
+	_snow_particles.lifetime = 4.2
+	_snow_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_snow_particles.emission_box_extents = Vector3(32.0, 6.0, 32.0)
+	_snow_particles.direction = Vector3(0.18, -1.0, 0.08)
+	_snow_particles.spread = 22.0
+	_snow_particles.gravity = Vector3(0.15, -0.35, 0.05)
+	_snow_particles.initial_velocity_min = 1.8
+	_snow_particles.initial_velocity_max = 3.4
+	var flake := BoxMesh.new()
+	flake.size = Vector3(0.14, 0.14, 0.14)
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.96, 0.98, 1.0, 0.92)
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flake.material = smat
+	_snow_particles.mesh = flake
+	_snow_particles.emitting = false
+	add_child(_snow_particles)
+
 	apply_atmosphere()
 
 
@@ -67,9 +102,25 @@ func setup(target_node: Node3D, mats: MaterialLibrary) -> void:
 	apply_atmosphere()
 
 
+func set_target(target_node: Node3D) -> void:
+	_target = target_node
+
+
 func _process(_delta: float) -> void:
-	if _target != null and _rain_particles != null:
-		_rain_particles.global_position = _target.global_position + Vector3(0.0, 14.0, 0.0)
+	if _target != null:
+		if _rain_particles != null:
+			_rain_particles.global_position = _target.global_position + Vector3(0.0, 14.0, 0.0)
+		if _snow_particles != null:
+			_snow_particles.global_position = _target.global_position + Vector3(0.0, 10.0, 0.0)
+			var elev_m := WorldDatabase.world_to_elevation_m(_target.global_position.y)
+			var should_snow := elev_m >= SNOWLINE_M
+			if should_snow != is_snowing:
+				is_snowing = should_snow
+				_snow_particles.emitting = is_snowing
+				if is_snowing and GameConfig.weather_preset == GameConfig.WeatherPreset.RAIN and _rain_particles != null:
+					_rain_particles.emitting = false
+				elif not is_snowing and GameConfig.weather_preset == GameConfig.WeatherPreset.RAIN and _rain_particles != null:
+					_rain_particles.emitting = true
 
 
 func cycle_time() -> void:
@@ -90,60 +141,60 @@ func apply_atmosphere() -> void:
 
 	match tp:
 		GameConfig.TimePreset.DAY:
-			sun.rotation_degrees = Vector3(-52.0, -35.0, 0.0)
-			sun.light_color = Color(1.0, 0.97, 0.90)
-			sun.light_energy = 1.45 if not is_rain else 0.72
-			_sky_mat.sky_top_color = Color(0.28, 0.50, 0.78)
-			_sky_mat.sky_horizon_color = Color(0.72, 0.79, 0.85)
-			_sky_mat.ground_bottom_color = Color(0.24, 0.28, 0.24)
-			_env.ambient_light_energy = 0.85
-			_env.fog_light_color = Color(0.74, 0.80, 0.85)
+			sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
+			sun.light_color = Color(1.0, 0.96, 0.88)
+			sun.light_energy = 1.90 if not is_rain else 0.92
+			_sky_mat.sky_top_color = Color(0.16, 0.39, 0.74)
+			_sky_mat.sky_horizon_color = Color(0.66, 0.77, 0.86)
+			_sky_mat.ground_bottom_color = Color(0.18, 0.22, 0.18)
+			_env.ambient_light_energy = 0.48
+			_env.fog_light_color = Color(0.68, 0.77, 0.86)
 		GameConfig.TimePreset.SUNRISE:
 			sun.rotation_degrees = Vector3(-14.0, 68.0, 0.0)
-			sun.light_color = Color(1.0, 0.70, 0.44)
-			sun.light_energy = 1.15
-			_sky_mat.sky_top_color = Color(0.25, 0.34, 0.56)
-			_sky_mat.sky_horizon_color = Color(0.95, 0.66, 0.48)
-			_sky_mat.ground_bottom_color = Color(0.22, 0.20, 0.22)
-			_env.ambient_light_energy = 0.68
-			_env.fog_light_color = Color(0.88, 0.70, 0.58)
+			sun.light_color = Color(1.0, 0.68, 0.38)
+			sun.light_energy = 1.60
+			_sky_mat.sky_top_color = Color(0.17, 0.26, 0.52)
+			_sky_mat.sky_horizon_color = Color(0.96, 0.62, 0.40)
+			_sky_mat.ground_bottom_color = Color(0.16, 0.14, 0.18)
+			_env.ambient_light_energy = 0.42
+			_env.fog_light_color = Color(0.86, 0.66, 0.52)
 		GameConfig.TimePreset.SUNSET:
 			sun.rotation_degrees = Vector3(-12.0, -108.0, 0.0)
-			sun.light_color = Color(1.0, 0.54, 0.30)
-			sun.light_energy = 1.05
-			_sky_mat.sky_top_color = Color(0.18, 0.22, 0.42)
-			_sky_mat.sky_horizon_color = Color(0.92, 0.48, 0.34)
-			_sky_mat.ground_bottom_color = Color(0.16, 0.14, 0.18)
-			_env.ambient_light_energy = 0.55
-			_env.fog_light_color = Color(0.76, 0.52, 0.46)
+			sun.light_color = Color(1.0, 0.50, 0.24)
+			sun.light_energy = 1.45
+			_sky_mat.sky_top_color = Color(0.12, 0.16, 0.38)
+			_sky_mat.sky_horizon_color = Color(0.94, 0.44, 0.28)
+			_sky_mat.ground_bottom_color = Color(0.12, 0.10, 0.14)
+			_env.ambient_light_energy = 0.36
+			_env.fog_light_color = Color(0.74, 0.48, 0.42)
 		GameConfig.TimePreset.NIGHT:
 			sun.rotation_degrees = Vector3(-42.0, 125.0, 0.0)
-			sun.light_color = Color(0.45, 0.56, 0.82)
-			sun.light_energy = 0.32
-			_sky_mat.sky_top_color = Color(0.03, 0.05, 0.10)
-			_sky_mat.sky_horizon_color = Color(0.09, 0.12, 0.18)
-			_sky_mat.ground_bottom_color = Color(0.04, 0.05, 0.06)
-			_env.ambient_light_energy = 0.26
-			_env.fog_light_color = Color(0.09, 0.12, 0.17)
+			sun.light_color = Color(0.42, 0.56, 0.88)
+			sun.light_energy = 0.44
+			_sky_mat.sky_top_color = Color(0.02, 0.04, 0.09)
+			_sky_mat.sky_horizon_color = Color(0.07, 0.11, 0.18)
+			_sky_mat.ground_bottom_color = Color(0.03, 0.04, 0.05)
+			_env.ambient_light_energy = 0.22
+			_env.fog_light_color = Color(0.07, 0.10, 0.16)
 
-	# Darjeeling's signature mountain mist & fog density
+	# Darjeeling's signature mountain mist & fog density (crisper contrast in Misty mode)
 	match wp:
 		GameConfig.WeatherPreset.CLEAR:
-			_env.fog_density = 0.0008
+			_env.fog_density = 0.00045
 			_rain_particles.emitting = false
 			AudioManager.set_rain_level(0.0)
 		GameConfig.WeatherPreset.MISTY_FOG:
-			_env.fog_density = 0.0032
+			_env.fog_density = 0.0014
 			_rain_particles.emitting = false
 			AudioManager.set_rain_level(0.0)
 		GameConfig.WeatherPreset.HEAVY_FOG:
-			_env.fog_density = 0.0085
+			_env.fog_density = 0.0072
 			_rain_particles.emitting = false
 			AudioManager.set_rain_level(0.0)
 		GameConfig.WeatherPreset.RAIN:
-			_env.fog_density = 0.0052
-			_rain_particles.emitting = true
-			AudioManager.set_rain_level(0.85)
+			_env.fog_density = 0.0038
+			_rain_particles.emitting = not is_snowing
+			AudioManager.set_rain_level(0.35 if is_snowing else 0.85)
 
 	if _mats != null:
 		_mats.apply_weather(is_rain, is_night)

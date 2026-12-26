@@ -27,6 +27,7 @@ signal chests_pressed
 signal google_auth_pressed
 signal owner_spawn_chest_pressed(chest_name: String, chest_hint: String, points: int)
 signal owner_seed_chests_pressed
+signal car_fire_pressed
 
 var _vehicle: VehicleBase
 var _avatar: AvatarController
@@ -49,6 +50,12 @@ var _editor_panel: PanelContainer
 var _touch_car_root: Control
 var _touch_avatar_root: Control
 var _touch_eagle_alt: Control
+var _btn_jump: Button
+var _btn_sit: Button
+var _btn_fire: Button
+var _btn_sprint: Button
+var _btn_climb: Button
+var _ctrl_badge_lbl: Label
 var _cam_btn: Button
 var _bird_btn: Button
 var _labels_btn: Button
@@ -134,7 +141,7 @@ func setup(vehicle: VehicleBase, avatar: AvatarController = null, editor: WorldE
 	set_controller_status(GameConfig.gamepad_connected, GameConfig.gamepad_name)
 
 
-func set_active_avatar(kind: int, _label: String, skill_name: String, active_node: Node3D) -> void:
+func set_active_avatar(kind: int, label: String, skill_name: String, active_node: Node3D) -> void:
 	_follow_node = active_node
 	_is_car_mode = (kind == 0)
 	_is_eagle_mode = (kind == 4)
@@ -142,6 +149,19 @@ func set_active_avatar(kind: int, _label: String, skill_name: String, active_nod
 		_skill_btn.text = "Skill: %s [X]" % skill_name
 	for i in range(_avatar_btns.size()):
 		_avatar_btns[i].modulate = Color(1.0, 0.88, 0.36) if i == kind else Color(0.84, 0.88, 0.90)
+	if _ctrl_badge_lbl != null:
+		_ctrl_badge_lbl.text = "%s CONTROLS" % label.to_upper()
+	if _btn_jump != null:
+		_btn_jump.text = "FLAP" if _is_eagle_mode else "JUMP"
+	if _btn_sit != null:
+		_btn_sit.text = "PERCH" if _is_eagle_mode else "SIT"
+	if _btn_fire != null:
+		match kind:
+			1: _btn_fire.text = "FIRE\nFLARE"
+			2: _btn_fire.text = "FIRE\nBARK"
+			3: _btn_fire.text = "FIRE\nSPARK"
+			4: _btn_fire.text = "FIRE\nBOLT"
+			_: _btn_fire.text = "FIRE"
 	if _touch_car_root != null:
 		_touch_car_root.visible = GameConfig.show_touch_controls and _is_car_mode
 	if _touch_avatar_root != null:
@@ -563,97 +583,163 @@ func _build_ui() -> void:
 	_toast_lbl.visible = false
 	root.add_child(_toast_lbl)
 
-	# --- ANDROID / TOUCH CONTROLS: CAR ---
+	# --- ALWAYS-PRESENT AVATAR-SPECIFIC CONTROLLER: CAR ---
 	_touch_car_root = Control.new()
 	_touch_car_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_touch_car_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_touch_car_root.visible = GameConfig.show_touch_controls and _is_car_mode
 	root.add_child(_touch_car_root)
 
-	var left_steer := Button.new(); left_steer.text = "◀"; left_steer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	left_steer.offset_left = 16; left_steer.offset_top = -152; left_steer.offset_right = 92; left_steer.offset_bottom = -92
+	var car_left := PanelContainer.new()
+	car_left.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.95, 0.78, 0.30, 0.55)))
+	car_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	car_left.offset_left = 16; car_left.offset_right = 212; car_left.offset_top = -126; car_left.offset_bottom = -16
+	_touch_car_root.add_child(car_left)
+	var clv := VBoxContainer.new(); clv.add_theme_constant_override("separation", 6); car_left.add_child(clv)
+	var cl_lbl := Label.new(); cl_lbl.text = "CAR STEERING"; cl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cl_lbl.add_theme_font_size_override("font_size", 11); cl_lbl.modulate = Color(1.0, 0.86, 0.42); clv.add_child(cl_lbl)
+	var cl_row := HBoxContainer.new(); cl_row.add_theme_constant_override("separation", 8); clv.add_child(cl_row)
+	var left_steer := _make_pad_btn("◀", Color(0.16, 0.28, 0.38), Vector2(82, 62))
 	left_steer.button_down.connect(func(): if _vehicle: _vehicle.touch_steer = 1.0)
 	left_steer.button_up.connect(func(): if _vehicle: _vehicle.touch_steer = 0.0)
-	_touch_car_root.add_child(left_steer)
-
-	var right_steer := Button.new(); right_steer.text = "▶"; right_steer.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	right_steer.offset_left = 100; right_steer.offset_top = -152; right_steer.offset_right = 176; right_steer.offset_bottom = -92
+	var right_steer := _make_pad_btn("▶", Color(0.16, 0.28, 0.38), Vector2(82, 62))
 	right_steer.button_down.connect(func(): if _vehicle: _vehicle.touch_steer = -1.0)
 	right_steer.button_up.connect(func(): if _vehicle: _vehicle.touch_steer = 0.0)
-	_touch_car_root.add_child(right_steer)
+	cl_row.add_child(left_steer); cl_row.add_child(right_steer)
 
-	var gas_btn := Button.new(); gas_btn.text = "GAS"; gas_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	gas_btn.offset_left = -266; gas_btn.offset_right = -182; gas_btn.offset_top = -176; gas_btn.offset_bottom = -112
+	var car_right := PanelContainer.new()
+	car_right.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.95, 0.78, 0.30, 0.55)))
+	car_right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	car_right.offset_left = -526; car_right.offset_right = -182; car_right.offset_top = -170; car_right.offset_bottom = -16
+	_touch_car_root.add_child(car_right)
+	var crg := GridContainer.new(); crg.columns = 4; crg.add_theme_constant_override("h_separation", 6); crg.add_theme_constant_override("v_separation", 6); car_right.add_child(crg)
+
+	var gas_btn := _make_pad_btn("GAS", Color(0.14, 0.44, 0.24), Vector2(76, 58))
 	gas_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_throttle = 1.0)
 	gas_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_throttle = 0.0)
-	_touch_car_root.add_child(gas_btn)
-
-	var brk_btn := Button.new(); brk_btn.text = "BRK"; brk_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	brk_btn.offset_left = -356; brk_btn.offset_right = -274; brk_btn.offset_top = -176; brk_btn.offset_bottom = -112
+	var brk_btn := _make_pad_btn("BRK", Color(0.52, 0.16, 0.16), Vector2(76, 58))
 	brk_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_brake = 1.0)
 	brk_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_brake = 0.0)
-	_touch_car_root.add_child(brk_btn)
-
-	var rev_btn := Button.new(); rev_btn.text = "REV"; rev_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	rev_btn.offset_left = -356; rev_btn.offset_right = -274; rev_btn.offset_top = -226; rev_btn.offset_bottom = -182
+	var rev_btn := _make_pad_btn("REV", Color(0.32, 0.26, 0.14), Vector2(76, 58))
 	rev_btn.button_down.connect(func(): if _vehicle: _vehicle.touch_reverse = true)
 	rev_btn.button_up.connect(func(): if _vehicle: _vehicle.touch_reverse = false)
-	_touch_car_root.add_child(rev_btn)
-
-	var hb_btn := Button.new(); hb_btn.text = "P-BRK"; hb_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	hb_btn.offset_left = -266; hb_btn.offset_right = -182; hb_btn.offset_top = -226; hb_btn.offset_bottom = -182
+	var hb_btn := _make_pad_btn("P-BRK", Color(0.38, 0.18, 0.22), Vector2(76, 58))
 	hb_btn.pressed.connect(func():
 		_hb_active = not _hb_active
 		if _vehicle: _vehicle.touch_handbrake = _hb_active
 		hb_btn.text = "P-ON" if _hb_active else "P-BRK"
 	)
-	_touch_car_root.add_child(hb_btn)
+	var c_lights := _make_pad_btn("LIGHTS", Color(0.24, 0.30, 0.40), Vector2(76, 50))
+	c_lights.pressed.connect(func(): emit_signal("headlights_pressed"))
+	var c_horn := _make_pad_btn("HORN", Color(0.42, 0.34, 0.12), Vector2(76, 50))
+	c_horn.button_down.connect(func(): AudioManager.set_horn(true))
+	c_horn.button_up.connect(func(): AudioManager.set_horn(false))
+	var c_fire := _make_pad_btn("FIRE", Color(0.68, 0.22, 0.12), Vector2(76, 50))
+	c_fire.pressed.connect(func(): emit_signal("car_fire_pressed"))
+	var c_skill := _make_pad_btn("TURBO", Color(0.62, 0.46, 0.10), Vector2(76, 50))
+	c_skill.pressed.connect(func(): emit_signal("skill_pressed"))
+	for b in [gas_btn, brk_btn, rev_btn, hb_btn, c_lights, c_horn, c_fire, c_skill]:
+		crg.add_child(b)
 
-	# --- ANDROID / TOUCH CONTROLS: MAN / DOG / CAT / EAGLE ---
+	# --- ALWAYS-PRESENT AVATAR-SPECIFIC CONTROLLER: MAN / DOG / CAT / EAGLE ---
 	_touch_avatar_root = Control.new()
 	_touch_avatar_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_touch_avatar_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_touch_avatar_root.visible = false
+	_touch_avatar_root.visible = GameConfig.show_touch_controls and not _is_car_mode
 	root.add_child(_touch_avatar_root)
 
-	var a_l := Button.new(); a_l.text = "◀"; a_l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	a_l.offset_left = 16; a_l.offset_top = -152; a_l.offset_right = 88; a_l.offset_bottom = -96
-	a_l.button_down.connect(func(): if _avatar: _avatar.touch_move.x = -1.0)
-	a_l.button_up.connect(func(): if _avatar: _avatar.touch_move.x = 0.0)
-	var a_r := Button.new(); a_r.text = "▶"; a_r.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	a_r.offset_left = 96; a_r.offset_top = -152; a_r.offset_right = 168; a_r.offset_bottom = -96
-	a_r.button_down.connect(func(): if _avatar: _avatar.touch_move.x = 1.0)
-	a_r.button_up.connect(func(): if _avatar: _avatar.touch_move.x = 0.0)
-	var a_f := Button.new(); a_f.text = "GO"; a_f.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	a_f.offset_left = 56; a_f.offset_top = -212; a_f.offset_right = 128; a_f.offset_bottom = -158
+	# Bottom-Left D-Pad (Move / Steer)
+	var av_left := PanelContainer.new()
+	av_left.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.40, 0.88, 0.96, 0.55)))
+	av_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	av_left.offset_left = 16; av_left.offset_right = 240; av_left.offset_top = -222; av_left.offset_bottom = -16
+	_touch_avatar_root.add_child(av_left)
+	var alv := VBoxContainer.new(); alv.add_theme_constant_override("separation", 4); av_left.add_child(alv)
+	_ctrl_badge_lbl = Label.new(); _ctrl_badge_lbl.text = "EAGLE CONTROLS"; _ctrl_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ctrl_badge_lbl.add_theme_font_size_override("font_size", 11); _ctrl_badge_lbl.modulate = Color(0.56, 0.94, 1.0); alv.add_child(_ctrl_badge_lbl)
+
+	var a_f := _make_pad_btn("▲ GO", Color(0.14, 0.34, 0.44), Vector2(72, 48))
+	a_f.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	a_f.button_down.connect(func(): if _avatar: _avatar.touch_move.y = 1.0)
 	a_f.button_up.connect(func(): if _avatar: _avatar.touch_move.y = 0.0)
-	var a_b := Button.new(); a_b.text = "BACK"; a_b.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	a_b.offset_left = 56; a_b.offset_top = -90; a_b.offset_right = 128; a_b.offset_bottom = -36
+	alv.add_child(a_f)
+
+	var mid_row := HBoxContainer.new(); mid_row.alignment = BoxContainer.ALIGNMENT_CENTER; mid_row.add_theme_constant_override("separation", 10); alv.add_child(mid_row)
+	var a_l := _make_pad_btn("◀", Color(0.14, 0.30, 0.40), Vector2(78, 48))
+	a_l.button_down.connect(func(): if _avatar: _avatar.touch_move.x = -1.0)
+	a_l.button_up.connect(func(): if _avatar: _avatar.touch_move.x = 0.0)
+	var a_r := _make_pad_btn("▶", Color(0.14, 0.30, 0.40), Vector2(78, 48))
+	a_r.button_down.connect(func(): if _avatar: _avatar.touch_move.x = 1.0)
+	a_r.button_up.connect(func(): if _avatar: _avatar.touch_move.x = 0.0)
+	mid_row.add_child(a_l); mid_row.add_child(a_r)
+
+	var a_b := _make_pad_btn("▼ BACK", Color(0.18, 0.24, 0.34), Vector2(82, 48))
+	a_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	a_b.button_down.connect(func(): if _avatar: _avatar.touch_move.y = -1.0)
 	a_b.button_up.connect(func(): if _avatar: _avatar.touch_move.y = 0.0)
-	_touch_avatar_root.add_child(a_l); _touch_avatar_root.add_child(a_r)
-	_touch_avatar_root.add_child(a_f); _touch_avatar_root.add_child(a_b)
+	alv.add_child(a_b)
 
+	# Bottom-Right Avatar Action Pad: SPRINT, JUMP/FLAP, CLIMB, SIT/PERCH, FIRE, SKILL
+	var av_right := PanelContainer.new()
+	av_right.add_theme_stylebox_override("panel", _make_card_style(Color(0.04, 0.07, 0.10, 0.72), Color(0.95, 0.78, 0.30, 0.55)))
+	av_right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	av_right.offset_left = -454; av_right.offset_right = -182; av_right.offset_top = -170; av_right.offset_bottom = -16
+	_touch_avatar_root.add_child(av_right)
+	var arg := GridContainer.new(); arg.columns = 3; arg.add_theme_constant_override("h_separation", 6); arg.add_theme_constant_override("v_separation", 6); av_right.add_child(arg)
+
+	_btn_sprint = _make_pad_btn("SPRINT\n[SHIFT]", Color(0.62, 0.42, 0.08), Vector2(80, 62))
+	_btn_sprint.button_down.connect(func(): if _avatar: _avatar.touch_sprint = true)
+	_btn_sprint.button_up.connect(func(): if _avatar: _avatar.touch_sprint = false)
+
+	_btn_jump = _make_pad_btn("FLAP" if _is_eagle_mode else "JUMP", Color(0.14, 0.38, 0.68), Vector2(80, 62))
+	_btn_jump.pressed.connect(func(): if _avatar: _avatar.touch_jump_pressed = true)
+
+	_btn_climb = _make_pad_btn("CLIMB\n[E]", Color(0.14, 0.48, 0.28), Vector2(80, 62))
+	_btn_climb.button_down.connect(func(): if _avatar: _avatar.touch_climb = true)
+	_btn_climb.button_up.connect(func(): if _avatar: _avatar.touch_climb = false)
+
+	_btn_sit = _make_pad_btn("PERCH" if _is_eagle_mode else "SIT", Color(0.42, 0.22, 0.56), Vector2(80, 62))
+	_btn_sit.pressed.connect(func():
+		if _avatar:
+			var s := _avatar.toggle_sit()
+			_btn_sit.modulate = Color(1.0, 0.90, 0.42) if s else Color(1, 1, 1)
+	)
+
+	_btn_fire = _make_pad_btn("FIRE\nBOLT", Color(0.72, 0.18, 0.14), Vector2(80, 62))
+	_btn_fire.pressed.connect(func(): if _avatar: _avatar.trigger_fire())
+
+	var av_skill_btn := _make_pad_btn("SKILL\n[X]", Color(0.58, 0.46, 0.10), Vector2(80, 62))
+	av_skill_btn.pressed.connect(func(): emit_signal("skill_pressed"))
+
+	for b in [_btn_sprint, _btn_jump, _btn_climb, _btn_sit, _btn_fire, av_skill_btn]:
+		arg.add_child(b)
+
+	# Extra Eagle Altitude Pad right above the Avatar Action Pad
 	_touch_eagle_alt = Control.new()
 	_touch_eagle_alt.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_touch_eagle_alt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_touch_eagle_alt.visible = false
+	_touch_eagle_alt.visible = GameConfig.show_touch_controls and _is_eagle_mode
 	root.add_child(_touch_eagle_alt)
-	var e_up := Button.new(); e_up.text = "UP"; e_up.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	e_up.offset_left = -266; e_up.offset_right = -190; e_up.offset_top = -226; e_up.offset_bottom = -172
+	var alt_box := HBoxContainer.new()
+	alt_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	alt_box.offset_left = -454; alt_box.offset_right = -182; alt_box.offset_top = -222; alt_box.offset_bottom = -176
+	alt_box.add_theme_constant_override("separation", 8)
+	_touch_eagle_alt.add_child(alt_box)
+	var e_up := _make_pad_btn("▲ UP [F]", Color(0.12, 0.42, 0.56), Vector2(128, 42))
+	e_up.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	e_up.button_down.connect(func(): if _avatar: _avatar.touch_ascend = 1.0)
 	e_up.button_up.connect(func(): if _avatar: _avatar.touch_ascend = 0.0)
-	var e_dn := Button.new(); e_dn.text = "DN"; e_dn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	e_dn.offset_left = -266; e_dn.offset_right = -190; e_dn.offset_top = -166; e_dn.offset_bottom = -112
+	var e_dn := _make_pad_btn("▼ DIVE [Q]", Color(0.32, 0.28, 0.46), Vector2(128, 42))
+	e_dn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	e_dn.button_down.connect(func(): if _avatar: _avatar.touch_ascend = -1.0)
 	e_dn.button_up.connect(func(): if _avatar: _avatar.touch_ascend = 0.0)
-	_touch_eagle_alt.add_child(e_up); _touch_eagle_alt.add_child(e_dn)
+	alt_box.add_child(e_up); alt_box.add_child(e_dn)
 
 	# --- PAUSE MENU OVERLAY ---
 	_pause_panel = PanelContainer.new()
 	_pause_panel.add_theme_stylebox_override("panel", _make_card_style(Color(0.05, 0.08, 0.11, 0.94)))
 	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_pause_panel.offset_left = -168; _pause_panel.offset_right = 168; _pause_panel.offset_top = -170; _pause_panel.offset_bottom = 170
+	_pause_panel.offset_left = -178; _pause_panel.offset_right = 178; _pause_panel.offset_top = -178; _pause_panel.offset_bottom = 178
 	_pause_panel.visible = false
 	root.add_child(_pause_panel)
 
@@ -666,7 +752,7 @@ func _build_ui() -> void:
 
 	_btn_resume = Button.new(); _btn_resume.text = "Resume"; _btn_resume.pressed.connect(func(): emit_signal("resume_pressed"))
 	var btn_save := Button.new(); btn_save.text = "Save Position & Edits"; btn_save.pressed.connect(func(): emit_signal("save_pressed"))
-	var btn_touch := Button.new(); btn_touch.text = "Toggle Touch Controls"
+	var btn_touch := Button.new(); btn_touch.text = "Show / Hide On-Screen Controller"
 	btn_touch.pressed.connect(func():
 		GameConfig.show_touch_controls = not GameConfig.show_touch_controls
 		set_touch_visible(GameConfig.show_touch_controls)
@@ -675,7 +761,7 @@ func _build_ui() -> void:
 	pv.add_child(_btn_resume); pv.add_child(btn_save); pv.add_child(btn_touch); pv.add_child(btn_menu)
 
 	var pad_legend := Label.new()
-	pad_legend.text = "Keys: C Cam · G Bird-Eye · L Names · B Build\nV Avatar · X Skill · Touch Drag/Pinch supported"
+	pad_legend.text = "Keys: WASD Move · Shift Sprint · Space Jump · E Climb\nZ Sit/Perch · J Fire · X Skill · V Avatar · C Cam · G Bird-Eye"
 	pad_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pad_legend.add_theme_font_size_override("font_size", 10)
 	pad_legend.modulate = Color(0.76, 0.84, 0.86)
@@ -684,6 +770,25 @@ func _build_ui() -> void:
 	var attr := Label.new()
 	attr.text = "© OpenStreetMap contributors (ODbL)"
 	attr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	attr.add_theme_font_size_override("font_size", 11)
-	attr.modulate = Color(0.68, 0.72, 0.75)
+	attr.add_theme_font_size_override("font_size", 10)
+	attr.modulate = Color(0.65, 0.72, 0.75)
 	pv.add_child(attr)
+
+
+func _make_pad_btn(lbl: String, bg: Color, min_sz: Vector2) -> Button:
+	var b := Button.new()
+	b.text = lbl
+	b.custom_minimum_size = min_sz
+	b.add_theme_font_size_override("font_size", 12)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(bg.r, bg.g, bg.b, 0.86)
+	sb.border_color = Color(0.95, 0.88, 0.62, 0.62)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(8)
+	var sb_h := sb.duplicate() as StyleBoxFlat
+	sb_h.bg_color = Color(minf(1.0, bg.r + 0.14), minf(1.0, bg.g + 0.14), minf(1.0, bg.b + 0.14), 0.96)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sb_h)
+	b.add_theme_stylebox_override("pressed", sb_h)
+	b.add_theme_color_override("font_color", Color(0.98, 0.98, 0.98))
+	return b

@@ -5,6 +5,7 @@ extends Node
 var is_loaded: bool = false
 var manifest: Dictionary = {}
 var landmarks: Array = []
+var places: Array = []
 var road_graph: Dictionary = {}
 var minimap_roads: Array = []
 var chunk_index_map: Dictionary = {}
@@ -32,6 +33,9 @@ func load_database() -> bool:
 
 	var lm_dict := _read_json_dict("res://data/landmarks.json")
 	landmarks = lm_dict.get("landmarks", [])
+
+	var pl_dict := _read_json_dict("res://data/darjeeling_places.json")
+	places = pl_dict.get("places", [])
 
 	road_graph = _read_json_dict("res://data/road_graph.json")
 
@@ -166,6 +170,62 @@ func world_to_wgs84_approx(local_pos: Vector3) -> Vector2:
 	var m_per_lat := 110800.0
 	var m_per_lon := 111320.0 * cos(deg_to_rad(lat0))
 	return Vector2(lat0 - local_pos.z / m_per_lat, lon0 + local_pos.x / m_per_lon)
+
+
+func collect_road_segments_for_chunk(cx: int, cz: int, margin_m: float = 28.0) -> Array:
+	## Collects road polyline segments from chunk (cx, cz) and its 8 neighbors so
+	## cut-and-fill terrain grading agrees identically along every chunk border.
+	var x0 := cx * chunk_size_m - margin_m
+	var z0 := cz * chunk_size_m - margin_m
+	var x1 := (cx + 1) * chunk_size_m + margin_m
+	var z1 := (cz + 1) * chunk_size_m + margin_m
+	var segs: Array = []
+	var seen_roads: Dictionary = {}
+
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var chunk := load_chunk_data(cx + dx, cz + dz)
+			if chunk.is_empty():
+				continue
+			for r in chunk.get("roads", []):
+				var rid := String(r.get("id", ""))
+				if rid != "" and seen_roads.has(rid):
+					continue
+				if rid != "":
+					seen_roads[rid] = true
+				var pts: Array = r.get("points", [])
+				if pts.size() < 2:
+					continue
+				var drivable := bool(r.get("drivable", false))
+				var category := String(r.get("category", "secondary"))
+				var half_w := maxf(0.9, float(r.get("width_m", 4.5)) * 0.5)
+				var is_main := category == "main" or category == "secondary"
+				var shoulder_w := (0.85 if is_main else 0.50) if drivable else 0.25
+				for i in range(pts.size() - 1):
+					var pa: Array = pts[i]
+					var pb: Array = pts[i + 1]
+					var ax := float(pa[0]); var ay := float(pa[1]); var az := float(pa[2])
+					var bx := float(pb[0]); var by := float(pb[1]); var bz := float(pb[2])
+					var min_x := minf(ax, bx); var max_x := maxf(ax, bx)
+					var min_z := minf(az, bz); var max_z := maxf(az, bz)
+					if max_x < x0 or min_x > x1 or max_z < z0 or min_z > z1:
+						continue
+					var sdx := bx - ax
+					var sdz := bz - az
+					var lsq := sdx * sdx + sdz * sdz
+					if lsq < 0.04:
+						continue
+					segs.append({
+						"ax": ax, "ay": ay, "az": az,
+						"bx": bx, "by": by, "bz": bz,
+						"dx": sdx, "dz": sdz, "lsq": lsq,
+						"min_x": min_x, "max_x": max_x, "min_z": min_z, "max_z": max_z,
+						"half_w": half_w,
+						"shoulder_w": shoulder_w,
+						"drivable": drivable,
+						"is_main": is_main,
+					})
+	return segs
 
 
 func _read_json_dict(path: String) -> Dictionary:

@@ -5,6 +5,7 @@ extends CharacterBody3D
 ## Each avatar features a distinct animated procedural 3D model, movement physics, and unique Skill.
 
 signal skill_triggered(avatar_label: String, skill_label: String)
+signal action_triggered(avatar_label: String, action_label: String)
 signal bark_pulse(origin: Vector3)
 
 enum Kind {
@@ -24,11 +25,16 @@ var is_flying: bool = false
 var touch_move: Vector2 = Vector2.ZERO  # x = steer/strafe (+right, -left), y = forward (+1) / back (-1)
 var touch_ascend: float = 0.0           # Eagle vertical lift (+1 up, -1 down)
 var touch_skill_pressed: bool = false
+var touch_sprint: bool = false
+var touch_jump_pressed: bool = false
+var touch_climb: bool = false
+var is_sitting: bool = false
 
-## Skill runtime state
+## Skill & fire runtime state
 var skill_name: String = "Sprint Leap"
 var skill_cooldown: float = 0.0
 var skill_max_cooldown: float = 3.5
+var fire_cooldown: float = 0.0
 var _skill_boost_timer: float = 0.0
 
 ## Animation parts
@@ -41,6 +47,7 @@ var _anim_phase: float = 0.0
 var _col_shape: CollisionShape3D
 var _pulse_ring: MeshInstance3D
 var _pulse_timer: float = 0.0
+var _projectiles: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -87,11 +94,16 @@ func get_kind_label() -> String:
 
 func configure(new_kind: int) -> void:
 	kind = new_kind
+	is_sitting = false
+	touch_climb = false
+	touch_sprint = false
 	_limb_nodes.clear()
 	_wing_l = null
 	_wing_r = null
 	_tail_node = null
 	if _visual_root != null:
+		_visual_root.position = Vector3.ZERO
+		_visual_root.rotation = Vector3.ZERO
 		for c in _visual_root.get_children():
 			c.queue_free()
 
@@ -144,9 +156,81 @@ func configure(new_kind: int) -> void:
 	_skill_boost_timer = 0.0
 
 
+func trigger_jump() -> bool:
+	is_sitting = false
+	if is_flying:
+		velocity.y = maxf(velocity.y, jump_velocity)
+		emit_signal("action_triggered", get_kind_label(), "Wing Flap")
+		return true
+	var ground_y := WorldDatabase.get_ground_height(global_position.x, global_position.z)
+	if is_on_floor() or touch_climb or absf(global_position.y - ground_y) < 1.8:
+		velocity.y = jump_velocity
+		emit_signal("action_triggered", get_kind_label(), "Jump")
+		return true
+	return false
+
+
+func toggle_sit() -> bool:
+	is_sitting = not is_sitting
+	var lbl := ("Perch" if is_sitting else "Soar") if is_flying else ("Sit" if is_sitting else "Stand")
+	emit_signal("action_triggered", get_kind_label(), lbl)
+	return is_sitting
+
+
+func trigger_fire() -> bool:
+	if fire_cooldown > 0.0:
+		return false
+	fire_cooldown = 0.36
+	var fwd := global_transform.basis.z.normalized()
+	var orb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.22 if kind == Kind.EAGLE else (0.18 if kind == Kind.MAN else 0.14)
+	sm.height = sm.radius * 2.0
+	var mat := StandardMaterial3D.new()
+	var col := Color(1.0, 0.84, 0.22)
+	var action_lbl := "Sky Bolt"
+	match kind:
+		Kind.MAN:
+			col = Color(1.0, 0.36, 0.16)
+			action_lbl = "Signal Flare"
+		Kind.DOG:
+			col = Color(1.0, 0.92, 0.36)
+			action_lbl = "Sonic Bark"
+			_pulse_timer = 0.8
+			_pulse_ring.visible = true
+			_pulse_ring.scale = Vector3(0.4, 0.4, 0.4)
+		Kind.CAT:
+			col = Color(0.26, 0.92, 1.0)
+			action_lbl = "Claw Spark"
+		Kind.EAGLE:
+			col = Color(1.0, 0.78, 0.16)
+			action_lbl = "Sky Bolt"
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 3.2
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = mat
+	orb.mesh = sm
+	var spawn_off := Vector3(0.0, 0.55 if kind != Kind.MAN else 1.25, 0.0) + fwd * 0.9
+	var parent_node := get_parent()
+	if parent_node != null:
+		orb.position = global_position + spawn_off
+		parent_node.add_child(orb)
+		_projectiles.append({
+			"node": orb,
+			"vel": fwd * (42.0 if is_flying else 28.0) + Vector3(0.0, 1.6 if kind == Kind.MAN else 0.0, 0.0),
+			"life": 1.6,
+		})
+	GameConfig.trigger_rumble(0.18, 0.28, 0.08)
+	emit_signal("action_triggered", get_kind_label(), action_lbl)
+	return true
+
+
 func trigger_skill() -> bool:
 	if skill_cooldown > 0.0:
 		return false
+	is_sitting = false
 	skill_cooldown = skill_max_cooldown
 	match kind:
 		Kind.MAN:
@@ -174,10 +258,28 @@ func trigger_skill() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if not _projectiles.is_empty():
+		var keep: Array[Dictionary] = []
+		for pr in _projectiles:
+			var life := float(pr["life"]) - delta
+			var node := pr["node"] as Node3D
+			if life > 0.0 and is_instance_valid(node):
+				var pvel: Vector3 = pr["vel"]
+				pvel.y -= 3.2 * delta
+				node.global_position += pvel * delta
+				pr["vel"] = pvel
+				pr["life"] = life
+				keep.append(pr)
+			elif is_instance_valid(node):
+				node.queue_free()
+		_projectiles = keep
+
 	if not visible:
 		return
 	if skill_cooldown > 0.0:
 		skill_cooldown = maxf(0.0, skill_cooldown - delta)
+	if fire_cooldown > 0.0:
+		fire_cooldown = maxf(0.0, fire_cooldown - delta)
 	if _skill_boost_timer > 0.0:
 		_skill_boost_timer = maxf(0.0, _skill_boost_timer - delta)
 
@@ -187,6 +289,15 @@ func _physics_process(delta: float) -> void:
 	fwd_in = clampf(fwd_in, -1.0, 1.0)
 	turn_in = clampf(turn_in, -1.0, 1.0)
 
+	var is_sprinting := touch_sprint or Input.is_key_pressed(KEY_SHIFT)
+	var is_climbing := touch_climb or Input.is_key_pressed(KEY_E)
+
+	if absf(fwd_in) > 0.15 or is_climbing or is_sprinting:
+		is_sitting = false
+
+	if touch_jump_pressed:
+		touch_jump_pressed = false
+		trigger_jump()
 	if Input.is_action_just_pressed("handbrake") or touch_skill_pressed:
 		touch_skill_pressed = false
 		trigger_skill()
@@ -195,27 +306,40 @@ func _physics_process(delta: float) -> void:
 	var turn_rate := 2.9 if kind != Kind.EAGLE else 2.2
 	rotation.y += turn_in * turn_rate * delta
 
-	var speed_mult := 1.85 if (_skill_boost_timer > 0.0 and (kind == Kind.MAN or kind == Kind.EAGLE)) else 1.0
-	var wind_drift := Vector3(GameConfig.wind_kmh * 0.04, 0.0, 0.0) if is_flying else Vector3.ZERO
+	var speed_mult := 1.0
+	if _skill_boost_timer > 0.0 and (kind == Kind.MAN or kind == Kind.EAGLE):
+		speed_mult = 1.85
+	elif is_sprinting:
+		speed_mult = 1.65 if is_flying else 1.75
+	if is_sitting:
+		speed_mult = 0.0
+
+	var wind_drift := Vector3(GameConfig.wind_kmh * 0.04, 0.0, 0.0) if (is_flying and not is_sitting) else Vector3.ZERO
 	var fwd_dir := global_transform.basis.z.normalized()
 	var target_vel := fwd_dir * (fwd_in * move_speed * speed_mult) + wind_drift
 
+	if _visual_root != null:
+		var target_vy := -0.34 if (is_sitting and not is_flying) else 0.0
+		_visual_root.position.y = lerpf(_visual_root.position.y, target_vy, clampf(delta * 10.0, 0.0, 1.0))
+
 	if is_flying:
 		var climb := touch_ascend
+		if is_climbing:
+			climb = maxf(climb, 1.0)
 		if Input.is_action_pressed("headlights"):
-			climb += 0.6
+			climb += 0.65
 		if Input.is_action_pressed("indicator_left"):
-			climb -= 0.6
+			climb -= 0.65
 		if _skill_boost_timer > 0.0:
-			climb = maxf(climb, 0.75)
+			climb = maxf(climb, 0.78)
+		if is_sitting:
+			climb = 0.0
 		velocity.x = lerpf(velocity.x, target_vel.x, clampf(delta * 4.5, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, target_vel.z, clampf(delta * 4.5, 0.0, 1.0))
-		velocity.y = lerpf(velocity.y, climb * 12.0, clampf(delta * 3.5, 0.0, 1.0))
-		# Visual banking into turns
+		velocity.y = lerpf(velocity.y, climb * 12.5, clampf(delta * 3.8, 0.0, 1.0))
 		if _visual_root != null:
-			_visual_root.rotation.z = lerpf(_visual_root.rotation.z, -turn_in * 0.42, clampf(delta * 5.0, 0.0, 1.0))
+			_visual_root.rotation.z = lerpf(_visual_root.rotation.z, -turn_in * (0.10 if is_sitting else 0.42), clampf(delta * 5.0, 0.0, 1.0))
 		move_and_slide()
-		# Prevent eagle from dipping below Darjeeling mountain terrain
 		var min_y := WorldDatabase.get_ground_height(global_position.x, global_position.z) + 2.4
 		if global_position.y < min_y:
 			global_position.y = min_y
@@ -223,18 +347,19 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.x = lerpf(velocity.x, target_vel.x, clampf(delta * 8.5, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, target_vel.z, clampf(delta * 8.5, 0.0, 1.0))
-		if not is_on_floor():
+		if is_climbing:
+			velocity.y = lerpf(velocity.y, 5.4, clampf(delta * 8.0, 0.0, 1.0))
+		elif not is_on_floor():
 			velocity.y -= 15.8 * gravity_scale * delta
 		elif velocity.y < 0.0:
 			velocity.y = -0.1
 		move_and_slide()
-		# Safety floor against unstreamed gaps
 		var ground_y := WorldDatabase.get_ground_height(global_position.x, global_position.z)
 		if global_position.y < ground_y - 3.0:
 			global_position.y = ground_y + 0.6
 			velocity.y = 0.0
 
-	_animate(delta, Vector2(velocity.x, velocity.z).length())
+	_animate(delta, Vector2(velocity.x, velocity.z).length() * (1.35 if is_sprinting else 1.0))
 
 	if _pulse_timer > 0.0:
 		_pulse_timer -= delta

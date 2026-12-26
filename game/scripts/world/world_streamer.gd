@@ -116,12 +116,15 @@ func _load_chunk(cc: Vector2i) -> bool:
 	if data.is_empty():
 		return false
 
+	var road_segs := WorldDatabase.collect_road_segments_for_chunk(cc.x, cc.y, 28.0)
+	var graded := TerrainBuilder.build_chunk_graded(data, mats, road_segs, WorldDatabase.world_to_elevation_m(0.0))
+
 	var chunk_node := Node3D.new()
 	chunk_node.name = "Chunk_%s" % key
-	chunk_node.add_child(TerrainBuilder.build_chunk(data, mats))
-	chunk_node.add_child(RoadBuilder.build_chunk_roads(data, mats))
+	chunk_node.add_child(graded["node"])
+	chunk_node.add_child(RoadBuilder.build_chunk_roads(data, mats, graded))
 	chunk_node.add_child(BuildingBuilder.build_chunk_buildings(data, mats))
-	var trees_node := _build_trees(data)
+	var trees_node := _build_trees(data, road_segs, graded)
 	if trees_node != null:
 		chunk_node.add_child(trees_node)
 
@@ -149,13 +152,26 @@ func _unload_distant(center: Vector2i) -> void:
 		emit_signal("chunk_unloaded", key)
 
 
-func _build_trees(data: Dictionary) -> Node3D:
+func _build_trees(data: Dictionary, road_segs: Array = [], graded: Dictionary = {}) -> Node3D:
 	var trees: Array = data.get("trees", [])
 	if trees.is_empty():
 		return null
 	var density := float(GraphicsManager.get_spec()["vegetation_density"])
-	var count := mini(trees.size(), maxi(1, int(round(float(trees.size()) * density))))
+	var max_count := mini(trees.size(), maxi(1, int(round(float(trees.size()) * density))))
 
+	var valid_trees: Array = []
+	for i in range(max_count):
+		var t: Array = trees[i]
+		var tx := float(t[0])
+		var tz := float(t[2])
+		if _is_near_road(tx, tz, road_segs):
+			continue
+		var ty := TerrainBuilder.sample_graded_height(graded, tx, tz, float(t[1]))
+		valid_trees.append([tx, ty, tz, float(t[3])])
+	if valid_trees.is_empty():
+		return null
+
+	var count := valid_trees.size()
 	var holder := Node3D.new()
 	holder.name = "Vegetation"
 
@@ -165,7 +181,7 @@ func _build_trees(data: Dictionary) -> Node3D:
 	var mm_top := _make_mm(_crown_top_mesh, count)
 
 	for i in range(count):
-		var t: Array = trees[i]
+		var t: Array = valid_trees[i]
 		var pos := Vector3(float(t[0]), float(t[1]), float(t[2]))
 		var sc := float(t[3])
 		var yaw := fmod(absf(pos.x * 0.73 + pos.z * 0.41), TAU)
@@ -180,6 +196,23 @@ func _build_trees(data: Dictionary) -> Node3D:
 	_attach_mm(holder, mm_mid, mats.tree_foliage_mat)
 	_attach_mm(holder, mm_top, mats.tree_foliage_dark_mat)
 	return holder
+
+
+static func _is_near_road(px: float, pz: float, road_segs: Array) -> bool:
+	for seg in road_segs:
+		var clear_r := float(seg["half_w"]) + float(seg["shoulder_w"]) + (2.4 if bool(seg["drivable"]) else 1.2)
+		if px < float(seg["min_x"]) - clear_r or px > float(seg["max_x"]) + clear_r:
+			continue
+		if pz < float(seg["min_z"]) - clear_r or pz > float(seg["max_z"]) + clear_r:
+			continue
+		var t := clampf(((px - float(seg["ax"])) * float(seg["dx"]) + (pz - float(seg["az"])) * float(seg["dz"])) / float(seg["lsq"]), 0.0, 1.0)
+		var cx := float(seg["ax"]) + float(seg["dx"]) * t
+		var cz := float(seg["az"]) + float(seg["dz"]) * t
+		var dx := px - cx
+		var dz := pz - cz
+		if dx * dx + dz * dz < clear_r * clear_r:
+			return true
+	return false
 
 
 func _make_mm(mesh: Mesh, count: int) -> MultiMesh:

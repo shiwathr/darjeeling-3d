@@ -144,6 +144,7 @@ func _ready() -> void:
 	avatar_mgr.avatar_changed.connect(func(kind: int, lbl: String, skill_lbl: String, active_node: Node3D):
 		camera_rig.set_target(active_node)
 		streamer.set_target(active_node)
+		env_ctrl.set_target(active_node)
 		life_mgr.set_target(active_node)
 		chest_hunt.set_active_player(active_node, lbl)
 		hud.set_active_avatar(kind, lbl, skill_lbl, active_node)
@@ -151,6 +152,9 @@ func _ready() -> void:
 	)
 	avatar_mgr.avatar.skill_triggered.connect(func(lbl: String, skill_lbl: String):
 		hud.show_toast("%s used %s!" % [lbl, skill_lbl])
+	)
+	avatar_mgr.avatar.action_triggered.connect(func(lbl: String, act_lbl: String):
+		hud.show_toast("%s: %s" % [lbl, act_lbl])
 	)
 	avatar_mgr.avatar.bark_pulse.connect(func(_pos: Vector3):
 		place_labels.set_labels_visible(true)
@@ -183,6 +187,7 @@ func _ready() -> void:
 	)
 	hud.avatar_selected.connect(func(kind: int): avatar_mgr.switch_to(kind))
 	hud.skill_pressed.connect(func(): avatar_mgr.trigger_active_skill())
+	hud.car_fire_pressed.connect(_trigger_car_flare)
 	hud.headlights_pressed.connect(func():
 		vehicle.toggle_headlights()
 		hud.show_toast("Headlights ON" if vehicle.headlights_on else "Headlights OFF")
@@ -294,6 +299,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_K: _toggle_chests_panel()
 			KEY_V: avatar_mgr.cycle_avatar()
 			KEY_X: avatar_mgr.trigger_active_skill()
+			KEY_Z:
+				if avatar_mgr.current_type != AvatarManager.AvatarType.CAR:
+					avatar_mgr.avatar.toggle_sit()
+			KEY_J:
+				if avatar_mgr.current_type == AvatarManager.AvatarType.CAR:
+					_trigger_car_flare()
+				else:
+					avatar_mgr.avatar.trigger_fire()
 
 	if event.is_action_pressed("pause"):
 		_toggle_pause()
@@ -316,6 +329,32 @@ func _unhandled_input(event: InputEvent) -> void:
 		missions.start_taxi_mission()
 
 
+func _trigger_car_flare() -> void:
+	if vehicle == null:
+		return
+	var fwd := vehicle.global_transform.basis.z.normalized()
+	var flare := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.25; sm.height = 0.5
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.48, 0.16)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.42, 0.12)
+	mat.emission_energy_multiplier = 4.0
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = mat
+	flare.mesh = sm
+	flare.position = vehicle.global_position + Vector3(0.0, 1.85, 0.0) + fwd * 1.4
+	add_child(flare)
+	var tw := create_tween()
+	tw.tween_property(flare, "position", flare.position + fwd * 36.0 + Vector3(0.0, 6.0, 0.0), 0.95)
+	tw.tween_callback(flare.queue_free)
+	AudioManager.set_horn(true)
+	get_tree().create_timer(0.14).timeout.connect(func(): AudioManager.set_horn(false))
+	GameConfig.trigger_rumble(0.22, 0.32, 0.10)
+	hud.show_toast("Taxi: Signal Flare Fired!")
+
+
 func _process(delta: float) -> void:
 	var active := avatar_mgr.get_active_node()
 	if active == null:
@@ -330,6 +369,8 @@ func _process(delta: float) -> void:
 		var temp_c := GameConfig.get_temperature_c(elev)
 		var ll := WorldDatabase.world_to_wgs84_approx(active.global_position)
 		var extra := vehicle.current_surface_name if avatar_mgr.current_type == AvatarManager.AvatarType.CAR else "%s Avatar" % avatar_mgr.get_label()
+		if env_ctrl != null and env_ctrl.is_snowing:
+			extra += " · SNOW"
 		hud.set_location_info("%s · %s" % [vehicle.current_road_name, extra], elev, ll, temp_c, GameConfig.wind_kmh)
 
 

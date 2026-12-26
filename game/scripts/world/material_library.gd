@@ -8,8 +8,12 @@ var asphalt_main_mat: StandardMaterial3D
 var asphalt_minor_mat: StandardMaterial3D
 var pedestrian_mat: StandardMaterial3D
 var lane_line_mat: StandardMaterial3D
+var edge_line_mat: StandardMaterial3D
+var shoulder_mat: StandardMaterial3D
+var embankment_mat: StandardMaterial3D
 var retaining_wall_mat: StandardMaterial3D
 var guardrail_mat: StandardMaterial3D
+var guardrail_post_mat: StandardMaterial3D
 var street_light_pole_mat: StandardMaterial3D
 var street_light_bulb_mat: StandardMaterial3D
 var tree_trunk_mat: StandardMaterial3D
@@ -90,62 +94,98 @@ func _init() -> void:
 	terrain_mat = StandardMaterial3D.new()
 	terrain_mat.vertex_color_use_as_albedo = true
 	terrain_mat.albedo_texture = t_terr_a
+	terrain_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if t_terr_n != null:
 		terrain_mat.normal_enabled = true
 		terrain_mat.normal_texture = t_terr_n
-		terrain_mat.normal_scale = 0.85
-	terrain_mat.roughness = 0.94
+		terrain_mat.normal_scale = 1.10
+	terrain_mat.roughness = 0.92
 	terrain_mat.metallic = 0.0
 
 	# --- Main & Minor Asphalt Roads ---
 	asphalt_main_mat = StandardMaterial3D.new()
-	asphalt_main_mat.albedo_color = Color(0.95, 0.95, 0.97)
+	asphalt_main_mat.albedo_color = Color(0.76, 0.78, 0.82)
 	asphalt_main_mat.albedo_texture = t_asph_a
+	asphalt_main_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if t_asph_n != null:
 		asphalt_main_mat.normal_enabled = true
 		asphalt_main_mat.normal_texture = t_asph_n
-		asphalt_main_mat.normal_scale = 0.95
-	asphalt_main_mat.roughness = 0.82
-	asphalt_main_mat.metallic = 0.04
+		asphalt_main_mat.normal_scale = 1.15
+	asphalt_main_mat.roughness = 0.78
+	asphalt_main_mat.metallic = 0.05
 
 	asphalt_minor_mat = StandardMaterial3D.new()
-	asphalt_minor_mat.albedo_color = Color(1.0, 0.96, 0.88)
+	asphalt_minor_mat.albedo_color = Color(0.88, 0.84, 0.76)
 	asphalt_minor_mat.albedo_texture = t_asph_a
+	asphalt_minor_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if t_asph_n != null:
 		asphalt_minor_mat.normal_enabled = true
 		asphalt_minor_mat.normal_texture = t_asph_n
-		asphalt_minor_mat.normal_scale = 1.1
-	asphalt_minor_mat.roughness = 0.90
+		asphalt_minor_mat.normal_scale = 1.25
+	asphalt_minor_mat.roughness = 0.88
 	asphalt_minor_mat.metallic = 0.02
+
+	# --- Compacted Gravel Shoulders ---
+	shoulder_mat = StandardMaterial3D.new()
+	shoulder_mat.albedo_color = Color(0.56, 0.50, 0.42)
+	shoulder_mat.albedo_texture = t_cobb_a
+	shoulder_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if t_terr_n != null:
+		shoulder_mat.normal_enabled = true
+		shoulder_mat.normal_texture = t_terr_n
+		shoulder_mat.normal_scale = 1.15
+	shoulder_mat.roughness = 0.96
+
+	# --- Sloped Mossy-Earth / Slate Embankment Batter ---
+	embankment_mat = StandardMaterial3D.new()
+	embankment_mat.albedo_color = Color(0.32, 0.36, 0.25)
+	embankment_mat.albedo_texture = t_terr_a
+	embankment_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if t_stone_n != null:
+		embankment_mat.normal_enabled = true
+		embankment_mat.normal_texture = t_stone_n
+		embankment_mat.normal_scale = 1.05
+	embankment_mat.roughness = 0.95
 
 	# --- Mall Road / Pedestrian Flagstones ---
 	pedestrian_mat = StandardMaterial3D.new()
-	pedestrian_mat.albedo_color = Color(0.96, 0.92, 0.86)
+	pedestrian_mat.albedo_color = Color(0.96, 0.91, 0.84)
 	pedestrian_mat.albedo_texture = t_cobb_a
+	pedestrian_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if t_cobb_n != null:
 		pedestrian_mat.normal_enabled = true
 		pedestrian_mat.normal_texture = t_cobb_n
-		pedestrian_mat.normal_scale = 0.9
-	pedestrian_mat.roughness = 0.90
+		pedestrian_mat.normal_scale = 1.10
+	pedestrian_mat.roughness = 0.86
 
 	lane_line_mat = StandardMaterial3D.new()
-	lane_line_mat.albedo_color = Color(0.94, 0.84, 0.42)
-	lane_line_mat.roughness = 0.62
+	lane_line_mat.albedo_color = Color(0.98, 0.82, 0.24)
+	lane_line_mat.roughness = 0.56
 
-	# --- Himalayan Stone Retaining Walls ---
+	edge_line_mat = StandardMaterial3D.new()
+	edge_line_mat.albedo_color = Color(0.94, 0.94, 0.90)
+	edge_line_mat.roughness = 0.60
+
+	# --- Himalayan Stone Breast & Low Retaining Walls ---
 	retaining_wall_mat = StandardMaterial3D.new()
-	retaining_wall_mat.albedo_color = Color(0.95, 0.94, 0.92)
+	retaining_wall_mat.albedo_color = Color(0.88, 0.86, 0.82)
 	retaining_wall_mat.albedo_texture = t_stone_a
+	retaining_wall_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if t_stone_n != null:
 		retaining_wall_mat.normal_enabled = true
 		retaining_wall_mat.normal_texture = t_stone_n
-		retaining_wall_mat.normal_scale = 1.25
-	retaining_wall_mat.roughness = 0.95
+		retaining_wall_mat.normal_scale = 1.45
+	retaining_wall_mat.roughness = 0.93
 
 	guardrail_mat = StandardMaterial3D.new()
-	guardrail_mat.albedo_color = Color(0.72, 0.75, 0.78)
-	guardrail_mat.metallic = 0.62
-	guardrail_mat.roughness = 0.38
+	guardrail_mat.albedo_color = Color(0.80, 0.83, 0.86)
+	guardrail_mat.metallic = 0.68
+	guardrail_mat.roughness = 0.32
+
+	guardrail_post_mat = StandardMaterial3D.new()
+	guardrail_post_mat.albedo_color = Color(0.42, 0.44, 0.46)
+	guardrail_post_mat.metallic = 0.45
+	guardrail_post_mat.roughness = 0.58
 
 	street_light_pole_mat = StandardMaterial3D.new()
 	street_light_pole_mat.albedo_color = Color(0.16, 0.21, 0.20)
@@ -189,35 +229,37 @@ func _init() -> void:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
 		m.albedo_texture = t_fac_a
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		if t_fac_n != null:
 			m.normal_enabled = true
 			m.normal_texture = t_fac_n
-			m.normal_scale = 0.95
+			m.normal_scale = 1.15
 		if t_fac_e != null:
 			m.emission_enabled = false
 			m.emission_texture = t_fac_e
 			m.emission = Color(1.0, 0.84, 0.52)
 			m.emission_energy_multiplier = 0.0
-		m.roughness = 0.86
+		m.roughness = 0.84
 		facade_mats.append(m)
 
 	# --- Corrugated GI Tin Pitched Roofs ---
 	var roofs := [
-		Color(0.20, 0.42, 0.29),  # Darjeeling heritage green tin
-		Color(0.58, 0.23, 0.19),  # Oxide red tin
-		Color(0.26, 0.36, 0.46),  # Slate blue tin
-		Color(0.52, 0.54, 0.56),  # Galvanized steel
+		Color(0.18, 0.44, 0.28),  # Darjeeling heritage green tin
+		Color(0.62, 0.22, 0.17),  # Oxide red tin
+		Color(0.24, 0.36, 0.48),  # Slate blue tin
+		Color(0.54, 0.56, 0.58),  # Galvanized steel
 	]
 	for c in roofs:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
 		m.albedo_texture = t_roof_a
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		if t_roof_n != null:
 			m.normal_enabled = true
 			m.normal_texture = t_roof_n
-			m.normal_scale = 1.1
-		m.roughness = 0.52
-		m.metallic = 0.42
+			m.normal_scale = 1.25
+		m.roughness = 0.48
+		m.metallic = 0.46
 		roof_mats.append(m)
 
 	# --- Landmark Architectural Materials ---

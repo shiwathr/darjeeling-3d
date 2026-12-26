@@ -1,7 +1,8 @@
 class_name MinimapControl
 extends Control
-## Real geographic minimap rendering Darjeeling's actual OSM road network, landmarks,
-## player position & heading arrow, A* route polyline, and zoom controls.
+## Real geographic minimap rendering Darjeeling's actual OSM road network,
+## all 325 real OSM place names (decluttered cleanly by priority tier),
+## road labels, player position & heading arrow, A* route polyline, and zoom controls.
 
 var player_pos: Vector3 = Vector3.ZERO
 var player_yaw_rad: float = 0.0
@@ -12,7 +13,7 @@ var has_destination: bool = false
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(176, 176)
+	custom_minimum_size = Vector2(212, 212)
 	clip_contents = true
 
 
@@ -30,12 +31,12 @@ func set_route(points: PackedVector2Array, dest: Vector2, active: bool) -> void:
 
 
 func zoom_in() -> void:
-	zoom_m = maxf(160.0, zoom_m * 0.72)
+	zoom_m = maxf(140.0, zoom_m * 0.72)
 	queue_redraw()
 
 
 func zoom_out() -> void:
-	zoom_m = minf(1600.0, zoom_m * 1.38)
+	zoom_m = minf(1900.0, zoom_m * 1.38)
 	queue_redraw()
 
 
@@ -45,30 +46,33 @@ func _world_to_map(wx: float, wz: float, center: Vector2, scale: float) -> Vecto
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
-	draw_rect(r, Color(0.06, 0.10, 0.13, 0.88), true)
-	draw_rect(r, Color(0.76, 0.64, 0.34, 0.85), false, 2.0)
+	draw_rect(r, Color(0.05, 0.09, 0.12, 0.90), true)
+	draw_rect(r, Color(0.86, 0.72, 0.36, 0.90), false, 2.0)
 
 	var center := size * 0.5
 	var scale := (minf(size.x, size.y) * 0.5) / zoom_m
 	var px := player_pos.x
 	var pz := player_pos.z
+	var font := ThemeDB.fallback_font
 
-	# Draw real Darjeeling OSM road segments
+	# 1. Draw real Darjeeling OSM road segments
+	var labeled_roads: Array = []
+	var seen_road_lbl: Dictionary = {}
 	for rd in WorldDatabase.minimap_roads:
 		var pts: Array = rd.get("pts", [])
 		if pts.size() < 2:
 			continue
 		var cat := String(rd.get("cat", "residential"))
-		var col := Color(0.32, 0.38, 0.42, 0.65)
+		var col := Color(0.32, 0.39, 0.44, 0.70)
 		var width := 1.2
 		if cat == "main":
-			col = Color(0.95, 0.78, 0.36, 0.95)
-			width = 2.6
+			col = Color(0.98, 0.80, 0.34, 0.98)
+			width = 2.8
 		elif cat == "secondary":
-			col = Color(0.84, 0.88, 0.90, 0.88)
-			width = 2.0
+			col = Color(0.86, 0.90, 0.94, 0.92)
+			width = 2.1
 		elif cat == "pedestrian_only":
-			col = Color(0.45, 0.56, 0.46, 0.52)
+			col = Color(0.45, 0.62, 0.48, 0.56)
 			width = 1.0
 
 		var line := PackedVector2Array()
@@ -81,29 +85,87 @@ func _draw() -> void:
 			line.append(_world_to_map(wx, wz, center, scale))
 		if any_near and line.size() >= 2:
 			draw_polyline(line, col, width, false)
+			var rname := String(rd.get("name", "")).strip_edges()
+			if rname.length() >= 4 and (cat == "main" or cat == "secondary") and not seen_road_lbl.has(rname):
+				var mp := line[line.size() / 2]
+				if r.grow(-18.0).has_point(mp):
+					seen_road_lbl[rname] = true
+					labeled_roads.append({"name": rname, "pos": mp})
 
-	# Draw A* route guidance polyline
+	# 2. Draw A* route guidance polyline
 	if has_destination and route_points.size() >= 2:
 		var rline := PackedVector2Array()
 		for wp in route_points:
 			rline.append(_world_to_map(wp.x, wp.y, center, scale))
-		draw_polyline(rline, Color(0.22, 0.95, 0.52, 0.95), 3.0, false)
+		draw_polyline(rline, Color(0.20, 0.98, 0.52, 0.98), 3.2, false)
 
-	# Draw Darjeeling landmark dots
-	for lm in WorldDatabase.landmarks:
-		var lp: Array = lm.get("local_pos", [0.0, 0.0, 0.0])
-		var mp := _world_to_map(float(lp[0]), float(lp[2]), center, scale)
-		if r.has_point(mp):
-			draw_circle(mp, 3.2, Color(0.98, 0.45, 0.25, 0.92))
+	# 3. Draw real OSM place markers & decluttered place names (priority: Tier 1 > Tier 2 > Roads > Tier 3)
+	var used_boxes: Array[Rect2] = []
+	var place_src: Array = WorldDatabase.places if not WorldDatabase.places.is_empty() else WorldDatabase.landmarks
+	for pl in place_src:
+		var tier := int(pl.get("tier", 1))
+		if tier == 3 and zoom_m > 520.0:
+			continue
+		var wx := float(pl.get("x", pl["local_pos"][0] if pl.has("local_pos") else 0.0))
+		var wz := float(pl.get("z", pl["local_pos"][2] if pl.has("local_pos") else 0.0))
+		var mp := _world_to_map(wx, wz, center, scale)
+		if not r.grow(-4.0).has_point(mp):
+			continue
+		var dot_col := Color(1.0, 0.80, 0.24, 0.98) if tier == 1 else (Color(0.45, 0.96, 0.72, 0.92) if tier == 2 else Color(0.95, 0.62, 0.42, 0.76))
+		var dot_r := 3.4 if tier == 1 else (2.4 if tier == 2 else 1.7)
+		draw_circle(mp, dot_r, dot_col)
 
-	# Destination marker
+		if tier == 3 and zoom_m > 280.0:
+			continue
+		var lbl_txt := String(pl.get("name", "")).strip_edges()
+		if lbl_txt == "":
+			continue
+		if lbl_txt.length() > 18:
+			lbl_txt = lbl_txt.left(17) + "…"
+		var fsize := 9 if tier == 1 else 8
+		var est_w := float(lbl_txt.length()) * (5.1 if tier == 1 else 4.5)
+		var box := Rect2(mp + Vector2(4, -9), Vector2(est_w, 12))
+		if box.position.x + box.size.x > size.x - 4.0 or box.position.y < 14.0 or box.position.y + box.size.y > size.y - 4.0:
+			continue
+		var overlaps := false
+		for ub in used_boxes:
+			if ub.intersects(box):
+				overlaps = true
+				break
+		if not overlaps and used_boxes.size() < 26:
+			used_boxes.append(box)
+			draw_string(font, mp + Vector2(5, 3), lbl_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.02, 0.03, 0.05, 0.95))
+			draw_string(font, mp + Vector2(4, 2), lbl_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(1.0, 0.94, 0.68) if tier == 1 else (Color(0.76, 1.0, 0.88) if tier == 2 else Color(0.94, 0.88, 0.82)))
+
+	# Draw decluttered major road names on minimap
+	for rl in labeled_roads:
+		if used_boxes.size() >= 30:
+			break
+		var rtxt := String(rl["name"])
+		if rtxt.length() > 16:
+			rtxt = rtxt.left(15) + "…"
+		var rpos: Vector2 = rl["pos"]
+		var rbox := Rect2(rpos + Vector2(-24, -8), Vector2(float(rtxt.length()) * 4.4, 11))
+		if rbox.position.x < 4.0 or rbox.position.x + rbox.size.x > size.x - 4.0 or rbox.position.y < 14.0 or rbox.position.y > size.y - 12.0:
+			continue
+		var ov := false
+		for ub in used_boxes:
+			if ub.intersects(rbox):
+				ov = true
+				break
+		if not ov:
+			used_boxes.append(rbox)
+			draw_string(font, rpos + Vector2(1, 1), rtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.02, 0.03, 0.05, 0.95))
+			draw_string(font, rpos, rtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.70, 0.88, 1.0, 0.92))
+
+	# 4. Destination marker
 	if has_destination:
 		var dp := _world_to_map(destination_xz.x, destination_xz.y, center, scale)
 		dp.x = clampf(dp.x, 8.0, size.x - 8.0)
 		dp.y = clampf(dp.y, 8.0, size.y - 8.0)
 		draw_circle(dp, 5.5, Color(0.18, 0.96, 0.48, 1.0))
 
-	# Player direction arrow
+	# 5. Player direction arrow
 	var dir := Vector2(sin(player_yaw_rad), cos(player_yaw_rad)).normalized()
 	var perp := Vector2(-dir.y, dir.x)
 	var tri := PackedVector2Array([
@@ -113,5 +175,6 @@ func _draw() -> void:
 	])
 	draw_colored_polygon(tri, Color(0.20, 0.78, 1.0, 1.0))
 
-	# Compass N badge
-	draw_string(ThemeDB.fallback_font, Vector2(center.x - 4, 14), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.9, 0.6))
+	# 6. Compass N badge & scale readout
+	draw_string(font, Vector2(center.x - 4, 13), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.92, 0.56))
+	draw_string(font, Vector2(6, size.y - 5), "%dm" % int(round(zoom_m * 2.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.84, 0.90, 0.92, 0.82))

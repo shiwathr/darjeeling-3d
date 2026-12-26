@@ -263,6 +263,76 @@ func _run_all() -> void:
 			"Leaderboard updated with claimed chest points (%d pts)" % int(lb[0]["points"]))
 		_assert(FileAccess.file_exists("res://web/darjeeling_shell.html"), "Custom Firebase Web HTML shell present")
 
+		# 19. Roads cut-and-fill / shoulders / open guardrails, contrast/HD, 325 OSM places, snowline & controller actions
+		var has_shoulders: bool = world.streamer.find_children("RoadShoulders", "MeshInstance3D", true, false).size() > 0
+		var has_edge_lines: bool = world.streamer.find_children("EdgeMarkings", "MeshInstance3D", true, false).size() > 0
+		var has_posts: bool = world.streamer.find_children("GuardrailPosts", "MeshInstance3D", true, false).size() > 0
+		_assert(has_shoulders and has_edge_lines and has_posts,
+			"Roads built with gravel shoulders, edge markings & open guardrail posts (not wall-only)")
+
+		# Confirm no terrain hill vertex overlaps the drivable road centerline near spawn
+		var tb_script = load("res://scripts/world/terrain_builder.gd")
+		var road_cc: Vector2i = db.get_chunk_coords(start_pos)
+		var road_c_data: Dictionary = db.load_chunk_data(road_cc.x, road_cc.y)
+		var r_segs: Array = db.collect_road_segments_for_chunk(road_cc.x, road_cc.y, 28.0)
+		var graded_test: Dictionary = tb_script.build_chunk_graded(road_c_data, world.streamer.mats, r_segs, db.world_to_elevation_m(0.0))
+		var overlaps: int = 0
+		var checked_pts: int = 0
+		for r_item in road_c_data.get("roads", []):
+			if not bool(r_item.get("drivable", false)):
+				continue
+			for rp_arr in r_item.get("points", []):
+				var rx := float(rp_arr[0]); var ry := float(rp_arr[1]); var rz := float(rp_arr[2])
+				if rx >= float(road_c_data["origin_xz"][0]) and rx <= float(road_c_data["origin_xz"][0]) + 250.0 and rz >= float(road_c_data["origin_xz"][1]) and rz <= float(road_c_data["origin_xz"][1]) + 250.0:
+					checked_pts += 1
+					var gh: float = tb_script.sample_graded_height(graded_test, rx, rz, ry)
+					if gh > ry + 0.30:
+						overlaps += 1
+		graded_test["node"].queue_free()
+		_assert(checked_pts > 0 and overlaps == 0,
+			"Zero terrain/hill overlap on %d drivable road centerline samples (overlaps=%d)" % [checked_pts, overlaps])
+
+		# Contrast & HD resolution checks
+		_assert(world.env_ctrl._env.tonemap_mode == Environment.TONE_MAPPER_ACES and world.env_ctrl._env.adjustment_enabled and world.env_ctrl._env.adjustment_contrast >= 1.15,
+			"ACES high-contrast tonemapping enabled (contrast=%.2f)" % world.env_ctrl._env.adjustment_contrast)
+		var gm = root.get_node_or_null("GraphicsManager")
+		_assert(float(gm.get_spec(1)["render_scale"]) >= 1.0,
+			"Medium graphics preset renders at full HD native scale (%.2f)" % float(gm.get_spec(1)["render_scale"]))
+
+		# All real OSM Darjeeling place names check
+		_assert(db.places.size() >= 300 and world.place_labels.get_label_count() >= 300,
+			"Real OSM Darjeeling map loaded %d places & %d 3D labels" % [db.places.size(), world.place_labels.get_label_count()])
+
+		# Snowline snowfall activation check (2220m)
+		var saved_y: float = v.global_position.y
+		world.env_ctrl.set_target(v)
+		v.global_position.y = 225.0  # ~2305m > 2220m snowline
+		await process_frame
+		await process_frame
+		_assert(world.env_ctrl.is_snowing and world.env_ctrl._snow_particles.emitting,
+			"Snowfall activates above real winter snowline (2220m)")
+		v.global_position.y = saved_y
+		await process_frame
+		await process_frame
+		_assert(not world.env_ctrl.is_snowing, "Snowfall stops cleanly below snowline")
+
+		# Always-visible avatar-specific controller & Sprint/Jump/Climb/Sit/Fire check
+		_assert(bool(gc.show_touch_controls), "On-screen avatar controller is always shown by default")
+		am.switch_to(1)
+		var av = am.avatar
+		_assert(av.toggle_sit() and av.is_sitting, "Avatar Sit action toggles ON cleanly")
+		_assert(av.trigger_jump() and not av.is_sitting, "Avatar Jump action cancels Sit and jumps")
+		_assert(av.trigger_fire(), "Avatar Fire action launches projectile cleanly")
+		av.touch_sprint = true
+		av.touch_climb = true
+		await physics_frame
+		_assert(av.velocity.y > 0.0, "Avatar Climb action lifts vertically")
+		av.touch_sprint = false
+		av.touch_climb = false
+		am.switch_to(4)
+		_assert(am.get_label() == "Eagle" and av.toggle_sit(), "Eagle Perch/Sit mode toggles cleanly")
+		av.toggle_sit()
+
 	# Cleanup
 	world.queue_free()
 	await process_frame
