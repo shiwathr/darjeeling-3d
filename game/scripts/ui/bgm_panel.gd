@@ -267,7 +267,7 @@ func _build_ui() -> void:
 	_err_lbl.text = ""
 	_err_lbl.visible = false
 	_err_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_err_lbl.add_theme_font_size_override("font_size", 11)
+	_err_lbl.add_theme_font_size_override("font_size", 14)
 	_err_lbl.modulate = Color(1.0, 0.62, 0.44)
 	v.add_child(_err_lbl)
 
@@ -367,7 +367,7 @@ func _build_ui() -> void:
 	v.add_child(add_btn)
 
 	var note := Label.new()
-	note.text = "Includes 4 Nepali folk instrumentals + Admin shared YouTube/Drive songs + your own local songs."
+	note.text = "Four songs made for this game, shared songs, and your own songs. Shared songs need the internet the first time."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.add_theme_font_size_override("font_size", 14)
 	note.modulate = Color(0.72, 0.80, 0.84)

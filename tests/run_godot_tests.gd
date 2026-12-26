@@ -487,6 +487,21 @@ func _run_all() -> void:
 			"Admin removed shared BGM tracks cleanly")
 		om_node.is_owner = saved_owner
 
+		# The app reads the shared list itself and leaves YouTube songs out
+		var answer := []
+		for song in [["b", "Later", "gdrive", "2026-01-02T00:00:00Z"], ["a", "First", "url", "2026-01-01T00:00:00Z"], ["c", "Video", "youtube", "2026-01-03T00:00:00Z"]]:
+			answer.append({"document": {"fields": {"id": {"stringValue": song[0]}, "title": {"stringValue": song[1]}, "sourceType": {"stringValue": song[2]},
+				"sourceRef": {"stringValue": "ref_" + song[0]}, "createdAt": {"timestampValue": song[3]}}}})
+		bgm.plays_youtube = false
+		var read_ok: bool = bgm._use_shared_list(JSON.stringify(answer))
+		var names: Array = bgm.get_tracks().filter(func(t): return t["source"] == "shared" and not t["featured"]).map(func(t): return t["title"])
+		_assert(read_ok and names == ["First", "Later"], "The app lists the admin's songs in order, without YouTube %s" % [names])
+		_assert(not bgm._use_shared_list("<html>"), "A broken answer keeps the old list")
+		bgm.plays_youtube = true
+		bgm._use_shared_list("[]")
+		_assert(bgm.audio_type("ID3aaaaaaaaaa".to_ascii_buffer()) == "mp3" and bgm.audio_type("<!DOCTYPE html>".to_ascii_buffer()) == "",
+			"A web page is not mistaken for a song")
+
 		bgm_embedded.queue_free()
 		await process_frame
 
