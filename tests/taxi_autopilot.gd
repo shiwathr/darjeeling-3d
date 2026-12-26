@@ -6,6 +6,10 @@ extends SceneTree
 const MAX_TRIP_SEC := 1200.0
 const CRUISE_KMH := 30.0
 
+var _wedged_sec: float = 0.0
+var _reverse_sec: float = 0.0
+var _back_ups: int = 0
+
 
 func _init() -> void:
 	call_deferred("_run")
@@ -45,6 +49,7 @@ func _drive(world, index: int) -> bool:
 	var t := 0.0
 	var stuck := 0.0
 	var resets := 0
+	_back_ups = 0
 	var length := 0.0
 	while results.is_empty() and t < MAX_TRIP_SEC:
 		await physics_frame
@@ -52,7 +57,8 @@ func _drive(world, index: int) -> bool:
 		t += dt
 		if m._phase == 2 and length == 0.0:
 			length = m._remaining_distance()
-		_steer(m, v)
+		if not _back_up_if_wedged(v, dt):
+			_steer(m, v)
 		stuck = stuck + dt if v.speed_kmh < 2.0 else 0.0
 		if OS.has_environment("AUTOPILOT_TRACE") and int(t) != int(t - dt):
 			var p: Vector3 = v.global_position
@@ -66,8 +72,8 @@ func _drive(world, index: int) -> bool:
 	m.trip_finished.disconnect(on_done)
 	m.comfort_changed.disconnect(on_loss)
 	var ok := not results.is_empty() and resets == 0
-	print("%s trip %d: %.0f m in %.0f s (target %.0f s), %d resets, result %s %s" % [
-		"[PASS]" if ok else "[FAIL]", index + 1, length, m._trip_seconds, m._trip_target_sec, resets, results, log_loss.slice(0, 12)])
+	print("%s trip %d: %.0f m in %.0f s (target %.0f s), %d resets, %d back-ups, result %s %s" % [
+		"[PASS]" if ok else "[FAIL]", index + 1, length, m._trip_seconds, m._trip_target_sec, resets, _back_ups, results, log_loss.slice(0, 12)])
 	return ok
 
 
@@ -84,6 +90,23 @@ func _skip_ahead(world, skip_m: float) -> void:
 			world.vehicle.reset_to_pose(route[i] + Vector3.UP * 1.4, rad_to_deg(atan2(-dir.x, -dir.z)))
 			world.missions._plan_route()
 			return
+
+
+## Back up for a moment when wedged against something, as a driver would at a tight switchback.
+func _back_up_if_wedged(v, dt: float) -> bool:
+	if _reverse_sec > 0.0:
+		_reverse_sec -= dt
+		v.touch_reverse = _reverse_sec > 0.0
+		v.touch_throttle = 0.0
+		v.touch_brake = 0.0
+		return true
+	_wedged_sec = _wedged_sec + dt if v.speed_kmh < 4.0 and v.touch_throttle > 0.5 else 0.0
+	if _wedged_sec > 2.0:
+		_wedged_sec = 0.0
+		_reverse_sec = 1.8
+		_back_ups += 1
+		v.touch_steer = -v.touch_steer
+	return false
 
 
 func _steer(m, v) -> void:

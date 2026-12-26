@@ -21,6 +21,9 @@ JOIN_RADIUS_M = 1.5  # A road this close to a junction node passes through it
 FADE_M = 60.0  # How far along the road a correction fades out
 JOIN_WEIGHT = 1e4
 OVERLAP_WEIGHT = 6.0  # Where two roads run into each other at a shallow angle, their surfaces overlap for a while
+LANDING_WEIGHT = 100.0
+MAX_GRADE = 0.25
+EASE_ROUNDS = 6
 OVERLAP_MAX_STEP_M = 3.5  # Further apart than this they are separate levels of the hill
 
 
@@ -32,8 +35,44 @@ def _project(p: tuple[float, float], a: list[float], b: list[float]) -> tuple[fl
     return math.hypot(a[0] + dx * t - p[0], a[2] + dz * t - p[1]), t
 
 
+def add_landings(roads: dict[str, list[list[float]]], widths: dict[str, float]) -> dict[tuple[str, int], int]:
+    """Where a road ends on another road, add a point just outside that road's edge.
+
+    Without it a steep side road is still below the other road's surface at its edge, which leaves a kerb.
+    Returns {(road id, landing point index): end point index}; the two must end up level.
+    """
+    landings = {}
+    for rid, pts in roads.items():
+        for at_start in (True, False):
+            end, inner = (pts[0], pts[1]) if at_start else (pts[-1], pts[-2])
+            need = 0.0
+            for other, opts in roads.items():
+                if other != rid:
+                    gap = min(_project((end[0], end[2]), a, b)[0] for a, b in zip(opts, opts[1:]))
+                    # Ends that merely continue as the next road need no landing
+                    at_end = min(math.hypot(end[0] - q[0], end[2] - q[2]) for q in (opts[0], opts[-1])) < 3.0
+                    if gap <= widths[other] / 2 and not at_end:
+                        need = max(need, widths[other] / 2 + 1.0)
+            run = math.hypot(inner[0] - end[0], inner[2] - end[2])
+            if need == 0.0 or run < need + 2.0:
+                continue
+            t = need / run
+            point = [round(end[k] + (inner[k] - end[k]) * t, 2) for k in range(3)]
+            if at_start:
+                pts.insert(1, point)
+                landings = {(i, k + 1 if i == rid else k): (e + 1 if i == rid else e) for (i, k), e in landings.items()}
+                landings[(rid, 1)] = 0
+            else:
+                pts.insert(len(pts) - 1, point)
+                landings[(rid, len(pts) - 2)] = len(pts) - 1
+    return landings
+
+
 def solve_heights(
-    roads: dict[str, list[list[float]]], widths: dict[str, float], nodes: dict[str, list[float]]
+    roads: dict[str, list[list[float]]],
+    widths: dict[str, float],
+    nodes: dict[str, list[float]],
+    landings: dict[tuple[str, int], int],
 ) -> tuple[dict, dict]:
     """Returns new heights per road id and per node id."""
     offset: dict[str, int] = {}
@@ -99,8 +138,22 @@ def solve_heights(
                     a = offset[other] + i
                     add([(offset[rid] + k, 1.0), (a, t - 1), (a + 1, -t)], there - p[1], OVERLAP_WEIGHT)
 
-    m = coo_matrix((vals, (rows, cols)), shape=(len(rhs), size)).tocsr()
-    fix = spsolve((m.T @ m).tocsc(), m.T @ np.array(rhs))
+    for (rid, k), end in landings.items():
+        a, b = offset[rid] + k, offset[rid] + end
+        add([(a, 1.0), (b, -1.0)], old[b] - old[a], LANDING_WEIGHT)
+
+    # Solve, then ease any stretch that came out too steep and solve again
+    for _ in range(EASE_ROUNDS):
+        m = coo_matrix((vals, (rows, cols)), shape=(len(rhs), size)).tocsr()
+        fix = spsolve((m.T @ m).tocsc(), m.T @ np.array(rhs))
+        for rid, pts in roads.items():
+            for i in range(1, len(pts)):
+                a, b = offset[rid] + i, offset[rid] + i - 1
+                gap = math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2])
+                rise = old[a] + fix[a] - old[b] - fix[b]
+                if abs(rise) > MAX_GRADE * max(gap, 0.5):
+                    wanted = math.copysign(MAX_GRADE * max(gap, 0.5), rise)
+                    add([(a, 1.0), (b, -1.0)], wanted - (old[a] - old[b]), 40.0 / max(gap, 0.5))
     new = np.round(old + fix, 2)
     return (
         {rid: new[offset[rid] : offset[rid] + len(pts)].tolist() for rid, pts in roads.items()},
@@ -114,23 +167,26 @@ def main() -> None:
     graph = json.loads(graph_path.read_text(encoding="utf-8"))
     roads = {r["id"]: r["points"] for c in chunks.values() for r in c["roads"] if r["drivable"]}
     widths = {r["id"]: r["width_m"] for c in chunks.values() for r in c["roads"] if r["drivable"]}
-    road_y, node_y = solve_heights(roads, widths, graph["nodes"])
+    # Work on copies: the same road is stored in every chunk it touches
+    roads = {rid: [list(p) for p in pts] for rid, pts in roads.items()}
+    landings = add_landings(roads, widths)
+    road_y, node_y = solve_heights(roads, widths, graph["nodes"], landings)
 
     changed = 0
     for path, chunk in chunks.items():
         dirty = False
         for r in chunk["roads"]:
-            for p, y in zip(r["points"], road_y.get(r["id"], [])):
-                if abs(p[1] - y) > 0.011:
-                    p[1] = y
-                    dirty = True
+            if r["id"] in roads:
+                points = [[p[0], y, p[2]] for p, y in zip(roads[r["id"]], road_y[r["id"]])]
+                dirty = dirty or points != r["points"]
+                r["points"] = points
         if dirty:
             path.write_text(json.dumps(chunk, separators=(",", ":")), encoding="utf-8")
             changed += 1
     for nid, p in graph["nodes"].items():
         p[1] = node_y[nid]
     graph_path.write_text(json.dumps(graph, separators=(",", ":")), encoding="utf-8")
-    print(f"Levelled junctions on {len(roads)} roads; {changed} chunk files updated")
+    print(f"Levelled junctions on {len(roads)} roads, {len(landings)} landings; {changed} chunk files updated")
 
 
 if __name__ == "__main__":

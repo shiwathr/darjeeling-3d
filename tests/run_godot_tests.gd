@@ -431,6 +431,14 @@ func _check_taxi_game(world) -> void:
 	var ray := PhysicsRayQueryParameters3D.create(station + Vector3(0.1, 4, 0.1), station + Vector3(0.1, -4, 0.1), 2)
 	ray.hit_back_faces = false
 	_assert(not world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(), "The road is solid from above")
+	var road: Dictionary = root.get_node("WorldDatabase").get_nearest_road_point(station, true)
+	var side: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, deg_to_rad(float(road["yaw_deg"]))) * 3.8
+	var solid_shoulders := true
+	for edge in [side, -side]:
+		ray.from = station + edge + Vector3(0, 4, 0)
+		ray.to = station + edge - Vector3(0, 2, 0)
+		solid_shoulders = solid_shoulders and not world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	_assert(solid_shoulders, "Road shoulders are solid from above")
 	var faces_up := true
 	for road_mesh in world.streamer.find_children("*Roads", "MeshInstance3D", true, false):
 		for n in road_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]:

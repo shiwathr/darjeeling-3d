@@ -13,7 +13,7 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 ### Fixed
 - Road surfaces faced downwards: roads were invisible from above and cars drove on the ground beneath them.
 - Roads met at different heights at most junctions, by up to 10 m. They now join level.
-- Guardrails no longer block side roads, and buildings that stood in a lane are left out.
+- Guardrails no longer block side roads, road shoulders are solid, and buildings that stood in a lane are left out.
 - Traffic follows the road instead of cutting straight between junctions.
 
 ### Changed

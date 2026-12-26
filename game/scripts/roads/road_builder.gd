@@ -183,6 +183,11 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 			_add_uv_quad(st_shoulder, sa_l, a_l, sb_l, b_l, 0.0, 0.5, v0, v1)
 			_add_uv_quad(st_shoulder, a_r, sa_r, b_r, sb_r, 0.0, 0.5, v0, v1)
 			has_shoulder = true
+			# Shoulders are solid too, or a wheel off the asphalt drops down the embankment
+			var col_road := col_main if is_main else col_minor
+			for quad in [[sa_l, a_l, sb_l, b_l], [a_r, sa_r, b_r, sb_r]]:
+				col_road.append(quad[0]); col_road.append(quad[2]); col_road.append(quad[1])
+				col_road.append(quad[1]); col_road.append(quad[2]); col_road.append(quad[3])
 
 			# Terrain-aware adaptive edges (battered embankment / short breast wall / flush apron)
 			# Sample graded terrain just past each shoulder so roads hug the hillside seamlessly!
@@ -277,15 +282,19 @@ static func _crosses_other_road(g0: Vector3, g1: Vector3, road_id: String, driva
 	var hi := a.max(b)
 	var dir := (b - a).normalized()
 	for seg in drivable_segs:
-		# Roads meeting at an angle need room to turn; a road that simply continues keeps its rail
-		var turn := absf(dir.dot(Vector2(seg["dx"], seg["dz"]).normalized()))
-		var reach := float(seg["half_w"]) + (0.4 if turn > 0.94 else 1.8)
+		# A road that comes through the rail line needs room to turn in. One that ends short of it
+		# (the far side of a T-junction) or simply continues alongside keeps the rail.
+		var p := Vector2(seg["ax"], seg["az"])
+		var q := Vector2(seg["bx"], seg["bz"])
+		var comes_through := dir.cross(p - a) * dir.cross(q - a) < 0.0
+		var at_angle := absf(dir.dot((q - p).normalized())) < 0.94
+		var reach := float(seg["half_w"]) + (1.8 if comes_through and at_angle else 0.4)
 		if seg["max_x"] < lo.x - reach or seg["min_x"] > hi.x + reach or seg["max_z"] < lo.y - reach or seg["min_z"] > hi.y + reach:
 			continue
 		# A road on another level of the hill still needs its rail
 		if seg["road_id"] == road_id or absf((float(seg["ay"]) + float(seg["by"])) * 0.5 - g0.y) > 3.5:
 			continue
-		var near := Geometry2D.get_closest_points_between_segments(a, b, Vector2(seg["ax"], seg["az"]), Vector2(seg["bx"], seg["bz"]))
+		var near := Geometry2D.get_closest_points_between_segments(a, b, p, q)
 		if near[0].distance_to(near[1]) < reach:
 			return true
 	return false
