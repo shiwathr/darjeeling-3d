@@ -3,7 +3,34 @@ extends RefCounted
 ## Dhupi (cedar) trees, leafy trees and bushes, each built as one mesh so a phone draws a whole wood in one call.
 ## Leaves are darker inside and below and lighter at the tips.
 
+## Models in assets/models/nature/. The first name takes the place of the built-in plant, the others are mixed in.
+const MODELS := {"cedar": ["cedar", "pine"], "leafy": ["leafy_tree"], "bush": ["bush", "tea_bush", "rock"]}
+
 static var _cache: Dictionary = {}
+
+
+## What a kind of plant can look like: a list of {near, far, own}. "own" models bring their own material.
+## Must be called on the main thread, before the map pieces are built.
+static func looks(kind: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for file: String in MODELS[kind]:
+		var id := "nature/" + file
+		if ModelLibrary.has(id):
+			var far := ModelLibrary.mesh(id + "_far")
+			out.append({"near": _solid_leaves(ModelLibrary.mesh(id)), "far": _solid_leaves(far) if far != null else get_mesh(kind, true), "own": true, "own_far": far != null})
+		elif file == MODELS[kind][0]:
+			out.append({"near": get_mesh(kind, false), "far": get_mesh(kind, true), "own": false, "own_far": false})
+	return out
+
+
+## Half see-through leaves are slow and flicker on phones: each dot of a leaf is either there or not.
+static func _solid_leaves(mesh: ArrayMesh) -> ArrayMesh:
+	for i in range(mesh.get_surface_count()):
+		var mat := mesh.surface_get_material(i) as BaseMaterial3D
+		if mat != null and mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			mat.alpha_scissor_threshold = 0.4
+	return mesh
 
 
 ## kind: "cedar", "leafy" or "bush". The far versions keep the shape with far fewer triangles.

@@ -1,11 +1,28 @@
 class_name LandmarkBuilder
 extends RefCounted
 ## Constructs recognizable architectural 3D models at real OSM-verified Darjeeling landmark coordinates.
+## A model in assets/models/landmarks/ is used instead. Its file has the landmark's id, except for these:
+
+const MODEL_NAMES := {"observatory_hill": "observatory_hill_gate", "ghoom": "ghum_station"}
+const MODEL_SEEN_M := 1500.0
+
+## Landmarks with a building of their own. The plain house that the map has there is left out.
+const OWN_BUILDING := ["darjeeling_station", "ghoom", "peace_pagoda", "darjeeling_municipality"]
+
+static var _sites := PackedVector2Array()
+
+
+static func has_site_in(footprint: PackedVector2Array) -> bool:
+	for at in _sites:
+		if Geometry2D.is_point_in_polygon(at, footprint):
+			return true
+	return false
 
 
 static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "DarjeelingLandmarks"
+	var sites := PackedVector2Array()
 
 	for lm in landmarks:
 		var lid := String(lm.get("id", "poi"))
@@ -17,8 +34,13 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 		var marker := Node3D.new()
 		marker.name = "LM_%s" % lid
 		marker.position = pos
+		var is_model := _use_model(marker, lid, mats)
+		if is_model or lid in OWN_BUILDING:
+			sites.append(Vector2(pos.x, pos.z))
 
-		match lid:
+		match lid if not is_model else "model":
+			"model":
+				pass
 			"darjeeling_station":
 				_build_station(marker, mats, "DARJEELING STATION · DHR", Color(0.11, 0.35, 0.22), 14.0)
 			"ghoom":
@@ -44,7 +66,30 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 
 		root.add_child(marker)
 
+	_sites = sites
 	return root
+
+
+## Everything in the model is solid, unless it brings its own simpler shapes (parts named with -col).
+static func _use_model(marker: Node3D, lid: String, mats: MaterialLibrary) -> bool:
+	var model := ModelLibrary.scene("landmarks/" + String(MODEL_NAMES.get(lid, lid)))
+	if model == null:
+		return false
+	marker.add_child(model)
+	var solid := model.find_children("*", "StaticBody3D", true, false)
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		part.visibility_range_end = MODEL_SEEN_M
+		if solid.is_empty() and part.mesh != null:
+			var body := StaticBody3D.new()
+			var shape := CollisionShape3D.new()
+			shape.shape = part.mesh.create_trimesh_shape()
+			body.add_child(shape)
+			part.add_child(body)
+	for body: StaticBody3D in model.find_children("*", "StaticBody3D", true, false):
+		body.collision_layer = 4
+		body.collision_mask = 0
+		body.physics_material_override = mats.phys_building
+	return true
 
 
 static func _build_station(parent: Node3D, mats: MaterialLibrary, board_txt: String, trim_col: Color, length: float) -> void:
@@ -165,7 +210,7 @@ static func _build_himalayan_arch(parent: Node3D, mats: MaterialLibrary) -> void
 
 static func _build_heritage_hall(parent: Node3D, mats: MaterialLibrary) -> void:
 	_box(parent, Vector3(15.0, 6.0, 10.0), Vector3(0.0, -2.5, 0.0), mats.retaining_wall_mat, true, mats.phys_building)
-	_box(parent, Vector3(13.5, 7.2, 8.2), Vector3(0.0, 4.1, 0.0), mats.facade_mats[0], true, mats.phys_building)
+	_box(parent, Vector3(13.5, 7.2, 8.2), Vector3(0.0, 4.1, 0.0), mats.facade_mats[0], true, mats.phys_building, Vector3.ZERO, Vector2(13.8, 12.8))
 	_prism_roof(parent, 14.8, 9.6, 3.0, Vector3(0.0, 7.7, 0.0), mats.landmark_green_mat)
 
 
@@ -197,11 +242,14 @@ static func _add_prayer_flag_line(parent: Node3D, p0: Vector3, p1: Vector3, mats
 		parent.add_child(flag)
 
 
-static func _box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, with_col: bool = false, pmat: PhysicsMaterial = null, rot: Vector3 = Vector3.ZERO) -> void:
+static func _box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, with_col: bool = false, pmat: PhysicsMaterial = null, rot: Vector3 = Vector3.ZERO, picture_m: Vector2 = Vector2.ONE * BuildingBuilder.STONE_M) -> void:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = sz
-	mi.mesh = bm
+	if mat is StandardMaterial3D and mat.albedo_texture != null:
+		mi.mesh = _box_with_picture(sz, picture_m)
+	else:
+		var bm := BoxMesh.new()
+		bm.size = sz
+		mi.mesh = bm
 	mi.position = pos
 	mi.rotation = rot
 	mi.material_override = mat
@@ -222,6 +270,24 @@ static func _box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, with_
 		parent.add_child(sb)
 
 
+## A box whose picture keeps its real size on every side. picture_m is how many metres the picture shows.
+static func _box_with_picture(sz: Vector3, picture_m: Vector2) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := sz * 0.5
+	for out in [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT, Vector3.UP]:
+		var up := Vector3.UP if out != Vector3.UP else Vector3.FORWARD
+		var right: Vector3 = up.cross(out)
+		var size := Vector2(absf(right.dot(sz)), absf(up.dot(sz)))
+		var whole := size / picture_m
+		for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+			st.set_normal(out)
+			st.set_uv(corner * whole)
+			st.add_vertex(out * absf(out.dot(half)) + right * (corner.x - 0.5) * size.x - up * (corner.y - 0.5) * size.y)
+	st.generate_tangents()
+	return st.commit()
+
+
 static func _cyl(parent: Node3D, top_r: float, bot_r: float, h: float, pos: Vector3, mat: Material, segs: int = 10) -> void:
 	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -230,6 +296,20 @@ static func _cyl(parent: Node3D, top_r: float, bot_r: float, h: float, pos: Vect
 	mi.position = pos
 	mi.material_override = mat
 	parent.add_child(mi)
+	if mat is StandardMaterial3D and mat.albedo_texture != null:
+		# Real size: the side's picture goes around once, and the top shows a quarter of it
+		cm.cap_top = false
+		var side := mat.duplicate() as StandardMaterial3D
+		side.uv1_scale = Vector3(roundf(TAU * bot_r / BuildingBuilder.STONE_M), h * 2.0 / BuildingBuilder.STONE_M, 1.0)
+		mi.material_override = side
+		var lid := CylinderMesh.new()
+		lid.top_radius = top_r; lid.bottom_radius = top_r; lid.height = 0.02; lid.radial_segments = segs
+		var top := MeshInstance3D.new()
+		top.mesh = lid
+		top.position = pos + Vector3.UP * (h * 0.5 - 0.01)
+		top.material_override = mat.duplicate()
+		top.material_override.uv1_scale = Vector3.ONE * top_r * 4.0 / BuildingBuilder.STONE_M
+		parent.add_child(top)
 
 
 static func _prism_roof(parent: Node3D, w: float, d: float, h: float, pos: Vector3, mat: Material) -> void:
@@ -240,14 +320,14 @@ static func _prism_roof(parent: Node3D, w: float, d: float, h: float, pos: Vecto
 	var l_f := Vector3(-hw, 0, hd); var r_f := Vector3(hw, 0, hd)
 	var l_b := Vector3(-hw, 0, -hd); var r_b := Vector3(hw, 0, -hd)
 	var p_l := Vector3(-hw, h, 0); var p_r := Vector3(hw, h, 0)
-	# Front & back slopes
-	st.add_vertex(l_f); st.add_vertex(r_f); st.add_vertex(p_r)
-	st.add_vertex(l_f); st.add_vertex(p_r); st.add_vertex(p_l)
-	st.add_vertex(r_b); st.add_vertex(l_b); st.add_vertex(p_l)
-	st.add_vertex(r_b); st.add_vertex(p_l); st.add_vertex(p_r)
-	# Gable ends
-	st.add_vertex(l_b); st.add_vertex(l_f); st.add_vertex(p_l)
-	st.add_vertex(r_f); st.add_vertex(r_b); st.add_vertex(p_r)
+	st.set_smooth_group(-1)  # Flat sides with sharp edges
+	# Each side is listed clockwise as seen from outside, or it would be invisible from there
+	for corner in [
+		l_f, p_r, r_f, l_f, p_l, p_r,  # Front slope
+		r_b, p_l, l_b, r_b, p_r, p_l,  # Back slope
+		l_b, p_l, l_f, r_f, p_r, r_b,  # Gable ends
+	]:
+		st.add_vertex(corner)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()

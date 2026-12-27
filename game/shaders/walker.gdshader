@@ -10,7 +10,9 @@ void vertex() {
 		VERTEX.y = UV.y + p.x * cos(a) - p.y * sin(a);
 		VERTEX.z = p.x * sin(a) + p.y * cos(a);
 	}
-	COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	COLOR.rgb = pow(COLOR.rgb, vec3(2.2)); // The web renderer has already done this
+#endif
 }
 
 void fragment() {

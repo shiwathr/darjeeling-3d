@@ -4,6 +4,9 @@ extends RefCounted
 ## world-scale multi-story windowed facade UVs, night-lit emission windows, overhanging
 ## corrugated GI tin roofs, stone masonry plinths, and building collision PhysicsMaterials.
 
+const STONE_M := 2.4  # How much wall the stone picture shows
+const TIN_M := 2.2
+
 
 static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary, drivable_segs: Array = []) -> Node3D:
 	var root := Node3D.new()
@@ -31,7 +34,7 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 
 	for b in buildings:
 		var poly2d := footprint(b, drivable_segs)
-		if poly2d.is_empty():
+		if poly2d.is_empty() or LandmarkBuilder.has_site_in(poly2d):
 			continue
 		var tris := Geometry2D.triangulate_polygon(poly2d)
 		if tris.size() < 3:
@@ -59,7 +62,7 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 		# Perimeter multi-story windowed walls + stone masonry retaining plinth
 		var n := poly2d.size()
 		var v_wall_top := h / 12.8  # The picture holds 4 storeys
-		var v_plinth := plinth_drop / 3.8
+		var v_plinth := plinth_drop / STONE_M
 		for i in range(n):
 			var p0 := poly2d[i]
 			var p1 := poly2d[(i + 1) % n]
@@ -76,7 +79,7 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 
 			var ab := Vector3(p0.x, y_bot, p0.y)
 			var cb := Vector3(p1.x, y_bot, p1.y)
-			_add_double_uv_quad(plinth_st, a, c, ab, cb, 0.0, maxf(0.5, edge_len / 5.0), 0.0, v_plinth)
+			_add_double_uv_quad(plinth_st, a, c, ab, cb, 0.0, edge_len / STONE_M, 0.0, v_plinth)
 			has_plinth = true
 
 			col_faces.append(ab); col_faces.append(cb); col_faces.append(at)
@@ -92,13 +95,17 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 				var e1 := p1 + (p1 - center2).normalized() * 0.38
 				var v0 := Vector3(e0.x, y_top - 0.12, e0.y)
 				var v1 := Vector3(e1.x, y_top - 0.12, e1.y)
-				var ru := maxf(0.6, e0.distance_to(e1) / 3.2)
+				# The sheets run straight down the slope, whatever the shape of the house
+				var along := (e1 - e0).normalized()
+				var ru := e0.distance_to(e1) / TIN_M
+				var pu := (center2 - e0).dot(along) / TIN_M
+				var pv := Vector2(absf((center2 - e0).cross(along)), peak.y - v0.y).length() / TIN_M
 				rt.set_uv(Vector2(0.0, 0.0)); rt.add_vertex(v0)
 				rt.set_uv(Vector2(ru, 0.0)); rt.add_vertex(v1)
-				rt.set_uv(Vector2(ru * 0.5, 1.6)); rt.add_vertex(peak)
+				rt.set_uv(Vector2(pu, pv)); rt.add_vertex(peak)
 				rt.set_uv(Vector2(ru, 0.0)); rt.add_vertex(v1)
 				rt.set_uv(Vector2(0.0, 0.0)); rt.add_vertex(v0)
-				rt.set_uv(Vector2(ru * 0.5, 1.6)); rt.add_vertex(peak)
+				rt.set_uv(Vector2(pu, pv)); rt.add_vertex(peak)
 		else:
 			for t in range(0, tris.size(), 3):
 				var p0 := poly2d[tris[t]]

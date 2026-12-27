@@ -20,14 +20,15 @@ var _task_node: Node3D
 const TREES_NEAR_M := 330.0  # To the middle of a 250 m piece. Further away the simple shapes take over
 const TREE_STEP_M := 8.5
 
+var _plant_looks: Dictionary = {}
+
 
 func _ready() -> void:
 	if mats == null:
 		mats = MaterialLibrary.new()
 
 	for kind in ["cedar", "leafy", "bush"]:  # Made before the background thread needs them
-		TreeMesh.get_mesh(kind, false)
-		TreeMesh.get_mesh(kind, true)
+		_plant_looks[kind] = TreeMesh.looks(kind)
 	_chunk_radius = int(GraphicsManager.get_spec()["chunk_radius"])
 	GraphicsManager.preset_applied.connect(_on_preset_applied)
 
@@ -236,27 +237,32 @@ func _build_trees(data: Dictionary, road_segs: Array, graded: Dictionary, densit
 	var holder := Node3D.new()
 	holder.name = "Vegetation"
 	for kind in plants:
-		var list: Array = plants[kind]
-		if list.is_empty():
-			continue
-		var near := _make_mm(TreeMesh.get_mesh(kind, false), list.size())
-		var far := _make_mm(TreeMesh.get_mesh(kind, true), list.size())
-		for i in range(list.size()):
-			var t: Array = list[i]
-			var y := TerrainBuilder.sample_graded_height(graded, t[0], t[1])
-			if kind == "bush":  # Low and wide, so on a bank it has to sit deeper
-				y = minf(y, minf(TerrainBuilder.sample_graded_height(graded, t[0] - 0.7, t[1]), TerrainBuilder.sample_graded_height(graded, t[0] + 0.7, t[1])))
-				y = minf(y, minf(TerrainBuilder.sample_graded_height(graded, t[0], t[1] - 0.7), TerrainBuilder.sample_graded_height(graded, t[0], t[1] + 0.7)))
-			var tall := Vector3(1.0, 1.0 + 0.22 * sin(t[0] * 1.7), 1.0) * float(t[2])
-			var at := Transform3D(Basis(Vector3.UP, fmod(absf(t[0] * 7.3 + t[1] * 4.1), TAU)).scaled_local(tall), Vector3(t[0], y - 0.1, t[1]))
-			var shade := 0.84 + 0.32 * fposmod(t[0] * 0.37 + t[1] * 0.73, 1.0)
-			for mm in [near, far]:
-				mm.set_instance_transform(i, at)
-				mm.set_instance_color(i, Color(shade * (0.95 + 0.12 * sin(t[1])), shade, shade * 0.95))
-		_attach_mm(holder, near, 0.0, TREES_NEAR_M)
-		if kind != "bush":  # Too small to see from further away
-			_attach_mm(holder, far, TREES_NEAR_M, 0.0)
+		var looks: Array = _plant_looks[kind]
+		for n in range(looks.size()):
+			_add_plants(holder, kind, looks[n], plants[kind].filter(func(t): return posmod(int(t[0] * 3.0 + t[1]), looks.size()) == n), graded)
 	return holder
+
+
+func _add_plants(holder: Node3D, kind: String, look: Dictionary, list: Array, graded: Dictionary) -> void:
+	if list.is_empty():
+		return
+	var near := _make_mm(look["near"], list.size())
+	var far := _make_mm(look["far"], list.size())
+	for i in range(list.size()):
+		var t: Array = list[i]
+		var y := TerrainBuilder.sample_graded_height(graded, t[0], t[1])
+		if kind == "bush":  # Low and wide, so on a bank it has to sit deeper
+			y = minf(y, minf(TerrainBuilder.sample_graded_height(graded, t[0] - 0.7, t[1]), TerrainBuilder.sample_graded_height(graded, t[0] + 0.7, t[1])))
+			y = minf(y, minf(TerrainBuilder.sample_graded_height(graded, t[0], t[1] - 0.7), TerrainBuilder.sample_graded_height(graded, t[0], t[1] + 0.7)))
+		var tall := Vector3(1.0, 1.0 + 0.22 * sin(t[0] * 1.7), 1.0) * float(t[2])
+		var at := Transform3D(Basis(Vector3.UP, fmod(absf(t[0] * 7.3 + t[1] * 4.1), TAU)).scaled_local(tall), Vector3(t[0], y - 0.1, t[1]))
+		var shade := 0.84 + 0.32 * fposmod(t[0] * 0.37 + t[1] * 0.73, 1.0)
+		for mm in [near, far]:
+			mm.set_instance_transform(i, at)
+			mm.set_instance_color(i, Color(shade * (0.95 + 0.12 * sin(t[1])), shade, shade * 0.95))
+	_attach_mm(holder, near, 0.0, TREES_NEAR_M, not look["own"])
+	if kind != "bush":  # Too small to see from further away
+		_attach_mm(holder, far, TREES_NEAR_M, 0.0, not look["own_far"])
 
 
 ## The 4 m squares that hold a house or a landmark.
@@ -314,10 +320,11 @@ func _make_mm(mesh: Mesh, count: int) -> MultiMesh:
 	return mm
 
 
-func _attach_mm(holder: Node3D, mm: MultiMesh, from_m: float, to_m: float) -> void:
+func _attach_mm(holder: Node3D, mm: MultiMesh, from_m: float, to_m: float, built_in: bool) -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.material_override = mats.leaves_mat
+	if built_in:
+		mmi.material_override = mats.leaves_mat
 	mmi.visibility_range_begin = from_m
 	mmi.visibility_range_end = to_m
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

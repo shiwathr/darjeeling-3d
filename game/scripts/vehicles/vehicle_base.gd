@@ -75,6 +75,7 @@ func _ready() -> void:
 	_visuals = get_node_or_null("Visuals") as Node3D
 	if _visuals != null and _visuals.has_method("build_taxi_meshes"):
 		_visuals.call("build_taxi_meshes", GameConfig.get_paint_info())
+		_fit_wheels("taxi")
 		for h in _visuals.find_children("HeadlightBeam*", "SpotLight3D", true, false):
 			_headlights.append(h as SpotLight3D)
 
@@ -306,7 +307,8 @@ func set_look(kind: String, color: Color) -> void:
 		add_child(_other_body)
 	_other_body.visible = not is_taxi
 	if not is_taxi:
-		_other_body.mesh = CarMesh.get_mesh(kind, color, false)
+		CarMesh.show_on(_other_body, kind, color, false)
+	_fit_wheels(kind)
 	_force_scale = 1.0 if is_taxi else float(CarMesh.KINDS[kind]["force"])
 	max_speed_kmh = 95.0 if is_taxi else float(CarMesh.KINDS[kind]["top_kmh"])
 
@@ -315,6 +317,20 @@ func place_at(at: Transform3D) -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	global_transform = at
+
+
+## Puts the model's own wheels on the turning ones. A model without separate wheels already shows its own.
+func _fit_wheels(kind: String) -> void:
+	var id := String(CarMesh.MODELS[kind])
+	for w in _wheels:
+		var own := w.get_node_or_null("ModelWheel") as MeshInstance3D
+		if own == null:
+			own = MeshInstance3D.new()
+			own.name = "ModelWheel"
+			w.add_child(own)
+		own.mesh = ModelLibrary.wheel(id, String(w.name).right(2).to_lower())
+		for part in w.get_children():
+			part.visible = part == own or not ModelLibrary.has(id)
 
 
 ## Parks the car while nobody is driving, so it can't roll down the hill.

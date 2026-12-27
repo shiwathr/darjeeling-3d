@@ -14,9 +14,18 @@ var _ind_r_mat: StandardMaterial3D
 var _steering_wheel: Node3D
 
 
-func build_taxi_meshes(paint: Dictionary) -> void:
+func build_taxi_meshes(paint: Dictionary, with_wheels: bool = false) -> void:
 	for c in get_children():
 		c.queue_free()
+	var model := ModelLibrary.scene(CarMesh.MODELS["taxi"])
+	if model != null:
+		_use_model(model, with_wheels)
+		apply_paint(paint)
+		return
+	if with_wheels:
+		var wheels := MeshInstance3D.new()
+		wheels.mesh = CarMesh.get_wheels()
+		add_child(wheels)
 
 	_body_mat = StandardMaterial3D.new()
 	_body_mat.albedo_color = paint.get("body", Color(0.08, 0.28, 0.62))
@@ -105,8 +114,8 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 	_add_box("SideGlassR", Vector3(0.03, 0.52, 1.98), Vector3(0.68, 1.26, -0.26), glass_mat)
 
 	# Front & rear bumpers, grille, fog lamps & side mirrors
-	_add_box("FogL", Vector3(0.16, 0.10, 0.05), Vector3(-0.56, 0.44, 1.87), _ind_l_mat)
-	_add_box("FogR", Vector3(0.16, 0.10, 0.05), Vector3(0.56, 0.44, 1.87), _ind_r_mat)
+	_add_box("FogL", Vector3(0.16, 0.10, 0.05), Vector3(0.56, 0.44, 1.87), _ind_l_mat)
+	_add_box("FogR", Vector3(0.16, 0.10, 0.05), Vector3(-0.56, 0.44, 1.87), _ind_r_mat)
 	_add_box("MirrorL", Vector3(0.18, 0.11, 0.09), Vector3(-0.84, 1.04, 0.64), trim_mat)
 	_add_box("MirrorR", Vector3(0.18, 0.11, 0.09), Vector3(0.84, 1.04, 0.64), trim_mat)
 
@@ -144,35 +153,26 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 		var lamp := RoundMesh.start()
 		RoundMesh.ball(lamp, Vector3(sx, 0.70, 1.735), Vector3(0.13, 0.085, 0.07), Color.WHITE, 10)
 		_add_shell("Headlight_%d" % side_idx, lamp, _headlight_mat)
-		var spot := SpotLight3D.new()
-		spot.name = "HeadlightBeam_%d" % side_idx
-		spot.position = Vector3(sx, 0.74, 1.85)
-		spot.rotation.y = PI  # SpotLight3D shines along -Z, so rotate PI to shine +Z forward!
-		spot.light_energy = 5.2
-		spot.spot_range = 48.0
-		spot.spot_angle = 32.0
-		spot.light_color = Color(1.0, 0.94, 0.78)
-		spot.visible = false
-		add_child(spot)
+		_add_beam(side_idx, sx)
 
 	# Rear brake lights & reverse lights & indicators
 	_add_box("BrakeL", Vector3(0.20, 0.22, 0.05), Vector3(-0.60, 0.80, -1.78), _brake_mat)
 	_add_box("BrakeR", Vector3(0.20, 0.22, 0.05), Vector3(0.60, 0.80, -1.78), _brake_mat)
 	_add_box("ReverseL", Vector3(0.14, 0.09, 0.05), Vector3(-0.46, 0.72, -1.78), _reverse_mat)
 	_add_box("ReverseR", Vector3(0.14, 0.09, 0.05), Vector3(0.46, 0.72, -1.78), _reverse_mat)
-	_add_box("IndFL", Vector3(0.11, 0.12, 0.06), Vector3(-0.71, 0.74, 1.76), _ind_l_mat)
-	_add_box("IndFR", Vector3(0.11, 0.12, 0.06), Vector3(0.71, 0.74, 1.76), _ind_r_mat)
-	_add_box("IndRL", Vector3(0.11, 0.12, 0.06), Vector3(-0.71, 0.78, -1.77), _ind_l_mat)
-	_add_box("IndRR", Vector3(0.11, 0.12, 0.06), Vector3(0.71, 0.78, -1.77), _ind_r_mat)
+	_add_box("IndFL", Vector3(0.11, 0.12, 0.06), Vector3(0.71, 0.74, 1.76), _ind_l_mat)
+	_add_box("IndFR", Vector3(0.11, 0.12, 0.06), Vector3(-0.71, 0.74, 1.76), _ind_r_mat)
+	_add_box("IndRL", Vector3(0.11, 0.12, 0.06), Vector3(0.71, 0.78, -1.77), _ind_l_mat)
+	_add_box("IndRR", Vector3(0.11, 0.12, 0.06), Vector3(-0.71, 0.78, -1.77), _ind_r_mat)
 
-	# Detailed Interior Cockpit (India Right-Hand Drive!)
+	# The driver sits on the right, as in India. The front is +Z, so right is -X.
 	_add_box("Dashboard", Vector3(1.30, 0.24, 0.42), Vector3(0.0, 0.94, 0.60), dash_mat)
-	_add_box("GaugeHood", Vector3(0.34, 0.12, 0.22), Vector3(0.34, 1.07, 0.56), dash_mat)
+	_add_box("GaugeHood", Vector3(0.34, 0.12, 0.22), Vector3(-0.34, 1.07, 0.56), dash_mat)
 	_add_box("RearViewMirror", Vector3(0.22, 0.06, 0.04), Vector3(0.0, 1.44, 0.54), trim_mat)
 
 	_steering_wheel = Node3D.new()
 	_steering_wheel.name = "SteeringWheel"
-	_steering_wheel.position = Vector3(0.34, 1.04, 0.34)
+	_steering_wheel.position = Vector3(-0.34, 1.04, 0.34)
 	_steering_wheel.rotation.x = -0.35
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.13
@@ -189,6 +189,56 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 	spoke.material_override = trim_mat
 	_steering_wheel.add_child(spoke)
 	add_child(_steering_wheel)
+
+
+## The real taxi model. Materials with these names change with the paint and the lights:
+## paint, roof, headlight, brake, reverse, indicator_left, indicator_right. A part named steering_wheel turns.
+func _use_model(model: Node3D, with_wheels: bool) -> void:
+	add_child(model)
+	for node in ModelLibrary.wheel_nodes(model):
+		if not with_wheels:
+			node.free()
+	var own: Dictionary = {}  # The file's material -> this taxi's copy
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in range(part.mesh.get_surface_count()):
+			var mat := part.get_active_material(i) as StandardMaterial3D
+			if mat == null:
+				continue
+			if not own.has(mat):
+				own[mat] = mat.duplicate()
+			part.set_surface_override_material(i, own[mat])
+	for mat: StandardMaterial3D in own.values():
+		match mat.resource_name.to_lower():
+			"paint": _body_mat = mat
+			"roof": _roof_mat = mat
+			"headlight": _headlight_mat = _make_glow(mat, Color(1.0, 0.96, 0.82))
+			"brake": _brake_mat = _make_glow(mat, Color(1.0, 0.12, 0.08))
+			"reverse": _reverse_mat = _make_glow(mat, Color.WHITE)
+			"indicator_left": _ind_l_mat = _make_glow(mat, Color(1.0, 0.58, 0.0))
+			"indicator_right": _ind_r_mat = _make_glow(mat, Color(1.0, 0.58, 0.0))
+	_steering_wheel = model.find_child("steering_wheel", true, false) as Node3D
+	_add_beam(0, -0.56)
+	_add_beam(1, 0.56)
+
+
+func _make_glow(mat: StandardMaterial3D, color: Color) -> StandardMaterial3D:
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 0.0
+	return mat
+
+
+func _add_beam(index: int, x: float) -> void:
+	var spot := SpotLight3D.new()
+	spot.name = "HeadlightBeam_%d" % index
+	spot.position = Vector3(x, 0.74, 1.85)
+	spot.rotation.y = PI  # A spot light shines along -Z
+	spot.light_energy = 5.2
+	spot.spot_range = 48.0
+	spot.spot_angle = 32.0
+	spot.light_color = Color(1.0, 0.94, 0.78)
+	spot.visible = false
+	add_child(spot)
 
 
 func apply_paint(paint: Dictionary) -> void:

@@ -76,24 +76,25 @@ func _init() -> void:
 	phys_building.bounce = 0.10
 
 	# --- Load generated PBR textures ---
-	var t_asph_a := _load_tex("res://assets/textures/asphalt_albedo.png")
-	var t_asph_n := _load_tex("res://assets/textures/asphalt_normal.png")
-	var t_stone_a := _load_tex("res://assets/textures/stone_wall_albedo.png")
-	var t_stone_n := _load_tex("res://assets/textures/stone_wall_normal.png")
+	var t_asph_a := _load_tex("res://assets/textures/asphalt_albedo.jpg")
+	var t_asph_n := _load_tex("res://assets/textures/asphalt_normal.jpg")
+	var t_stone_a := _load_tex("res://assets/textures/stone_wall_albedo.jpg")
+	var t_stone_n := _load_tex("res://assets/textures/stone_wall_normal.jpg")
 	var t_fac_a := _load_tex("res://assets/textures/facade_windows_albedo.png")
 	var t_fac_n := _load_tex("res://assets/textures/facade_windows_normal.png")
 	var t_fac_e := _load_tex("res://assets/textures/facade_windows_emission.png")
-	var t_roof_a := _load_tex("res://assets/textures/tin_roof_albedo.png")
-	var t_roof_n := _load_tex("res://assets/textures/tin_roof_normal.png")
-	var t_terr_a := _load_tex("res://assets/textures/terrain_detail_albedo.png")
-	var t_gravel := _load_tex("res://assets/textures/gravel_albedo.png")
-	var t_cobb_a := _load_tex("res://assets/textures/cobble_albedo.png")
-	var t_cobb_n := _load_tex("res://assets/textures/cobble_normal.png")
+	var t_roof_a := _load_tex("res://assets/textures/tin_roof_albedo.jpg")
+	var t_roof_n := _load_tex("res://assets/textures/tin_roof_normal.jpg")
+	var t_terr_a := _load_tex("res://assets/textures/grass_albedo.jpg")
+	var t_gravel := _load_tex("res://assets/textures/gravel_albedo.jpg")
+	var t_cobb_a := _load_tex("res://assets/textures/paving_albedo.jpg")
+	var t_cobb_n := _load_tex("res://assets/textures/paving_normal.jpg")
 
 	# --- Terrain ---
 	terrain_mat = ShaderMaterial.new()
 	terrain_mat.shader = load("res://shaders/ground.gdshader")
-	terrain_mat.set_shader_parameter("detail", t_terr_a)
+	terrain_mat.set_shader_parameter("grass", t_terr_a)
+	terrain_mat.set_shader_parameter("earth", _load_tex("res://assets/textures/earth_albedo.jpg"))
 
 	leaves_mat = ShaderMaterial.new()
 	leaves_mat.shader = load("res://shaders/leaves.gdshader")
@@ -102,6 +103,7 @@ func _init() -> void:
 	asphalt_main_mat = StandardMaterial3D.new()
 	asphalt_main_mat.albedo_color = Color(0.80, 0.80, 0.82)
 	asphalt_main_mat.albedo_texture = t_asph_a
+	asphalt_main_mat.uv1_scale = Vector3(2, 2, 1)  # The photo shows 4 m of road
 	asphalt_main_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if t_asph_n != null:
 		asphalt_main_mat.normal_enabled = true
@@ -113,6 +115,7 @@ func _init() -> void:
 	asphalt_minor_mat = StandardMaterial3D.new()
 	asphalt_minor_mat.albedo_color = Color(0.95, 0.91, 0.85)
 	asphalt_minor_mat.albedo_texture = t_asph_a
+	asphalt_minor_mat.uv1_scale = Vector3(1, 2, 1)
 	asphalt_minor_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if t_asph_n != null:
 		asphalt_minor_mat.normal_enabled = true
@@ -132,6 +135,7 @@ func _init() -> void:
 	embankment_mat = StandardMaterial3D.new()
 	embankment_mat.albedo_color = Color(0.42, 0.42, 0.27)
 	embankment_mat.albedo_texture = t_terr_a
+	embankment_mat.uv1_scale = Vector3(2, 2, 1)
 	embankment_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	embankment_mat.roughness = 0.95
 

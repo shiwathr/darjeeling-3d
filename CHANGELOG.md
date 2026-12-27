@@ -5,6 +5,7 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Real 3D models: a `.glb` file with the right name in `game/assets/models/` replaces the built-in car, landmark or plant. The names and rules are in the README there, and `tools/godot/check_models.gd` checks the files.
 - 20 real hotels, cafes and shops can be entered. Each has a door with its name, steps from the road and a letter on the map (H, C, S).
 - Hotels: pay for a room at reception, sleep, choose when to wake up, and the game is saved. Cafes: order and eat to run faster for a while. Shops: jackets, running shoes and snacks.
 - Woods, leafy trees and bushes on open hillsides, drawn in one call for each kind and with simple shapes far away.
@@ -12,7 +13,9 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 ### Changed
 - A more natural look: softer light, clouds, stars, haze that matches the sky, and Kanchenjunga as a real snow range instead of cones.
 - People, animals and cars are rounded instead of made of boxes. Walkers move their arms and legs.
-- New stone, road, roadside, wall and window textures.
+- Roads, stone walls, roofs, paving, gravel, grass, earth and plaster are real photographs from Poly Haven (free for any use), drawn at their real size.
+- Hills, trees and walkers have the same colours on the web as on Android. The web version converted them twice and made them too dark.
+- Landmark roofs are visible from outside.
 - About 440 roadside buildings that were left out because their outline touched a road are now cut back and shown.
 - On-screen joystick for walking and steering. A controller's left stick now walks too.
 - Story mode, "Shadows of the Hills": a narrated opening and all eight missions of Act I (1980-1982), played as Aarav, Maya and Karan. The story, places and dialogue are in `game/data/story_missions.json`.
@@ -28,6 +31,9 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
+- The taxi's steering wheel and the driver's view are on the right, as in India, and its left and right indicators are no longer swapped.
+- A taxi left at the roadside has its wheels.
+- Plain houses no longer hide the Peace Pagoda, Ghoom station and the Municipality.
 - White lines and gravel no longer run across the road at junctions, street lamps no longer float beside their posts, and walls no longer look bent at the corners.
 - The TAXI sign no longer stays on other cars.
 - Wind, rain, crickets and all short sounds are made once in the background and kept, so they no longer slow the game down. The engine is quiet while the game is paused.

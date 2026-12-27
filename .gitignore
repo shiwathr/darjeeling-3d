@@ -36,3 +36,6 @@ Thumbs.db
 *.blend1
 *.blend2
 builds/android/*.keystore
+
+# Photos downloaded by tools/python/generate_pbr_textures.py
+data/raw/textures/
