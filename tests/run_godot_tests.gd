@@ -363,6 +363,84 @@ func _run_all() -> void:
 		_assert(am.get_label() == "Eagle" and av.toggle_sit(), "Eagle Perch/Sit mode toggles cleanly")
 		av.toggle_sit()
 
+		# CameraRig stability: no self-collision snap and UI touches never move/zoom camera
+		world.camera_rig.set_mode(1)  # CHASE
+		world.camera_rig.set_target(v, true)
+		await process_frame
+		var car_cam_dist: float = world.camera_rig.camera.global_position.distance_to(v.global_position)
+		_assert(car_cam_dist >= 3.0, "Chase camera does not snap onto Car collider (dist=%.2f)" % car_cam_dist)
+		world.camera_rig.set_target(av, true)
+		await process_frame
+		var av_cam_dist: float = world.camera_rig.camera.global_position.distance_to(av.global_position)
+		_assert(av_cam_dist >= 2.5, "Chase camera does not snap onto Avatar collider (dist=%.2f)" % av_cam_dist)
+
+		world.hud.set_touch_visible(true)
+		await process_frame
+		var jump_btn: Button = world.hud._btn_jump
+		var jump_center: Vector2 = jump_btn.get_global_rect().get_center()
+		var stick_center: Vector2 = world.hud._touch_avatar_root.get_child(0).get_global_rect().get_center()
+		var yaw_before: float = world.camera_rig._user_yaw_offset
+		var dist_before: float = world.camera_rig.chase_distance
+		var t_stick := InputEventScreenTouch.new(); t_stick.index = 0; t_stick.pressed = true; t_stick.position = stick_center
+		var t_btn := InputEventScreenTouch.new(); t_btn.index = 1; t_btn.pressed = true; t_btn.position = jump_center
+		var d_btn := InputEventScreenDrag.new(); d_btn.index = 1; d_btn.position = jump_center + Vector2(30, 0); d_btn.relative = Vector2(30, 0)
+		world.camera_rig._unhandled_input(t_stick)
+		world.camera_rig._unhandled_input(t_btn)
+		world.camera_rig._unhandled_input(d_btn)
+		_assert(world.camera_rig._touches.is_empty() and is_equal_approx(world.camera_rig._user_yaw_offset, yaw_before) and is_equal_approx(world.camera_rig.chase_distance, dist_before),
+			"Touches/drags on TouchStick and HUD buttons do not orbit or pinch-zoom camera")
+		var t_sky := InputEventScreenTouch.new(); t_sky.index = 2; t_sky.pressed = true; t_sky.position = Vector2(960, 220)
+		var d_sky := InputEventScreenDrag.new(); d_sky.index = 2; d_sky.position = Vector2(1040, 220); d_sky.relative = Vector2(80, 0)
+		var u_sky := InputEventScreenTouch.new(); u_sky.index = 2; u_sky.pressed = false; u_sky.position = Vector2(1040, 220)
+		world.camera_rig._unhandled_input(t_sky)
+		world.camera_rig._unhandled_input(d_sky)
+		_assert(absf(world.camera_rig._user_yaw_offset - yaw_before) > 0.1, "Dragging on open 3D viewport orbits camera cleanly")
+		world.camera_rig._unhandled_input(u_sky)
+		world.camera_rig._user_yaw_offset = 0.0
+		world.camera_rig.set_target(v, true)
+
+		# Voice Over, Character Sounds & Atmosphere Ambience checks
+		var aud = root.get_node_or_null("AudioManager")
+		_assert(aud != null, "AudioManager autoload active")
+		for bed in aud.BEDS:
+			var made: PackedByteArray = aud._make_bed(bed)
+			var step: int = 0
+			var loud: int = 0
+			for i in range(0, made.size() - 4, 4):
+				step = maxi(step, absi(made.decode_s16(i + 4) - made.decode_s16(i)))
+				loud = maxi(loud, absi(made.decode_s16(i)))
+			_assert(loud > 3000 and absi(made.decode_s16(0) - made.decode_s16(made.size() - 4)) <= step, "The %s loop can be heard and joins without a click" % bed)
+		am.switch_to(0)
+		_assert(bool(aud._in_vehicle), "AudioManager enables engine mix when in Car")
+		am.switch_to(2)
+		_assert(not bool(aud._in_vehicle), "AudioManager fades out engine mix when on foot/animal")
+		am.trigger_active_skill()
+		_assert(String(aud.last_char_sfx) == "dog:bark", "Dog skill plays dog:bark SFX (%s)" % String(aud.last_char_sfx))
+		am.switch_to(3)
+		am.trigger_active_skill()
+		_assert(String(aud.last_char_sfx) == "cat:meow", "Cat skill plays cat:meow SFX (%s)" % String(aud.last_char_sfx))
+		am.switch_to(4)
+		am.trigger_active_skill()
+		_assert(String(aud.last_char_sfx) == "eagle:screech", "Eagle skill plays eagle:screech SFX (%s)" % String(aud.last_char_sfx))
+		am.avatar.trigger_jump()
+		_assert(String(aud.last_char_sfx) == "eagle:flap", "Eagle flap plays eagle:flap SFX (%s)" % String(aud.last_char_sfx))
+		am.switch_to(0)
+		aud.set_environment_state(2320.0, true, true, false, true, 40.0)
+		_assert(float(aud._snow_level) > 0.4 and float(aud._wind_level) > 0.4 and float(aud._fog_level) > 0.5,
+			"Atmosphere audio updates snow, wind & fog ambience dynamically")
+		aud.set_environment_state(2050.0, true, false, false, false, 0.0)
+		_assert(float(aud._night_level) > 0.5, "Atmosphere audio activates night cricket ambience")
+		gc.voiceover_enabled = true
+		world.hud.show_dialogue("Maya", "Welcome to Darjeeling.", "दार्जिलिङमा स्वागत छ।")
+		_assert(String(aud.last_vo_speaker) == "Maya" and String(aud.last_vo_text) == "Welcome to Darjeeling.",
+			"Dialogue card triggers Voice Over cleanly")
+		gc.voiceover_enabled = false
+		aud.last_vo_text = ""
+		world.hud.show_dialogue("Karan", "Should not speak", "")
+		_assert(String(aud.last_vo_text) == "", "Voice Over respects voiceover_enabled = false")
+		gc.voiceover_enabled = true
+		world.hud._dialogue_card.visible = false
+
 		# Customizable on-screen buttons & Key/Joystick remapping persistence (keeping PR #3 TouchStick!)
 		var cm = root.get_node_or_null("ControlsManager")
 		_assert(cm != null, "ControlsManager autoload active")
@@ -479,6 +557,11 @@ func _run_all() -> void:
 		om_node.is_owner = true
 		bgm_embedded._refresh_state()
 		_assert(bgm_embedded._admin_box.visible, "Admin (shiwathr@gmail.com) sees YouTube/Drive publish box")
+		_assert(bgm_embedded._adm_url_edit.editable and bgm_embedded._adm_url_edit.focus_mode == Control.FOCUS_ALL and bgm_embedded._adm_url_edit.mouse_filter == Control.MOUSE_FILTER_STOP,
+			"Music URL LineEdit is editable, focusable & stops mouse")
+		bgm_embedded._adm_url_edit.text = "https://youtu.be/AbCdEf12345"
+		_assert(bgm_embedded._adm_url_edit.text == "https://youtu.be/AbCdEf12345", "Music URL LineEdit accepts text cleanly")
+		bgm_embedded._adm_url_edit.text = ""
 		var adm_yt: Dictionary = bgm.publish_shared_track("Resham Firiri", "Darjeeling Folk", "https://youtu.be/AbCdEf12345")
 		var adm_gd: Dictionary = bgm.publish_shared_track("Himalayan Flute", "Studio", "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz12345/view")
 		_assert(bool(adm_yt.get("ok")) and bool(adm_gd.get("ok")) and bgm.get_tracks().size() >= 7,

@@ -19,6 +19,8 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
+- Wind, rain, crickets and all short sounds are made once in the background and kept, so they no longer slow the game down. The engine is quiet while the game is paused.
+- Touching the screen no longer searches the whole 3D world for buttons.
 - The Android app plays the shared songs: it reads the admin's list, downloads a song once and keeps it. YouTube songs stay on the website. The app now asks for internet access.
 - Phones: one joystick drives and walks, and one large button changes with the situation (punch, talk, get in, next, horn). The Menu can bring the other buttons back.
 - Tapping the small map opens a large one that can be dragged and zoomed. The game waits meanwhile.

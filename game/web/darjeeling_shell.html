@@ -1084,6 +1084,86 @@ window.DarjeelingBridge = {
     clearEndedFlag() {
       endedFlag = false;
     },
+    async requestClipboardIntoSlot(slot, label, currentVal) {
+      let val = "";
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+          val = (await navigator.clipboard.readText()) || "";
+        }
+      } catch (e) {}
+      if (!val || !val.trim()) {
+        try {
+          const p = window.prompt(String(label || "Paste or enter text:"), String(currentVal || ""));
+          if (p !== null) val = p;
+        } catch (e) {}
+      }
+      if (val !== null && String(val).trim() !== "") {
+        window.__djPendingBgmInput = { slot: String(slot || "url"), text: String(val).trim() };
+      }
+    },
+    consumePendingInputJson() {
+      const item = window.__djPendingBgmInput || null;
+      window.__djPendingBgmInput = null;
+      return item ? JSON.stringify(item) : "";
+    },
+  };
+})();
+</script>
+
+<script>
+// Voice Over bridge using browser Web Speech API (zero download bloat).
+(function () {
+  let active = false;
+  function pickVoice(synth) {
+    const voices = synth.getVoices ? synth.getVoices() : [];
+    if (!voices.length) return null;
+    return (
+      voices.find(v => /en-IN/i.test(v.lang)) ||
+      voices.find(v => /en-GB/i.test(v.lang)) ||
+      voices.find(v => /^en/i.test(v.lang)) ||
+      voices[0]
+    );
+  }
+  function profileFor(who) {
+    const w = String(who || "").toLowerCase();
+    if (w.includes("maya") || w.includes("mira") || w.includes("passenger")) return { pitch: 1.14, rate: 0.98 };
+    if (w.includes("karan") || w.includes("devendra") || w.includes("police")) return { pitch: 0.88, rate: 0.96 };
+    if (w.includes("aarav")) return { pitch: 1.0, rate: 1.0 };
+    return { pitch: 0.95, rate: 0.94 };
+  }
+  window.DarjeelingVO = {
+    speak(who, text, vol) {
+      try {
+        if (!("speechSynthesis" in window)) return false;
+        const clean = String(text || "").trim();
+        if (!clean) return false;
+        const synth = window.speechSynthesis;
+        synth.cancel();
+        const u = new SpeechSynthesisUtterance(clean);
+        const v = pickVoice(synth);
+        if (v) u.voice = v;
+        const p = profileFor(who);
+        u.pitch = p.pitch;
+        u.rate = p.rate;
+        u.volume = Math.max(0, Math.min(1, Number.isFinite(Number(vol)) ? Number(vol) : 0.85));
+        u.onstart = () => { active = true; };
+        u.onend = () => { active = false; };
+        u.onerror = () => { active = false; };
+        synth.speak(u);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    },
+    stop() {
+      try {
+        active = false;
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+      } catch (e) {}
+    },
+    isSpeaking() {
+      return active;
+    }
   };
 })();
 </script>

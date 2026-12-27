@@ -349,6 +349,16 @@ func _build_settings_panel() -> void:
 	vib_chk.button_pressed = GameConfig.gamepad_vibration
 	vib_chk.toggled.connect(func(v_on: bool): GameConfig.gamepad_vibration = v_on)
 	sv.add_child(vib_chk)
+	var vo_chk := CheckButton.new()
+	vo_chk.text = "Voice Over (dialogue speech)"
+	vo_chk.button_pressed = GameConfig.voiceover_enabled
+	vo_chk.toggled.connect(func(v_on: bool):
+		GameConfig.voiceover_enabled = v_on
+		if not v_on:
+			AudioManager.stop_voiceover()
+		SaveManager.save_settings()
+	)
+	sv.add_child(vo_chk)
 
 	var pad_status := Label.new()
 	pad_status.add_theme_font_size_override("font_size", 15)

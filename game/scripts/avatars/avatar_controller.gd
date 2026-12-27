@@ -63,6 +63,7 @@ var _anim_phase: float = 0.0
 var _col_shape: CollisionShape3D
 var _pulse_ring: MeshInstance3D
 var _pulse_timer: float = 0.0
+var _step_timer: float = 0.0
 var _projectiles: Array[Dictionary] = []
 
 
@@ -202,11 +203,13 @@ func trigger_jump() -> bool:
 	is_sitting = false
 	if is_flying:
 		velocity.y = maxf(velocity.y, jump_velocity)
+		AudioManager.play_character_sound(get_kind_label(), "flap")
 		emit_signal("action_triggered", get_kind_label(), "Wing Flap")
 		return true
 	var ground_y := WorldDatabase.get_ground_height(global_position.x, global_position.z)
 	if is_on_floor() or touch_climb or absf(global_position.y - ground_y) < 1.8:
 		velocity.y = jump_velocity
+		AudioManager.play_character_sound(get_kind_label(), "jump")
 		emit_signal("action_triggered", get_kind_label(), "Jump")
 		return true
 	return false
@@ -253,6 +256,7 @@ func trigger_fire() -> bool:
 	if fire_cooldown > 0.0:
 		return false
 	fire_cooldown = 0.36
+	AudioManager.play_character_sound(get_kind_label(), "fire")
 	var fwd := global_transform.basis.z.normalized()
 	var orb := MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -309,21 +313,23 @@ func trigger_skill() -> bool:
 			_skill_boost_timer = 2.0
 			if is_on_floor():
 				velocity.y = jump_velocity * 1.18
+			AudioManager.play_character_sound("man", "skill")
 		Kind.DOG:
 			_pulse_timer = 1.2
 			_pulse_ring.visible = true
 			_pulse_ring.scale = Vector3(0.4, 0.4, 0.4)
-			AudioManager.set_horn(true)
-			get_tree().create_timer(0.16).timeout.connect(func(): AudioManager.set_horn(false))
+			AudioManager.play_character_sound("dog", "bark")
 			emit_signal("bark_pulse", global_position)
 		Kind.CAT:
 			velocity.y = jump_velocity * 1.28
 			var fwd := global_transform.basis.z.normalized()
 			velocity.x += fwd.x * 7.5
 			velocity.z += fwd.z * 7.5
+			AudioManager.play_character_sound("cat", "meow")
 		Kind.EAGLE:
 			_skill_boost_timer = 1.9
 			velocity.y = 14.0
+			AudioManager.play_character_sound("eagle", "screech")
 	GameConfig.trigger_rumble(0.28, 0.35, 0.12)
 	emit_signal("skill_triggered", get_kind_label(), skill_name)
 	return true
@@ -451,7 +457,21 @@ func _physics_process(delta: float) -> void:
 	if not is_flying and GameConfig.is_phone and GameConfig.simple_controls:
 		_hop_over(delta)
 
-	_animate(delta, Vector2(velocity.x, velocity.z).length() * (1.35 if is_sprinting else 1.0))
+	var h_spd := Vector2(velocity.x, velocity.z).length()
+	if not is_flying and not is_sitting:
+		if is_climbing:
+			_step_timer -= delta
+			if _step_timer <= 0.0:
+				_step_timer = 0.34
+				AudioManager.play_character_sound(get_kind_label(), "climb")
+		elif is_on_floor() and h_spd > 1.2:
+			_step_timer -= delta
+			if _step_timer <= 0.0:
+				_step_timer = clampf(1.65 / h_spd, 0.20, 0.48)
+				AudioManager.play_character_sound(get_kind_label(), "footstep")
+		else:
+			_step_timer = 0.08
+	_animate(delta, h_spd * (1.35 if is_sprinting else 1.0))
 
 	if _pulse_timer > 0.0:
 		_pulse_timer -= delta

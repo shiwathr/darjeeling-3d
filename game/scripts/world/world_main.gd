@@ -447,6 +447,9 @@ func _on_editor_action(act: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	var fo := get_viewport().gui_get_focus_owner()
+	if fo is LineEdit or fo is TextEdit:
+		return
 	# Tap/click placement & selection while in Build/Edit Mode
 	if editor.edit_mode:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -519,6 +522,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _trigger_car_flare() -> void:
 	if vehicle == null:
 		return
+	AudioManager.play_character_sound("car", "flare")
 	var fwd := vehicle.global_transform.basis.z.normalized()
 	var flare := MeshInstance3D.new()
 	var sm := SphereMesh.new()

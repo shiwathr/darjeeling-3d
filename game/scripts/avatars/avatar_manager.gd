@@ -78,6 +78,7 @@ func switch_to(new_type: int) -> int:
 			target_pos = (road_hit["pos"] as Vector3) + Vector3(0.0, 1.4, 0.0)
 			target_yaw = float(road_hit["yaw_deg"])
 		vehicle.reset_to_pose(target_pos, target_yaw)
+		AudioManager.set_in_vehicle(true)
 		emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), vehicle)
 	else:
 		vehicle.set_physics_process(false)
@@ -91,6 +92,7 @@ func switch_to(new_type: int) -> int:
 		avatar.velocity = Vector3.ZERO
 		avatar.visible = true
 		avatar.set_physics_process(true)
+		AudioManager.set_in_vehicle(false)
 		emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), avatar)
 
 	return current_type
@@ -114,6 +116,7 @@ func exit_vehicle() -> void:
 	avatar.velocity = Vector3.ZERO
 	avatar.visible = true
 	avatar.set_physics_process(true)
+	AudioManager.set_in_vehicle(false)
 	emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), avatar)
 
 
@@ -132,6 +135,7 @@ func enter_vehicle() -> void:
 	avatar.stop_input()
 	avatar.global_position = vehicle.global_position + Vector3(0.0, -50.0, 0.0)
 	vehicle.set_parked(false)
+	AudioManager.set_in_vehicle(true)
 	emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), vehicle)
 
 
