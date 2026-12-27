@@ -1314,6 +1314,29 @@ func _check_interiors() -> void:
 	world.avatar_mgr.exit_vehicle()
 	var rooms = world.interiors
 	var av = world.avatar_mgr.avatar
+	# Gandhi Road is cut more than 3 m into the hill here. The rescue for people below the ground must not throw them up
+	var on_road := Vector3(133.46, db.get_surface_height(133.46, 72.5), 72.5)
+	world.streamer.force_load_around(on_road, 0)
+	world.story.set_physics_process(false)  # The mission's starting place is here
+	av.global_position = on_road + Vector3.UP * 0.2
+	av.velocity = Vector3.ZERO
+	var highest := -INF
+	for i in 70:
+		await physics_frame
+		highest = maxf(highest, av.global_position.y)
+	_assert(db.get_ground_height(133.46, 72.5) > on_road.y + 3.0 and highest < on_road.y + 0.5 and absf(av.global_position.y - on_road.y) < 0.3, "Walking on a road cut into the hill is steady")
+	av.global_position.y -= 40.0
+	for i in 60:
+		await physics_frame
+	_assert(absf(av.global_position.y - on_road.y) < 0.6, "Someone below the ground is put back on the road")
+	# Here the edge of the road hangs over the hill, and people can walk in under it
+	var edge := Vector3(308.4, db.get_surface_height(308.4, -397.3), -397.3)
+	world.streamer.force_load_around(edge, 0)
+	av.global_position = edge + Vector3.DOWN * 2.2
+	for i in 20:
+		await physics_frame
+	_assert(absf(av.global_position.y - edge.y) < 0.4, "Someone under the edge of a road steps up onto it")
+	world.story.set_physics_process(true)
 	_assert(db.doors.size() == 20, "20 places can be visited")
 	var kinds := {}
 	for place in db.doors:
@@ -1428,6 +1451,14 @@ func _check_models() -> void:
 	taxi.queue_free()
 
 	var mats = load("res://scripts/world/material_library.gd").new()
+	# A road and a footpath on another road slip under it, and the parts that nobody sees are left out
+	var builder = load("res://scripts/roads/road_builder.gd")
+	var big := {"road_id": "big", "rank": 207.0, "ax": 0.0, "ay": 10.0, "az": -50.0, "bx": 0.0, "by": 10.0, "bz": 50.0, "dx": 0.0, "dz": 100.0, "lsq": 10000.0, "min_x": 0.0, "max_x": 0.0, "min_z": -50.0, "max_z": 50.0, "half_w": 4.0}
+	var corners := [Vector3(-10, 10.6, -2), Vector3(-10, 10.6, 2), Vector3(10, 10.6, -2), Vector3(10, 10.6, 2)]
+	var faces := PackedVector3Array()
+	builder._add_deck(null, faces, corners, [0.0, 0.0, 0.0, 0.0], builder._roads_over(corners[0], corners[1], corners[2], corners[3], "small", 105.0, [big]))
+	_assert(faces.size() > 0 and Array(faces).all(func(p): return absf(p.x) > 4.0 or p.y < 10.34) and Array(faces).any(func(p): return absf(p.x) > 9.0 and p.y > 10.5), "A smaller road goes under the bigger one where they overlap")
+	_assert(builder._roads_over(corners[0], corners[1], corners[2], corners[3], "small", 300.0, [big]).is_empty(), "The bigger road stays on top")
 	var roof := Node3D.new()
 	load("res://scripts/world/landmark_builder.gd")._prism_roof(roof, 14.0, 9.0, 3.0, Vector3.ZERO, null)
 	var up_sides := 0

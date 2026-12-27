@@ -132,7 +132,9 @@ func _process(delta: float) -> void:
 		else:
 			var dir := to / d
 			n.position += dir * float(c["speed"]) * delta
-			n.position.y = WorldDatabase.get_ground_height(n.position.x, n.position.z) + 0.35
+			if (Engine.get_process_frames() + i) % 8 == 0:  # Looking it up costs too much for every frame
+				c["y"] = WorldDatabase.get_surface_height(n.position.x, n.position.z)
+			n.position.y = lerpf(n.position.y, float(c.get("y", n.position.y)), clampf(delta * 8.0, 0.0, 1.0))
 			n.rotation.y = atan2(dir.x, dir.z)
 		if n.global_position.distance_to(ppos) > 280.0:
 			n.queue_free()

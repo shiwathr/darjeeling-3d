@@ -43,7 +43,7 @@ static func stop_name(stop_id: String) -> String:
 static func stop_pos(stop_id: String) -> Vector3:
 	_ensure_loaded()
 	var p: Array = _stops[stop_id]["pos_xz"]
-	return Vector3(float(p[0]), WorldDatabase.get_ground_height(float(p[0]), float(p[1])), float(p[1]))
+	return Vector3(float(p[0]), WorldDatabase.get_surface_height(float(p[0]), float(p[1])), float(p[1]))
 
 
 ## Trips open one at a time: the first is always open, each next one after finishing the one before.

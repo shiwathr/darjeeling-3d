@@ -268,7 +268,7 @@ func _apply_claim_results(claims: Dictionary) -> void:
 
 func owner_spawn_chest(chest_name: String, hint: String, pos: Vector3, reward_points: int = 150) -> Dictionary:
 	var cid := "chest_%d_%d" % [Time.get_unix_time_from_system(), randi() % 999]
-	var gy := WorldDatabase.get_ground_height(pos.x, pos.z) + 0.6
+	var gy := WorldDatabase.get_surface_height(pos.x, pos.z) + 0.6
 	var rec := {
 		"id": cid,
 		"name": chest_name if chest_name.strip_edges() != "" else "Owner Secret Chest",

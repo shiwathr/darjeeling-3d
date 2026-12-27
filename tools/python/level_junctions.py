@@ -4,7 +4,7 @@ Each road's heights are sampled and smoothed on its own, so where two roads join
 several metres, which cars hit as a wall or fall off. This solves for small height corrections that make
 every drivable road agree at each junction, fading out along the road so that slopes stay gentle.
 
-Runs once, straight after process_gis.py has written fresh heights.
+Runs straight after process_gis.py has written fresh heights. It can also be run again on its own result.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ DATA = Path(__file__).resolve().parents[2] / "game" / "data"
 JOIN_RADIUS_M = 1.5  # A road this close to a junction node passes through it
 FADE_M = 60.0  # How far along the road a correction fades out
 JOIN_WEIGHT = 1e4
-OVERLAP_WEIGHT = 6.0  # Where two roads run into each other at a shallow angle, their surfaces overlap for a while
+OVERLAP_WEIGHT = 40.0  # Where two roads run into each other at a shallow angle, their surfaces overlap for a while
 LANDING_WEIGHT = 100.0
 MAX_GRADE = 0.25
 EASE_ROUNDS = 6
@@ -54,6 +54,9 @@ def add_landings(roads: dict[str, list[list[float]]], widths: dict[str, float]) 
                     if gap <= widths[other] / 2 and not at_end:
                         need = max(need, widths[other] / 2 + 1.0)
             run = math.hypot(inner[0] - end[0], inner[2] - end[2])
+            if need > 0.0 and abs(run - need) < 0.15:  # Added by an earlier run
+                landings[(rid, 1 if at_start else len(pts) - 2)] = 0 if at_start else len(pts) - 1
+                continue
             if need == 0.0 or run < need + 2.0:
                 continue
             t = need / run

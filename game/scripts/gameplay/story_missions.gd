@@ -71,7 +71,7 @@ static func place_pos(id: String) -> Vector3:
 	if not places.has(id):
 		return TaxiTrips.stop_pos(id)
 	var p: Array = places[id]["pos_xz"]
-	return Vector3(float(p[0]), WorldDatabase.get_ground_height(float(p[0]), float(p[1])), float(p[1]))
+	return Vector3(float(p[0]), WorldDatabase.get_surface_height(float(p[0]), float(p[1])), float(p[1]))
 
 
 static func is_done(index: int) -> bool:

@@ -133,7 +133,7 @@ func start_parking_drill() -> void:
 		return
 	var fwd := _vehicle.global_transform.basis.z.normalized()
 	_target_pos = _vehicle.global_position + fwd * 28.0
-	_target_pos.y = WorldDatabase.get_ground_height(_target_pos.x, _target_pos.z) + 0.4
+	_target_pos.y = WorldDatabase.get_surface_height(_target_pos.x, _target_pos.z) + 0.4
 	_target_name = "Designated Taxi Bay"
 	_parking_active = true
 	_parking_hold = 0.0
@@ -269,7 +269,7 @@ func _place_passenger() -> void:
 	var road := WorldDatabase.get_nearest_road_point(_target_pos, true)
 	var side := Vector3.RIGHT.rotated(Vector3.UP, deg_to_rad(float(road["yaw_deg"])))
 	var pos := _target_pos + side * 3.6
-	pos.y = maxf(WorldDatabase.get_ground_height(pos.x, pos.z), _target_pos.y) + 0.2
+	pos.y = maxf(WorldDatabase.get_surface_height(pos.x, pos.z), _target_pos.y) + 0.2
 	_passenger.global_position = pos
 	_passenger.visible = true
 
