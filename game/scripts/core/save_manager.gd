@@ -58,6 +58,8 @@ func load_game() -> Dictionary:
 			GameConfig.show_touch_controls = bool(data["show_touch_controls"])
 		else:
 			GameConfig.show_touch_controls = true
+		if data.has("voiceover_enabled"):
+			GameConfig.voiceover_enabled = bool(data["voiceover_enabled"])
 	return data
 
 
@@ -176,6 +178,7 @@ func _write() -> bool:
 	data["graphics_preset"] = int(GameConfig.graphics_preset)
 	data["paint_index"] = GameConfig.selected_paint_index
 	data["show_touch_controls"] = GameConfig.show_touch_controls
+	data["voiceover_enabled"] = GameConfig.voiceover_enabled
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
 		return false

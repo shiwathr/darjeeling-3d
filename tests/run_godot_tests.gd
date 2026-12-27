@@ -399,6 +399,40 @@ func _run_all() -> void:
 		world.camera_rig._user_yaw_offset = 0.0
 		world.camera_rig.set_target(v, true)
 
+		# Voice Over, Character Sounds & Atmosphere Ambience checks
+		var aud = root.get_node_or_null("AudioManager")
+		_assert(aud != null, "AudioManager autoload active")
+		am.switch_to(0)
+		_assert(bool(aud._in_vehicle), "AudioManager enables engine mix when in Car")
+		am.switch_to(2)
+		_assert(not bool(aud._in_vehicle), "AudioManager fades out engine mix when on foot/animal")
+		am.trigger_active_skill()
+		_assert(String(aud.last_char_sfx) == "dog:bark", "Dog skill plays dog:bark SFX (%s)" % String(aud.last_char_sfx))
+		am.switch_to(3)
+		am.trigger_active_skill()
+		_assert(String(aud.last_char_sfx) == "cat:meow", "Cat skill plays cat:meow SFX (%s)" % String(aud.last_char_sfx))
+		am.switch_to(4)
+		am.trigger_active_skill()
+		_assert(String(aud.last_char_sfx) == "eagle:screech", "Eagle skill plays eagle:screech SFX (%s)" % String(aud.last_char_sfx))
+		am.avatar.trigger_jump()
+		_assert(String(aud.last_char_sfx) == "eagle:flap", "Eagle flap plays eagle:flap SFX (%s)" % String(aud.last_char_sfx))
+		am.switch_to(0)
+		aud.set_environment_state(2320.0, true, true, false, true, 40.0)
+		_assert(float(aud._snow_level) > 0.4 and float(aud._wind_level) > 0.4 and float(aud._fog_level) > 0.5,
+			"Atmosphere audio updates snow, wind & fog ambience dynamically")
+		aud.set_environment_state(2050.0, true, false, false, false, 0.0)
+		_assert(float(aud._night_level) > 0.5, "Atmosphere audio activates night cricket ambience")
+		gc.voiceover_enabled = true
+		world.hud.show_dialogue("Maya", "Welcome to Darjeeling.", "दार्जिलिङमा स्वागत छ।")
+		_assert(String(aud.last_vo_speaker) == "Maya" and String(aud.last_vo_text) == "Welcome to Darjeeling.",
+			"Dialogue card triggers Voice Over cleanly")
+		gc.voiceover_enabled = false
+		aud.last_vo_text = ""
+		world.hud.show_dialogue("Karan", "Should not speak", "")
+		_assert(String(aud.last_vo_text) == "", "Voice Over respects voiceover_enabled = false")
+		gc.voiceover_enabled = true
+		world.hud._dialogue_card.visible = false
+
 		# Customizable on-screen buttons & Key/Joystick remapping persistence (keeping PR #3 TouchStick!)
 		var cm = root.get_node_or_null("ControlsManager")
 		_assert(cm != null, "ControlsManager autoload active")

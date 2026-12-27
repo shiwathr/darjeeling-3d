@@ -516,6 +516,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _trigger_car_flare() -> void:
 	if vehicle == null:
 		return
+	AudioManager.play_character_sound("car", "flare")
 	var fwd := vehicle.global_transform.basis.z.normalized()
 	var flare := MeshInstance3D.new()
 	var sm := SphereMesh.new()

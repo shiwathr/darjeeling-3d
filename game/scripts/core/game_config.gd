@@ -49,6 +49,7 @@ var traffic_enabled: bool = true
 var traffic_density: int = 6
 var steering_sensitivity: float = 1.0
 var master_volume: float = 0.75
+var voiceover_enabled: bool = true
 var active_challenge_index: int = 0
 
 ## Gamepad / Controller runtime state

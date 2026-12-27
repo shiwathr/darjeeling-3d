@@ -110,9 +110,9 @@ func _process(_delta: float) -> void:
 	if _target != null:
 		if _rain_particles != null:
 			_rain_particles.global_position = _target.global_position + Vector3(0.0, 14.0, 0.0)
+		var elev_m := WorldDatabase.world_to_elevation_m(_target.global_position.y)
 		if _snow_particles != null:
 			_snow_particles.global_position = _target.global_position + Vector3(0.0, 10.0, 0.0)
-			var elev_m := WorldDatabase.world_to_elevation_m(_target.global_position.y)
 			var should_snow := elev_m >= SNOWLINE_M
 			if should_snow != is_snowing:
 				is_snowing = should_snow
@@ -121,6 +121,15 @@ func _process(_delta: float) -> void:
 					_rain_particles.emitting = false
 				elif not is_snowing and GameConfig.weather_preset == GameConfig.WeatherPreset.RAIN and _rain_particles != null:
 					_rain_particles.emitting = true
+		var spd_kmh := 0.0
+		if _target is VehicleBody3D:
+			spd_kmh = (_target as VehicleBody3D).linear_velocity.length() * 3.6
+		elif _target is CharacterBody3D:
+			spd_kmh = (_target as CharacterBody3D).velocity.length() * 3.6
+		var is_night := GameConfig.time_preset == GameConfig.TimePreset.NIGHT
+		var is_foggy := GameConfig.weather_preset == GameConfig.WeatherPreset.MISTY_FOG or GameConfig.weather_preset == GameConfig.WeatherPreset.HEAVY_FOG
+		var is_rain := GameConfig.weather_preset == GameConfig.WeatherPreset.RAIN
+		AudioManager.set_environment_state(elev_m, is_night, is_foggy, is_rain, is_snowing, spd_kmh)
 
 
 func set_atmosphere(time_preset: GameConfig.TimePreset, weather_preset: GameConfig.WeatherPreset) -> void:

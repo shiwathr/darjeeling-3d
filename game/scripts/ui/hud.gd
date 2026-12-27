@@ -332,6 +332,7 @@ func show_dialogue(who: String, text_en: String, text_ne: String) -> void:
 	_dialogue_lbl.text = "%s%s\n%s" % [who + ": " if who != "" else "", text_en, text_ne]
 	_dialogue_card.visible = true
 	_dialogue_timer = 8.0
+	AudioManager.speak_voiceover(who, text_en, text_ne)
 
 
 func is_trip_result_open() -> bool:
@@ -368,6 +369,7 @@ func show_choice(choice: Dictionary) -> void:
 	_result_title.text = "Your choice"
 	_result_lbl.text = "%s\n%s" % [choice["ask"][0], choice["ask"][1]]
 	_dialogue_card.visible = false
+	AudioManager.stop_voiceover()
 	var actions := []
 	for i in range(choice["options"].size()):
 		actions.append([String(choice["options"][i]["label"]), choice_made, i])
@@ -381,6 +383,7 @@ func show_title_card(big: String, small: String) -> void:
 	_title_card.text = big if small == "" else "%s\n%s" % [big, small]
 	_title_card.modulate.a = 0.0
 	_dialogue_card.visible = false
+	AudioManager.stop_voiceover()
 	var tw := create_tween()
 	tw.tween_property(_title_card, "modulate:a", 1.0, 0.5)
 	tw.tween_interval(2.4)
