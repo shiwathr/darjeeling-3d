@@ -179,11 +179,11 @@ func _run_all() -> void:
 
 		# 13. PBR textures, architectural landmarks, Kanchenjunga, and physics materials
 		var tex_files := [
-			"asphalt_albedo.png", "asphalt_normal.png", "stone_wall_albedo.png",
-			"stone_wall_normal.png", "facade_windows_albedo.png", "facade_windows_normal.png",
-			"facade_windows_emission.png", "tin_roof_albedo.png", "tin_roof_normal.png",
-			"terrain_detail_albedo.png", "cobble_albedo.png", "cobble_normal.png",
-			"gravel_albedo.png", "clouds.png", "snow_range.png"
+			"asphalt_albedo.jpg", "asphalt_normal.jpg", "stone_wall_albedo.jpg",
+			"stone_wall_normal.jpg", "facade_windows_albedo.png", "facade_windows_normal.png",
+			"facade_windows_emission.png", "tin_roof_albedo.jpg", "tin_roof_normal.jpg",
+			"grass_albedo.jpg", "earth_albedo.jpg", "paving_albedo.jpg", "paving_normal.jpg",
+			"gravel_albedo.jpg", "clouds.png", "snow_range.png"
 		]
 		var missing_tex: Array = []
 		for tf in tex_files:
@@ -1428,6 +1428,13 @@ func _check_models() -> void:
 	taxi.queue_free()
 
 	var mats = load("res://scripts/world/material_library.gd").new()
+	var roof := Node3D.new()
+	load("res://scripts/world/landmark_builder.gd")._prism_roof(roof, 14.0, 9.0, 3.0, Vector3.ZERO, null)
+	var up_sides := 0
+	for normal in (roof.get_child(0) as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]:
+		up_sides += int(normal.y > 0.5)
+	_assert(up_sides == 12, "Landmark roofs can be seen from outside")
+	roof.free()
 	var marks: Node3D = load("res://scripts/world/landmark_builder.gd").build_all(root.get_node("WorldDatabase").landmarks, mats)
 	var solids := marks.get_node("LM_peace_pagoda").find_children("*", "StaticBody3D", true, false)
 	_assert(solids.size() == 6 and solids.all(func(b): return b.collision_layer == 4) and marks.get_node("LM_chowrasta").get_child_count() > 5, "A landmark model is solid, and the others stay as they are")

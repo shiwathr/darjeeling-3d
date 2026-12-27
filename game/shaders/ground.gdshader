@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
-// The hills. Steep banks are painted from the side, so nothing looks stretched.
-uniform sampler2D detail : repeat_enable, filter_linear_mipmap;
+// The hills: grass, with bare earth on steep banks and by the roads. Banks are painted from the side, so nothing looks stretched.
+uniform sampler2D grass : repeat_enable, filter_linear_mipmap;
+uniform sampler2D earth : repeat_enable, filter_linear_mipmap;
 uniform float wet = 0.0;
 varying vec3 at;
 varying float flatness;
@@ -9,15 +10,19 @@ varying float flatness;
 void vertex() {
 	at = VERTEX;
 	flatness = NORMAL.y;
-	COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	COLOR.rgb = pow(COLOR.rgb, vec3(2.2)); // The web renderer has already done this
+#endif
 }
 
 void fragment() {
-	float steep = 1.0 - smoothstep(0.62, 0.80, flatness);
-	vec3 near_top = texture(detail, at.xz * 0.17).rgb;
-	vec3 near_side = texture(detail, vec2(at.x + at.z, at.y * 1.3) * 0.13).rgb;
-	float broad = texture(detail, at.xz * 0.021).g;
-	vec3 grain = mix(near_top, near_side, steep) * (0.55 + 0.6 * broad);
-	ALBEDO = COLOR.rgb * mix(grain, grain * grain * 1.5, 0.35) * 1.75 * (1.0 - wet * 0.35);
+	// The same photo again, turned and much larger, hides the repeating
+	vec3 patches = texture(grass, mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * at.xz * 0.031).rgb;
+	vec3 turf = texture(grass, at.xz * 0.36).rgb;
+	vec3 soil = texture(earth, vec2(at.x + at.z, at.y * 1.2) * 0.42).rgb;
+	float steep = 1.0 - smoothstep(0.60, 0.80, flatness + (patches.g - 0.7) * 0.5);
+	float browner = smoothstep(0.0, 0.06, COLOR.r - COLOR.g);
+	vec3 near = mix(turf, soil, max(steep, browner * 0.7));
+	ALBEDO = COLOR.rgb * near * near * (0.25 + 1.04 * patches) * 1.25 * (1.0 - wet * 0.35);
 	ROUGHNESS = 1.0;
 }

@@ -9,10 +9,12 @@ void vertex() {
 	float give = VERTEX.y * VERTEX.y * 0.012 * sway;
 	VERTEX.x += (sin(t) + 0.4 * sin(t * 2.7)) * give;
 	VERTEX.z += cos(t * 0.8) * give;
-	COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	COLOR.rgb = pow(COLOR.rgb, vec3(2.2)); // The web renderer has already done this
+#endif
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb * 1.7;
+	ALBEDO = COLOR.rgb * 0.7;
 	ROUGHNESS = 1.0;
 }

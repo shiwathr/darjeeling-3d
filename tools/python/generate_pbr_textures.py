@@ -1,57 +1,33 @@
 #!/usr/bin/env python3
-"""Generate seamless, tileable original PBR textures for DARJEELING 3D.
+"""Make the textures of DARJEELING 3D in game/assets/textures/.
 
-Produces compact albedo, normal and emission maps, clouds and the snow mountains under
-game/assets/textures/ so the world has realistic asphalt, Himalayan slate stone
-retaining walls, weathered colonial stucco with window grids, corrugated GI tin
-roofs, lush mountain turf, and Mall Road flagstones — with zero external
-copyrighted imagery.
+Roads, stone walls, roofs, paving, gravel, grass and earth are photographs from Poly Haven (polyhaven.com),
+free for any use (CC0). They are downloaded once, evened out and made small enough for phones.
+Windows, clouds and the snow mountains are drawn here.
 """
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.request import Request, urlopen
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "game" / "assets" / "textures"
+PHOTOS = ROOT / "data" / "raw" / "textures"
 SIZE = 512
 
-
-def tileable_noise(seed: int, scale: int = 8) -> np.ndarray:
-    """Generate smooth tileable 2D value noise in [0, 1]."""
-    rng = np.random.default_rng(seed)
-    grid = rng.random((scale, scale), dtype=np.float32)
-    # Periodic upsampling via FFT-free bilinear wrap
-    y = np.linspace(0, scale, SIZE, endpoint=False)
-    x = np.linspace(0, scale, SIZE, endpoint=False)
-    yi = np.floor(y).astype(int) % scale
-    xi = np.floor(x).astype(int) % scale
-    yf = (y - np.floor(y)).reshape(-1, 1)
-    xf = (x - np.floor(x)).reshape(1, -1)
-    # Smoothstep
-    yf = yf * yf * (3.0 - 2.0 * yf)
-    xf = xf * xf * (3.0 - 2.0 * xf)
-    y1 = (yi + 1) % scale
-    x1 = (xi + 1) % scale
-    c00 = grid[np.ix_(yi, xi)]
-    c10 = grid[np.ix_(yi, x1)]
-    c01 = grid[np.ix_(y1, xi)]
-    c11 = grid[np.ix_(y1, x1)]
-    top = c00 * (1.0 - xf) + c10 * xf
-    bot = c01 * (1.0 - xf) + c11 * xf
-    return top * (1.0 - yf) + bot * yf
-
-
-def fbm(seed: int, octaves=(4, 8, 16, 32, 64)) -> np.ndarray:
-    acc = np.zeros((SIZE, SIZE), dtype=np.float32)
-    amp = 0.5
-    norm = 0.0
-    for i, sc in enumerate(octaves):
-        acc += tileable_noise(seed + i * 17, sc) * amp
-        norm += amp
-        amp *= 0.5
-    return acc / norm
+# Our name: photo, picture size, average colour, how much of its light and dark to keep, with a normal map
+SURFACES = {
+    "asphalt": ("asphalt_04", 1024, (0.425, 0.42, 0.415), 1.0, True),
+    "stone_wall": ("mossy_stone_wall", 1024, (0.42, 0.40, 0.345), 0.95, True),
+    "tin_roof": ("worn_corrugated_iron", 512, (0.75, 0.75, 0.755), 0.8, True),
+    "paving": ("stone_pavers", 512, (0.57, 0.55, 0.52), 1.0, True),
+    "gravel": ("gravel_floor", 512, (0.645, 0.62, 0.57), 0.8, False),
+    # The ground's own colour comes from its slope, height and roads, so these are light and nearly grey
+    "grass": ("leafy_grass", 1024, (0.72, 0.72, 0.70), 1.0, False),
+    "earth": ("brown_mud_leaves_01", 512, (0.72, 0.71, 0.69), 0.9, False),
+}
 
 
 def height_to_normal(height: np.ndarray, strength: float = 2.6) -> Image.Image:
@@ -81,91 +57,39 @@ def noise(seed: int, beta: float, size: int = SIZE) -> np.ndarray:
     return np.clip((n - lo) / (hi - lo), 0, 1).astype(np.float32)
 
 
-def stones(seed: int, rows: int, cols: int, squash: float) -> tuple[np.ndarray, np.ndarray]:
-    """Irregular fitted stones that tile: the distance to the nearest joint, and a number for each stone."""
-    rng = np.random.default_rng(seed)
-    pts = []
-    for r in range(rows):
-        for c in range(cols):
-            pts.append([(c + 0.5 * (r % 2) + rng.uniform(0.2, 0.8)) / cols, (r + rng.uniform(0.3, 0.7)) / rows])
-    pts = np.array(pts)
-    v, u = np.mgrid[0:SIZE, 0:SIZE] / SIZE
-    wob = 0.012
-    u = u + (noise(seed + 1, 2.4) - 0.5) * wob
-    v = v + (noise(seed + 2, 2.4) - 0.5) * wob
-    best = np.full((SIZE, SIZE), 9.0)
-    second = best.copy()
-    who = np.zeros((SIZE, SIZE), int)
-    for i, (x, y) in enumerate(pts):
-        dx = (u - x + 0.5) % 1.0 - 0.5
-        dy = ((v - y + 0.5) % 1.0 - 0.5) * squash
-        d = np.hypot(dx, dy)
-        near = d < best
-        second = np.where(near, best, np.minimum(second, d))
-        who = np.where(near, i, who)
-        best = np.where(near, d, best)
-    return (second - best).astype(np.float32), who
+def photo(name: str, part: str = "diff") -> Image.Image:
+    file = PHOTOS / f"{name}_{part}.jpg"
+    if not file.exists():
+        PHOTOS.mkdir(parents=True, exist_ok=True)
+        url = f"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/{name}/{name}_{part}_1k.jpg"
+        with urlopen(Request(url, headers={"User-Agent": "texture-fetch/1.0"}), timeout=60) as answer:
+            file.write_bytes(answer.read())
+    return Image.open(file).convert("RGB")
 
 
-def make_asphalt() -> None:
-    grit = noise(11, 0.3)
-    wear = noise(12, 2.6)
-    u = np.linspace(0, 1, SIZE, endpoint=False)[None, :]
-    tracks = np.exp(-((u - 0.27) / 0.09) ** 2) + np.exp(-((u - 0.73) / 0.09) ** 2)
-    grey = 0.40 + (grit - 0.5) * 0.10 + (wear - 0.5) * 0.08 + tracks * 0.025
-    crack = np.abs(noise(13, 2.2) - 0.5)
-    cracks = np.clip(1 - crack / 0.006, 0, 1) * (noise(14, 3.0) > 0.62)
-    grey = grey - cracks * 0.10
-    save_rgb(np.dstack([grey * 1.01, grey, grey * 0.985]), "asphalt_albedo.png")
-    height_to_normal(grit * 0.25 - cracks * 0.3, 1.2).save(OUT / "asphalt_normal.png", optimize=True)
-
-
-def make_stone_wall() -> None:
-    joint, who = stones(21, 9, 6, 1.7)
-    rng = np.random.default_rng(22)
-    tone = rng.uniform(0.40, 0.60, who.max() + 1)[who]
-    warm = rng.uniform(-0.02, 0.05, who.max() + 1)[who]
-    face = tone + (noise(23, 1.8) - 0.5) * 0.16
-    edge = np.clip(joint / 0.022, 0, 1)
-    base = face * (0.45 + 0.55 * edge)
-    rgb = np.dstack([base + warm, base + warm * 0.45, base - warm * 0.4])
-    moss = np.clip((noise(24, 2.8) - 0.66) * 3.0, 0, 0.55)[..., None] * (1.15 - 0.5 * edge[..., None])
-    rgb = rgb * (1 - moss) + np.array([0.24, 0.29, 0.16]) * moss
-    save_rgb(rgb, "stone_wall_albedo.png")
-    height_to_normal(np.sqrt(edge) * 0.8 + noise(25, 1.6) * 0.2, 2.6).save(OUT / "stone_wall_normal.png", optimize=True)
-
-
-def make_cobble() -> None:
-    joint, who = stones(31, 10, 8, 1.0)
-    tone = np.random.default_rng(32).uniform(0.50, 0.64, who.max() + 1)[who]
-    edge = np.clip(joint / 0.014, 0, 1)
-    base = (tone + (noise(33, 1.6) - 0.5) * 0.12) * (0.62 + 0.38 * edge)
-    save_rgb(np.dstack([base * 1.03, base, base * 0.95]), "cobble_albedo.png")
-    height_to_normal(edge * 0.7 + noise(34, 1.4) * 0.2, 1.8).save(OUT / "cobble_normal.png", optimize=True)
-
-
-def make_gravel() -> None:
-    fine = noise(41, 0.8)
-    broad = noise(42, 2.6)
-    base = 0.62 + (fine - 0.5) * 0.30 + (broad - 0.5) * 0.14
-    save_rgb(np.dstack([base * 1.04, base, base * 0.92]), "gravel_albedo.png")
-
-
-def make_terrain_grass() -> None:
-    """Brightness only, around 0.75. The ground's own colour comes from its slope, height and roads."""
-    blades = noise(51, 1.0)
-    clumps = noise(52, 2.2)
-    broad = noise(53, 3.0)
-    base = 0.75 + (blades - 0.5) * 0.34 + (clumps - 0.5) * 0.30 + (broad - 0.5) * 0.12
-    dry = (clumps - 0.5) * 0.04
-    save_rgb(np.dstack([base + dry, base, base - dry - 0.02]), "terrain_detail_albedo.png")
+def make_surfaces() -> None:
+    for ours, (name, size, mean, keep, bumpy) in SURFACES.items():
+        a = np.asarray(photo(name).resize((size, size), Image.LANCZOS), np.float32) / 255
+        # Large light and dark patches would show up as a repeating pattern, so take half of them out
+        f = np.fft.rfft2(a, axes=(0, 1))
+        far = np.hypot(np.fft.fftfreq(size)[:, None] * size, np.fft.rfftfreq(size)[None, :] * size)
+        f *= np.where((far > 0) & (far < 3.5), 0.45, 1.0)[..., None]
+        a = np.fft.irfft2(f, s=(size, size), axes=(0, 1))
+        a = 1 + (a / a.mean(axis=(0, 1)) - 1) * keep
+        if ours in ("grass", "earth"):  # Mostly light and dark, with only a little of the photo's own red and yellow
+            a = a * 0.35 + a.mean(axis=2, keepdims=True) * 0.65
+        a = a * np.array(mean)
+        Image.fromarray(np.uint8(np.clip(a, 0, 1) * 255)).save(OUT / f"{ours}_albedo.jpg", quality=88)
+        if bumpy:
+            photo(name, "nor_gl").resize((SIZE, SIZE), Image.LANCZOS).save(OUT / f"{ours}_normal.jpg", quality=90)
 
 
 def make_facade_windows() -> None:
     """Four storeys and six windows across, all a little different, so walls do not look stamped."""
     big = SIZE * 2
     rng = np.random.default_rng(61)
-    wall = 0.88 + (noise(62, 2.6, big) - 0.5) * 0.10 + (noise(63, 0.8, big) - 0.5) * 0.04
+    plaster = np.asarray(photo("painted_plaster_wall").convert("L").resize((big // 2, big // 2), Image.LANCZOS), np.float32)
+    wall = 0.86 + (np.tile(plaster / plaster.mean(), (2, 2)) - 1) * 0.75 + (noise(62, 2.6, big) - 0.5) * 0.12
     streaks = np.tile(noise(64, 1.4, big).mean(axis=0) * 0 + noise(65, 2.0, big)[7], (big, 1))
     fall = (np.arange(big)[:, None] % (big // 4)) / (big // 4)
     wall = wall - np.clip(streaks - 0.55, 0, 1) * 0.22 * (1 - fall)
@@ -287,31 +211,15 @@ def make_snow_range() -> None:
     Image.fromarray(np.uint8(out * 255)).filter(ImageFilter.GaussianBlur(0.6)).save(OUT / "snow_range.png", optimize=True)
 
 
-def make_tin_roof() -> None:
-    """Corrugated galvanized iron sheet roof texture (neutral albedo tinted per roof)."""
-    u = np.linspace(0.0, 1.0, SIZE, endpoint=False).reshape(1, -1)
-    v = np.linspace(0.0, 1.0, SIZE, endpoint=False).reshape(-1, 1)
-    ribs = np.sin(u * 2.0 * np.pi * 24.0) * 0.5 + 0.5
-    seams = ((np.abs(v - 0.5) < 0.012) | (v < 0.012)).astype(np.float32)
-    n = fbm(707, (8, 16, 32))
-    val = 0.74 + ribs * 0.16 + (n - 0.5) * 0.12 - seams * 0.15
-    save_rgb(np.stack([val, val, val * 1.01], axis=-1), "tin_roof_albedo.png")
-    height_to_normal(ribs * 0.7 + n * 0.2 - seams * 0.3, 4.2).save(OUT / "tin_roof_normal.png", optimize=True)
-
-
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    make_asphalt()
-    make_stone_wall()
+    make_surfaces()
     make_facade_windows()
-    make_tin_roof()
-    make_terrain_grass()
-    make_cobble()
-    make_gravel()
     make_clouds()
     make_snow_range()
-    total = sum(f.stat().st_size for f in OUT.glob("*.png"))
-    print(f"Generated {len(list(OUT.glob('*.png')))} PBR textures in {OUT} ({total / 1e6:.2f} MB)")
+    files = [f for f in OUT.iterdir() if f.suffix in (".png", ".jpg")]
+    total = sum(f.stat().st_size for f in files)
+    print(f"Generated {len(files)} textures in {OUT} ({total / 1e6:.2f} MB)")
 
 
 if __name__ == "__main__":

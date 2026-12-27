@@ -13,7 +13,9 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 ### Changed
 - A more natural look: softer light, clouds, stars, haze that matches the sky, and Kanchenjunga as a real snow range instead of cones.
 - People, animals and cars are rounded instead of made of boxes. Walkers move their arms and legs.
-- New stone, road, roadside, wall and window textures.
+- Roads, stone walls, roofs, paving, gravel, grass, earth and plaster are real photographs from Poly Haven (free for any use), drawn at their real size.
+- Hills, trees and walkers have the same colours on the web as on Android. The web version converted them twice and made them too dark.
+- Landmark roofs are visible from outside.
 - About 440 roadside buildings that were left out because their outline touched a road are now cut back and shown.
 - On-screen joystick for walking and steering. A controller's left stick now walks too.
 - Story mode, "Shadows of the Hills": a narrated opening and all eight missions of Act I (1980-1982), played as Aarav, Maya and Karan. The story, places and dialogue are in `game/data/story_missions.json`.

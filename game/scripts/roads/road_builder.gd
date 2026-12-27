@@ -5,6 +5,7 @@ extends RefCounted
 ## (eliminating sheer "wall-only" vertical skirts), compact stone breast walls on
 ## cut slopes, open W-beam guardrails with discrete posts, and Darjeeling street lamps.
 
+const STONE := 5.0 / BuildingBuilder.STONE_M  # Road lengths are counted in steps of 5 m
 const ROAD_DECK_OFFSET_M := 0.34
 const PEDESTRIAN_OFFSET_M := 0.14
 const GUARDRAIL_POST_H := 0.72
@@ -395,7 +396,7 @@ static func _emit_adaptive_side(
 		var drop_b := clampf(db + 0.55, 0.85, 6.2)
 		var la_bot := ea + n_out_a * 0.24 - Vector3(0.0, lip_h, 0.0)
 		var lb_bot := eb + n_out_b * 0.24 - Vector3(0.0, lip_h, 0.0)
-		_add_double_uv_quad(st_wall, ea, eb, la_bot, lb_bot, 0.0, wu1, 0.0, 0.45)
+		_add_double_uv_quad(st_wall, ea, eb, la_bot, lb_bot, 0.0, wu1 * STONE, 0.0, lip_h / 5.0 * STONE)
 		used_wall = true
 
 		if maxf(drop_a, drop_b) > lip_h + 0.15:
@@ -411,7 +412,7 @@ static func _emit_adaptive_side(
 		var rise_b := clampf(-db + 0.35, 0.65, 2.4)
 		var wa_top := ea + n_out_a * 0.35 + Vector3(0.0, rise_a, 0.0)
 		var wb_top := eb + n_out_b * 0.35 + Vector3(0.0, rise_b, 0.0)
-		_add_double_uv_quad(st_wall, wa_top, wb_top, ea, eb, 0.0, wu1, 0.0, 0.85)
+		_add_double_uv_quad(st_wall, wa_top, wb_top, ea, eb, 0.0, wu1 * STONE, 0.0, (rise_a + rise_b) / 10.0 * STONE)
 		# Small coping shelf tying into hillside
 		var ca_back := wa_top + n_out_a * 1.15 - Vector3(0.0, 0.10, 0.0)
 		var cb_back := wb_top + n_out_b * 1.15 - Vector3(0.0, 0.10, 0.0)
