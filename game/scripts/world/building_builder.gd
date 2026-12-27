@@ -16,27 +16,22 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 	var wall_tools: Array[SurfaceTool] = []
 	var wall_used: Array[bool] = []
 	for _i in range(mats.facade_mats.size()):
-		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)  # Flat sides
 		wall_tools.append(st); wall_used.append(false)
 
 	var roof_tools: Array[SurfaceTool] = []
 	var roof_used: Array[bool] = []
 	for _i in range(mats.roof_mats.size()):
-		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)  # Flat sides
 		roof_tools.append(st); roof_used.append(false)
 
-	var plinth_st := SurfaceTool.new(); plinth_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var plinth_st := SurfaceTool.new(); plinth_st.begin(Mesh.PRIMITIVE_TRIANGLES); plinth_st.set_smooth_group(-1)  # Flat sides
 	var has_plinth := false
 	var col_faces := PackedVector3Array()
 
 	for b in buildings:
-		var ring_raw: Array = b.get("footprint_xz", [])
-		if ring_raw.size() < 3:
-			continue
-		var poly2d := PackedVector2Array()
-		for pt in ring_raw:
-			poly2d.append(Vector2(float(pt[0]), float(pt[1])))
-		if _blocks_road(poly2d, drivable_segs):
+		var poly2d := footprint(b, drivable_segs)
+		if poly2d.is_empty():
 			continue
 		var tris := Geometry2D.triangulate_polygon(poly2d)
 		if tris.size() < 3:
@@ -63,19 +58,21 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 
 		# Perimeter multi-story windowed walls + stone masonry retaining plinth
 		var n := poly2d.size()
-		var v_wall_top := h / 6.4  # 1 UV repeat = 2 stories (6.4m)
+		var v_wall_top := h / 12.8  # The picture holds 4 storeys
 		var v_plinth := plinth_drop / 3.8
 		for i in range(n):
 			var p0 := poly2d[i]
 			var p1 := poly2d[(i + 1) % n]
 			var edge_len := p0.distance_to(p1)
-			var u_len := maxf(0.5, edge_len / 6.5)
+			var u_len := maxf(1.0, round(edge_len / 2.3)) / 6.0  # and 6 windows. No wall cuts a window in half
 
+			var u0 := float((i + f_idx) % 6) / 6.0  # Not every wall starts with the same window
+			var down := float(int(absf(cx)) % 4) * 0.25
 			var a := Vector3(p0.x, base_y, p0.y)
 			var c := Vector3(p1.x, base_y, p1.y)
 			var at := Vector3(p0.x, y_top, p0.y)
 			var ct := Vector3(p1.x, y_top, p1.y)
-			_add_double_uv_quad(wt, at, ct, a, c, 0.0, u_len, 0.0, v_wall_top)
+			_add_double_uv_quad(wt, at, ct, a, c, u0, u0 + u_len, down, down + v_wall_top)
 
 			var ab := Vector3(p0.x, y_bot, p0.y)
 			var cb := Vector3(p1.x, y_bot, p1.y)
@@ -163,7 +160,42 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 	return root
 
 
-## Some mapped footprints overlap our estimated road widths. Leave those buildings out so no wall stands in the lane.
+## Where a building stands. Some mapped outlines overlap our estimated road widths: those are cut back
+## behind the roadside. Empty when nothing useful is left.
+static func footprint(b: Dictionary, drivable_segs: Array) -> PackedVector2Array:
+	var poly := PackedVector2Array()
+	for pt in b.get("footprint_xz", []):
+		poly.append(Vector2(float(pt[0]), float(pt[1])))
+	if poly.size() < 3 or not _blocks_road(poly, drivable_segs):
+		return poly if poly.size() >= 3 else PackedVector2Array()
+	var pieces: Array[PackedVector2Array] = [poly]
+	for seg in drivable_segs:
+		var lane := PackedVector2Array([Vector2(seg["ax"], seg["az"]), Vector2(seg["bx"], seg["bz"])])
+		var road := Geometry2D.offset_polyline(lane, maxf(2.6, float(seg["half_w"]) + 1.3), Geometry2D.JOIN_SQUARE, Geometry2D.END_SQUARE)
+		var left: Array[PackedVector2Array] = []
+		for piece in pieces:
+			for part in Geometry2D.clip_polygons(piece, road[0]):
+				if Geometry2D.is_polygon_clockwise(part) and not Geometry2D.is_polygon_clockwise(piece):
+					return PackedVector2Array()  # The road runs through a courtyard
+				left.append(part)
+		pieces = left
+	var best := PackedVector2Array()
+	var best_area := 7.0
+	for piece in pieces:
+		var area := 0.0
+		for core in Geometry2D.offset_polygon(piece, -1.4):  # Leaves out thin strips
+			for i in range(core.size()):
+				area += core[i].cross(core[(i + 1) % core.size()]) * 0.5
+		var tidy := PackedVector2Array()
+		for p in piece:
+			if tidy.is_empty() or (tidy[-1].distance_to(p) > 0.3 and tidy[0].distance_to(p) > 0.3):
+				tidy.append(p)
+		if absf(area) > best_area and tidy.size() >= 3 and not _blocks_road(tidy, drivable_segs):
+			best_area = absf(area)
+			best = tidy
+	return best
+
+
 static func _blocks_road(poly: PackedVector2Array, drivable_segs: Array) -> bool:
 	const CLEAR_M := 2.4
 	var box := Rect2(poly[0], Vector2.ZERO)

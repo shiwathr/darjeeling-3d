@@ -4,7 +4,28 @@ extends RefCounted
 ## with real road-corridor cut-and-fill grading so Darjeeling hills never overlap roads,
 ## richer slope-based vertex colors, PBR detail UVs, and hillside PhysicsMaterial collision.
 
+const GRASS := Color(0.37, 0.42, 0.25)
+const DRY_GRASS := Color(0.49, 0.47, 0.32)
+const WOOD_FLOOR := Color(0.27, 0.32, 0.20)
+const EARTH := Color(0.45, 0.37, 0.27)
+const ROCK := Color(0.43, 0.41, 0.38)
+
+static var _noise := _make_noise()
+
 const TARGET_RES := 41  # 6.25m vertex spacing (down from 10.4m) for crisp road benches
+
+
+static func _make_noise() -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = 1835
+	n.frequency = 0.008
+	n.fractal_octaves = 3
+	return n
+
+
+## Where woods grow thick (towards 1) and where the hillside is open (towards 0).
+static func woods_at(x: float, z: float) -> float:
+	return clampf(_noise.get_noise_2d(x, z) * 1.6 + 0.42, 0.0, 1.0)
 
 
 static func build_chunk(chunk_data: Dictionary, mats: MaterialLibrary, road_segs: Array = [], origin_elev_m: float = 2080.66) -> Node3D:
@@ -72,35 +93,27 @@ static func build_chunk_graded(chunk_data: Dictionary, mats: MaterialLibrary, ro
 			var sz := absf(h_d - h_u) / (step * 2.0)
 			var slope := sqrt(sx * sx + sz * sz)
 
-			var grass := Color(0.20, 0.36, 0.16)
-			var dark_forest := Color(0.09, 0.21, 0.11)
-			var slate_rock := Color(0.32, 0.31, 0.30)
-			var tea_olive := Color(0.28, 0.43, 0.15)
-			var road_cut_soil := Color(0.37, 0.31, 0.24)
-
 			var elev_t := clampf((h_c + 380.0) / 680.0, 0.0, 1.0)
-			var base_col := tea_olive.lerp(dark_forest, elev_t)
-			var rock_t := clampf((slope - 0.30) / 0.38, 0.0, 1.0)
-			var final_col := base_col.lerp(grass, 0.26).lerp(slate_rock, rock_t)
+			var px := verts[idx].x
+			var pz := verts[idx].z
+			var patch := _noise.get_noise_2d(px, pz)
+			var small := _noise.get_noise_2d(px * 5.0 + 900.0, pz * 5.0)
+			var final_col := GRASS.lerp(WOOD_FLOOR, clampf(elev_t * 0.55 + patch * 1.1, 0.0, 1.0))
+			final_col = final_col.lerp(DRY_GRASS, clampf(small * 1.3 - patch * 0.5, 0.0, 0.7))
+			final_col = final_col.lerp(ROCK, clampf((slope - 0.75) / 0.6 + small * 0.5, 0.0, 0.85) if slope > 0.6 else 0.0)
 
-			# Blend warm soil/slate along cut-and-fill road banks for natural transitions
+			# Bare earth just beside the road, with grass growing back over it
 			var rm := road_mask[idx]
 			if rm > 0.01:
-				var bank_tint := road_cut_soil.lerp(slate_rock, clampf(slope * 0.85, 0.0, 0.7))
-				final_col = final_col.lerp(bank_tint, clampf(rm * 0.78, 0.0, 0.78))
+				final_col = final_col.lerp(EARTH, clampf(rm * 0.75 + small * 0.6 - 0.2, 0.0, 0.7))
 
 			# Real-world Darjeeling winter frost & snow dusting above 2240m (Ghoom / Jalapahar / Senchal crests)
 			var real_elev := origin_elev_m + h_c
 			if real_elev > 2240.0 and rm < 0.5:
-				var snow_t := clampf((real_elev - 2240.0) / 110.0, 0.0, 0.82) * (1.0 - clampf((slope - 0.55) / 0.45, 0.0, 0.65))
+				var snow_t := clampf((real_elev - 2240.0) / 110.0, 0.0, 0.82) * (1.0 - clampf((slope - 0.55) / 0.45, 0.0, 0.65)) * clampf(0.75 + small, 0.3, 1.0)
 				final_col = final_col.lerp(Color(0.92, 0.95, 0.98), snow_t)
 
-			var noise_v := sin(verts[idx].x * 0.036) * cos(verts[idx].z * 0.031) * 0.05
-			colors[idx] = Color(
-				clampf(final_col.r + noise_v, 0.04, 0.96),
-				clampf(final_col.g + noise_v, 0.04, 0.96),
-				clampf(final_col.b + noise_v * 0.7, 0.04, 0.98)
-			)
+			colors[idx] = final_col
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -120,7 +133,6 @@ static func build_chunk_graded(chunk_data: Dictionary, mats: MaterialLibrary, ro
 			st.set_uv(uvs[i01]); st.set_color(colors[i01]); st.add_vertex(verts[i01])
 
 	st.generate_normals()
-	st.generate_tangents()
 	var mesh := st.commit()
 
 	var mi := MeshInstance3D.new()
@@ -143,6 +155,7 @@ static func build_chunk_graded(chunk_data: Dictionary, mats: MaterialLibrary, ro
 	return {
 		"node": root,
 		"heights": graded,
+		"road_mask": road_mask,
 		"res": res,
 		"origin_xz": Vector2(x0, z0),
 		"size_m": size_m,

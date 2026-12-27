@@ -31,14 +31,14 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 	var st_minor := SurfaceTool.new(); st_minor.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var st_ped := SurfaceTool.new(); st_ped.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var st_shoulder := SurfaceTool.new(); st_shoulder.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var st_embank := SurfaceTool.new(); st_embank.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_embank := SurfaceTool.new(); st_embank.begin(Mesh.PRIMITIVE_TRIANGLES); st_embank.set_smooth_group(-1)
 	var st_line := SurfaceTool.new(); st_line.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var st_edge_line := SurfaceTool.new(); st_edge_line.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var st_wall := SurfaceTool.new(); st_wall.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var st_rail := SurfaceTool.new(); st_rail.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var st_posts := SurfaceTool.new(); st_posts.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var st_pole := SurfaceTool.new(); st_pole.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var st_bulb := SurfaceTool.new(); st_bulb.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_wall := SurfaceTool.new(); st_wall.begin(Mesh.PRIMITIVE_TRIANGLES); st_wall.set_smooth_group(-1)
+	var st_rail := SurfaceTool.new(); st_rail.begin(Mesh.PRIMITIVE_TRIANGLES); st_rail.set_smooth_group(-1)
+	var st_posts := SurfaceTool.new(); st_posts.begin(Mesh.PRIMITIVE_TRIANGLES); st_posts.set_smooth_group(-1)
+	var st_pole := SurfaceTool.new(); st_pole.begin(Mesh.PRIMITIVE_TRIANGLES); st_pole.set_smooth_group(-1)
+	var st_bulb := SurfaceTool.new(); st_bulb.begin(Mesh.PRIMITIVE_TRIANGLES); st_bulb.set_smooth_group(-1)
 
 	var has_main := false
 	var has_minor := false
@@ -132,17 +132,45 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 			var b_r := pb + rb * half_w
 
 			if not drivable:
-				_add_uv_quad(st_ped, a_l, a_r, b_l, b_r, 0.0, 1.0, v0, v1)
+				_add_uv_quad(st_ped, a_l, a_r, b_l, b_r, 0.0, half_w * 0.8, v0 * 3.0, v1 * 3.0)
 				has_ped = true
 				# Neat low stone curb aprons for pedestrian paths (Mall Road / steps) — NO walls
 				var pa_sl := a_l - ra * shoulder_w + Vector3(0.0, -0.18, 0.0)
 				var pb_sl := b_l - rb * shoulder_w + Vector3(0.0, -0.18, 0.0)
 				var pa_sr := a_r + ra * shoulder_w + Vector3(0.0, -0.18, 0.0)
 				var pb_sr := b_r + rb * shoulder_w + Vector3(0.0, -0.18, 0.0)
-				_add_uv_quad(st_shoulder, pa_sl, a_l, pb_sl, b_l, 0.0, 0.3, v0, v1)
-				_add_uv_quad(st_shoulder, a_r, pa_sr, b_r, pb_sr, 0.0, 0.3, v0, v1)
+				_add_uv_quad(st_shoulder, pa_sl, a_l, pb_sl, b_l, 0.0, 0.12, v0, v1)
+				_add_uv_quad(st_shoulder, a_r, pa_sr, b_r, pb_sr, 0.0, 0.12, v0, v1)
 				has_shoulder = true
 				continue
+
+			# Where another road joins, neither the gravel nor the white line runs across it
+			var sh_drop := Vector3(0.0, -0.09, 0.0)
+			var this_id := String(road.get("id", ""))
+			for side in [-1.0, 1.0]:
+				for part in _open_parts(a_l if side < 0.0 else a_r, b_l if side < 0.0 else b_r, this_id, drivable_segs):
+					var p0: Vector3 = pa.lerp(pb, part.x)
+					var p1: Vector3 = pa.lerp(pb, part.y)
+					var r0: Vector3 = ra.lerp(rb, part.x) * side
+					var r1: Vector3 = ra.lerp(rb, part.y) * side
+					var g0 := lerpf(v0, v1, part.x) * 2.5
+					var g1 := lerpf(v0, v1, part.y) * 2.5
+					var i0 := p0 + r0 * half_w
+					var i1 := p1 + r1 * half_w
+					var o0 := i0 + r0 * shoulder_w + sh_drop
+					var o1 := i1 + r1 * shoulder_w + sh_drop
+					var e0 := p0 + r0 * (half_w - 0.18) + Vector3(0.0, 0.025, 0.0)
+					var e1 := p1 + r1 * (half_w - 0.18) + Vector3(0.0, 0.025, 0.0)
+					if side < 0.0:
+						_add_uv_quad(st_shoulder, o0, i0, o1, i1, 0.0, 0.3, g0, g1)
+						if is_main:
+							_add_uv_quad(st_edge_line, e0 + r0 * 0.11, e0, e1 + r1 * 0.11, e1, 0, 1, 0, 1)
+					else:
+						_add_uv_quad(st_shoulder, i0, o0, i1, o1, 0.0, 0.3, g0, g1)
+						if is_main:
+							_add_uv_quad(st_edge_line, e0, e0 + r0 * 0.11, e1, e1 + r1 * 0.11, 0, 1, 0, 1)
+					has_shoulder = true
+					has_edge_line = has_edge_line or is_main
 
 			# Subtle center crown on main roads for realistic surface shape & light breakup
 			if is_main:
@@ -163,14 +191,6 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 					var lw := 0.09
 					_add_uv_quad(st_line, pa - ra * lw + lo, pa + ra * lw + lo, pb - rb * lw + lo, pb + rb * lw + lo, 0, 1, 0, 1)
 					has_line = true
-
-				# Solid crisp white/cream edge lines along both sides
-				var eo := Vector3(0.0, 0.025, 0.0)
-				var ew := 0.11
-				var e_off := half_w - 0.18
-				_add_uv_quad(st_edge_line, pa - ra * (e_off + ew) + eo, pa - ra * e_off + eo, pb - rb * (e_off + ew) + eo, pb - rb * e_off + eo, 0, 1, v0, v1)
-				_add_uv_quad(st_edge_line, pa + ra * e_off + eo, pa + ra * (e_off + ew) + eo, pb + rb * e_off + eo, pb + rb * (e_off + ew) + eo, 0, 1, v0, v1)
-				has_edge_line = true
 			else:
 				_add_uv_quad(st_minor, a_l, a_r, b_l, b_r, 0.0, 1.0, v0, v1)
 				has_minor = true
@@ -178,14 +198,10 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 				col_minor.append(a_r); col_minor.append(b_l); col_minor.append(b_r)
 
 			# Compacted gravel/macadam shoulders on both sides
-			var sh_drop := Vector3(0.0, -0.09, 0.0)
 			var sa_l := a_l - ra * shoulder_w + sh_drop
 			var sb_l := b_l - rb * shoulder_w + sh_drop
 			var sa_r := a_r + ra * shoulder_w + sh_drop
 			var sb_r := b_r + rb * shoulder_w + sh_drop
-			_add_uv_quad(st_shoulder, sa_l, a_l, sb_l, b_l, 0.0, 0.5, v0, v1)
-			_add_uv_quad(st_shoulder, a_r, sa_r, b_r, sb_r, 0.0, 0.5, v0, v1)
-			has_shoulder = true
 			# Shoulders are solid too, or a wheel off the asphalt drops down the embankment
 			var col_road := col_main if is_main else col_minor
 			for quad in [[sa_l, a_l, sb_l, b_l], [a_r, sa_r, b_r, sb_r]]:
@@ -228,7 +244,7 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 				for side in [[gal, gbl], [gbr, gar]]:
 					var g0: Vector3 = side[0]
 					var g1: Vector3 = side[1]
-					if _crosses_other_road(g0, g1, road_id, drivable_segs):
+					if _crosses_other_road(g0, g1, road_id, drivable_segs) or _is_at_door(g0, g1):
 						continue
 					_add_double_uv_quad(st_rail, g0 + r_top, g1 + r_top, g0 + r_bot, g1 + r_bot, 0, 1, 0, 1)
 					has_rail = true
@@ -278,6 +294,15 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 	return root
 
 
+## The rail leaves room for the steps to a hotel or shop.
+static func _is_at_door(g0: Vector3, g1: Vector3) -> bool:
+	for place in WorldDatabase.doors:
+		var at := Vector2(place["road"][0], place["road"][2])
+		if at.distance_to(Geometry2D.get_closest_point_to_segment(at, Vector2(g0.x, g0.z), Vector2(g1.x, g1.z))) < 2.2:
+			return true
+	return false
+
+
 static func _crosses_other_road(g0: Vector3, g1: Vector3, road_id: String, drivable_segs: Array) -> bool:
 	var a := Vector2(g0.x, g0.z)
 	var b := Vector2(g1.x, g1.z)
@@ -299,6 +324,34 @@ static func _crosses_other_road(g0: Vector3, g1: Vector3, road_id: String, driva
 			continue
 		var near := Geometry2D.get_closest_points_between_segments(a, b, p, q)
 		if near[0].distance_to(near[1]) < reach:
+			return true
+	return false
+
+
+## The parts of a road's edge, from 0 to 1 along it, that don't lie on another road.
+static func _open_parts(a: Vector3, b: Vector3, road_id: String, drivable_segs: Array) -> Array[Vector2]:
+	var steps := maxi(2, int(ceil(a.distance_to(b) / 1.2)))
+	var out: Array[Vector2] = []
+	for i in range(steps):
+		var from := float(i) / steps
+		var to := float(i + 1) / steps
+		if _on_other_road(a.lerp(b, (from + to) * 0.5), road_id, drivable_segs):
+			continue
+		if not out.is_empty() and is_equal_approx(out[-1].y, from):
+			out[-1].y = to
+		else:
+			out.append(Vector2(from, to))
+	return out
+
+
+static func _on_other_road(p: Vector3, road_id: String, drivable_segs: Array) -> bool:
+	for seg in drivable_segs:
+		var w: float = float(seg["half_w"]) + 0.1
+		if p.x < seg["min_x"] - w or p.x > seg["max_x"] + w or p.z < seg["min_z"] - w or p.z > seg["max_z"] + w or seg["road_id"] == road_id:
+			continue
+		var t := clampf(((p.x - float(seg["ax"])) * float(seg["dx"]) + (p.z - float(seg["az"])) * float(seg["dz"])) / float(seg["lsq"]), 0.0, 1.0)
+		var off := Vector2(p.x - float(seg["ax"]) - float(seg["dx"]) * t, p.z - float(seg["az"]) - float(seg["dz"]) * t)
+		if off.length() < w and absf(lerpf(seg["ay"], seg["by"], t) - p.y) < 1.5:
 			return true
 	return false
 
@@ -375,28 +428,38 @@ static func _emit_adaptive_side(
 
 
 static func _add_guardrail_post(st_posts: SurfaceTool, base: Vector3, height: float) -> void:
-	var pw := 0.055
-	var top := base + Vector3(0.0, height, 0.0)
-	var px := Vector3(pw, 0.0, 0.0)
-	var pz := Vector3(0.0, 0.0, pw)
-	_add_double_uv_quad(st_posts, base - px, base + px, top - px, top + px, 0, 1, 0, 1)
-	_add_double_uv_quad(st_posts, base - pz, base + pz, top - pz, top + pz, 0, 1, 0, 1)
+	_add_bar(st_posts, base, base + Vector3(0.0, height, 0.0), 0.05, 0.05)
 
 
+## An old iron lamp: a tapering post, an arm that bends over the road and a covered lamp at its end.
 static func _add_lamp(st_pole: SurfaceTool, st_bulb: SurfaceTool, base: Vector3, inward: Vector3) -> void:
-	var h := 5.4
-	var pw := 0.08
-	var top := base + Vector3(0.0, h, 0.0)
-	var arm := top + inward.normalized() * 1.15
-	var px := Vector3(pw, 0.0, 0.0)
-	var pz := Vector3(0.0, 0.0, pw)
-	_add_double_uv_quad(st_pole, base - px, base + px, top - px, top + px, 0, 1, 0, 1)
-	_add_double_uv_quad(st_pole, base - pz, base + pz, top - pz, top + pz, 0, 1, 0, 1)
-	_add_double_uv_quad(st_pole, top - Vector3(0, 0.06, 0), arm - Vector3(0, 0.06, 0), top + Vector3(0, 0.06, 0), arm + Vector3(0, 0.06, 0), 0, 1, 0, 1)
-	var bs := 0.22
-	var bp := arm - Vector3(0, 0.18, 0)
-	_add_double_uv_quad(st_bulb, bp + Vector3(-bs, bs, -bs), bp + Vector3(bs, bs, -bs), bp + Vector3(-bs, -bs, -bs), bp + Vector3(bs, -bs, -bs), 0, 1, 0, 1)
-	_add_double_uv_quad(st_bulb, bp + Vector3(-bs, bs, bs), bp + Vector3(bs, bs, bs), bp + Vector3(-bs, -bs, bs), bp + Vector3(bs, -bs, bs), 0, 1, 0, 1)
+	var out := inward.normalized()
+	var top := base + Vector3(0.0, 4.9, 0.0)
+	_add_bar(st_pole, base - Vector3(0.0, 0.4, 0.0), base + Vector3(0.0, 0.7, 0.0), 0.12, 0.10)
+	_add_bar(st_pole, base + Vector3(0.0, 0.7, 0.0), top, 0.075, 0.05)
+	var elbow := top + out * 0.35 + Vector3(0.0, 0.35, 0.0)
+	var end := top + out * 1.15 + Vector3(0.0, 0.42, 0.0)
+	_add_bar(st_pole, top, elbow, 0.045, 0.04)
+	_add_bar(st_pole, elbow, end, 0.04, 0.035)
+	_add_bar(st_pole, end + Vector3(0.0, 0.06, 0.0), end - Vector3(0.0, 0.10, 0.0), 0.06, 0.20)
+	_add_bar(st_bulb, end - Vector3(0.0, 0.10, 0.0), end - Vector3(0.0, 0.26, 0.0), 0.13, 0.08)
+
+
+## A closed four-sided bar that can get thinner towards its end.
+static func _add_bar(st: SurfaceTool, from: Vector3, to: Vector3, r0: float, r1: float) -> void:
+	var along := (to - from).normalized()
+	var side := along.cross(Vector3.RIGHT if absf(along.x) < 0.8 else Vector3.UP).normalized()
+	var other := along.cross(side)
+	var ring := [side + other, side - other, -side - other, -side + other]
+	for i in range(4):
+		var a: Vector3 = ring[i]
+		var b: Vector3 = ring[(i + 1) % 4]
+		for v in [from + a * r0, to + a * r1, from + b * r0, from + b * r0, to + a * r1, to + b * r1]:
+			st.set_uv(Vector2.ZERO)
+			st.add_vertex(v)
+	for v in [ring[0], ring[1], ring[2], ring[0], ring[2], ring[3]]:
+		st.set_uv(Vector2.ZERO)
+		st.add_vertex(to + v * r1)
 
 
 static func _add_static_trimesh(parent: Node3D, label: String, faces: PackedVector3Array, layer_bits: int, pmat: PhysicsMaterial) -> void:

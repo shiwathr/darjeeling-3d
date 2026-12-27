@@ -182,13 +182,14 @@ func _run_all() -> void:
 			"asphalt_albedo.png", "asphalt_normal.png", "stone_wall_albedo.png",
 			"stone_wall_normal.png", "facade_windows_albedo.png", "facade_windows_normal.png",
 			"facade_windows_emission.png", "tin_roof_albedo.png", "tin_roof_normal.png",
-			"terrain_detail_albedo.png", "terrain_detail_normal.png", "cobble_albedo.png", "cobble_normal.png"
+			"terrain_detail_albedo.png", "cobble_albedo.png", "cobble_normal.png",
+			"gravel_albedo.png", "clouds.png", "snow_range.png"
 		]
 		var missing_tex: Array = []
 		for tf in tex_files:
 			if not ResourceLoader.exists("res://assets/textures/" + tf):
 				missing_tex.append(tf)
-		_assert(missing_tex.is_empty(), "All 13 PBR textures present in res://assets/textures (missing: %s)" % str(missing_tex))
+		_assert(missing_tex.is_empty(), "All surface, cloud and mountain textures present in res://assets/textures (missing: %s)" % str(missing_tex))
 
 		var lm_root: Node = world.streamer.get_node_or_null("DarjeelingLandmarks")
 		_assert(lm_root != null and lm_root.get_node_or_null("LM_darjeeling_station") != null
@@ -197,8 +198,9 @@ func _run_all() -> void:
 			and lm_root.get_node_or_null("LM_chowrasta") != null,
 			"Architectural Darjeeling landmarks built at real OSM coordinates")
 
-		var kanch: Node = world.streamer.get_node_or_null("KanchenjungaRange")
-		_assert(kanch != null and kanch.get_child_count() >= 5, "Kanchenjunga snow-peak horizon range present")
+		var sky: ShaderMaterial = world.env_ctrl._sky_mat
+		_assert(sky.get_shader_parameter("snow_range") != null and sky.get_shader_parameter("clouds") != null, "The sky has clouds and the Kanchenjunga range")
+		_check_plants(world)
 
 		var t_cols: Array = world.streamer.find_children("TerrainCollision", "StaticBody3D", true, false)
 		var has_t_pmat: bool = t_cols.size() > 0 and t_cols[0].physics_material_override != null
@@ -323,8 +325,8 @@ func _run_all() -> void:
 			"Zero terrain/hill overlap on %d drivable road centerline samples (overlaps=%d)" % [checked_pts, overlaps])
 
 		# Contrast & HD resolution checks
-		_assert(world.env_ctrl._env.tonemap_mode == Environment.TONE_MAPPER_ACES and world.env_ctrl._env.adjustment_enabled and world.env_ctrl._env.adjustment_contrast >= 1.15,
-			"ACES high-contrast tonemapping enabled (contrast=%.2f)" % world.env_ctrl._env.adjustment_contrast)
+		_assert(world.env_ctrl._env.tonemap_mode == Environment.TONE_MAPPER_FILMIC and world.env_ctrl._env.tonemap_white >= 2.0,
+			"Bright places keep their colour instead of turning white")
 		var gm = root.get_node_or_null("GraphicsManager")
 		_assert(float(gm.get_spec(1)["render_scale"]) >= 1.0,
 			"Medium graphics preset renders at full HD native scale (%.2f)" % float(gm.get_spec(1)["render_scale"]))
@@ -592,6 +594,7 @@ func _run_all() -> void:
 	world.queue_free()
 	await process_frame
 	await _check_story()
+	await _check_interiors()
 
 	print("=== RESULT: %d PASSED, %d FAILED ===" % [_passed, _failures])
 	quit(0 if _failures == 0 else 1)
@@ -1260,3 +1263,108 @@ func _check_opening_missions(story_data, save, cfg) -> void:
 	world.queue_free()
 	await process_frame
 	await process_frame
+
+
+## No tree or bush may grow in a road or a house.
+func _check_plants(world: Node) -> void:
+	var db = root.get_node("WorldDatabase")
+	var builder = load("res://scripts/world/building_builder.gd")
+	var rng := RandomNumberGenerator.new()
+	var count := 0
+	var wrong := 0
+	for key in ["0_0", "0_-2", "-1_0"]:
+		var cc: PackedStringArray = key.split("_")
+		var data: Dictionary = db.load_chunk_data(int(cc[0]), int(cc[1]))
+		var segs: Array = db.collect_road_segments_for_chunk(int(cc[0]), int(cc[1]))
+		var graded: Dictionary = load("res://scripts/world/terrain_builder.gd").build_chunk_graded(data, world.streamer.mats, segs)
+		var holder: Node3D = world.streamer._build_trees(data, segs, graded, 1.0)
+		var houses: Array = data["buildings"].map(func(b): return builder.footprint(b, segs))
+		for mmi in holder.get_children():
+			for i in range(mmi.multimesh.instance_count):
+				var at: Vector3 = mmi.multimesh.get_instance_transform(i).origin
+				var flat := Vector2(at.x, at.z)
+				count += 1
+				for seg in segs:
+					var near := Geometry2D.get_closest_point_to_segment(flat, Vector2(seg["ax"], seg["az"]), Vector2(seg["bx"], seg["bz"]))
+					if near.distance_to(flat) < float(seg["half_w"]):
+						wrong += 1
+						break
+				if houses.any(func(h): return h.size() > 2 and Geometry2D.is_point_in_polygon(flat, h)):
+					wrong += 1
+		holder.free()
+		graded["node"].free()
+	_assert(count > 200 and wrong == 0, "Trees and bushes stay off the roads and out of the houses (%d checked, %d wrong)" % [count, wrong])
+
+
+## Hotels, cafes and shops: every place opens, and money, rooms and food follow the rules.
+func _check_interiors() -> void:
+	var gc = root.get_node("GameConfig")
+	var save = root.get_node("SaveManager")
+	var db = root.get_node("WorldDatabase")
+	var kept: Dictionary = save.data.duplicate(true)
+	save.data.merge({"total_fare_inr": 0, "spent_inr": 0, "hotel_room": "", "jackets": {}, "running_shoes": false}, true)
+	gc.current_mode = gc.GameMode.STORY
+	gc.play_story_opening = false
+	gc.resume_from_save = false
+	var world = load("res://scenes/world/world.tscn").instantiate()
+	root.add_child(world)
+	await physics_frame
+	world.story.enter_free_roam()
+	world.avatar_mgr.exit_vehicle()
+	var rooms = world.interiors
+	var av = world.avatar_mgr.avatar
+	_assert(db.doors.size() == 20, "20 places can be visited")
+	var kinds := {}
+	for place in db.doors:
+		kinds[place["kind"]] = place
+		var cc: Vector2i = db.get_chunk_coords(Vector3(place["door"][0], 0, place["door"][2]))
+		var at := Vector2(place["door"][0], place["door"][2])
+		var stands := false
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				for b in db.load_chunk_data(cc.x + dx, cc.y + dz).get("buildings", []):
+					if b["id"] == place["id"]:
+						var walls: PackedVector2Array = load("res://scripts/world/building_builder.gd").footprint(b, db.collect_road_segments_for_chunk(cc.x + dx, cc.y + dz))
+						for i in range(walls.size()):
+							stands = stands or Geometry2D.get_closest_point_to_segment(at, walls[i], walls[(i + 1) % walls.size()]).distance_to(at) < 0.1
+		if not stands:
+			_assert(false, "The door of %s is in its wall" % place["name"])
+	var use := func(what: String) -> void:
+		for spot in rooms._rooms.spots:
+			if spot["do"] == what:
+				rooms._spot = spot
+		rooms.press_action()
+	var hotel: Dictionary = kinds["hotel"]
+	await rooms.enter(hotel)
+	_assert(rooms.is_inside() and world.env_ctrl.indoors and world.streamer._target_node != av, "Inside a hotel the town stays where the door is")
+	use.call("reception")
+	world.hud._result_btns[0].pressed.emit()
+	_assert(not rooms._has_room() and save.get_wallet_inr() == 0, "No room without money")
+	save.data["total_fare_inr"] = 1000
+	use.call("reception")
+	world.hud._result_btns[1].pressed.emit()
+	_assert(save.get_wallet_inr() == 1000, "Saying no costs nothing")
+	use.call("reception")
+	world.hud._result_btns[0].pressed.emit()
+	_assert(rooms._has_room() and save.get_wallet_inr() == 1000 - int(hotel["price"]) and rooms._rooms.bedroom_door == null, "Paying opens the room")
+	await rooms._sleep("SUNSET")
+	var saved: Array = save.data["player_pos"]
+	_assert(gc.time_preset == gc.TimePreset.SUNSET and not rooms._has_room() and absf(float(saved[1]) - float(hotel["door"][1])) < 3.0, "Sleeping changes the time and saves the place in the street")
+	rooms.leave(true)
+	_assert(not rooms.is_inside() and av.global_position.distance_to(rooms.outside_of(hotel)) < 0.1 and world.streamer._target_node == av, "Going out leads back to the street")
+	await rooms.enter(kinds["cafe"])
+	save.data["spent_inr"] = 0
+	use.call("order")
+	world.hud._result_btns[1].pressed.emit()
+	_assert(save.get_wallet_inr() == 940 and rooms._rooms.meal.visible, "An order is paid and served")
+	use.call("eat")
+	_assert(av.energy_sec > 170.0 and not rooms._rooms.meal.visible, "Eating gives energy")
+	world._begin_story(0)
+	_assert(not rooms.is_inside() and rooms._rooms == null, "Starting a mission leaves the building first")
+	world.story.enter_free_roam()
+	world.police.set_wanted(1)
+	_assert(rooms.refusal.call() != "", "Nobody opens the door while the police are after you")
+	world.police.reset()
+	world.queue_free()
+	await process_frame
+	save.data = kept

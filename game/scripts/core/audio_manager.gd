@@ -7,7 +7,7 @@ extends Node
 ## 3) Voice Over: Web Speech API on hosted Web builds + soft speaker-pitched cadence on native.
 
 const RATE := 22050
-const SOUND_SEC := {"bell": 2.6, "shutter": 0.16, "punch": 0.18, "birds": 2.4, "eagle_distant": 0.75}
+const SOUND_SEC := {"door": 0.45, "coin": 0.5, "bell": 2.6, "shutter": 0.16, "punch": 0.18, "birds": 2.4, "eagle_distant": 0.75}
 const BEDS := {"wind": 1.0 / 0.17, "rain": 2.0, "crickets": 1.6}  # Loop lengths in seconds
 
 var _sounds: Dictionary = {}
@@ -257,6 +257,10 @@ static func _make_sound(id: String) -> PackedByteArray:
 				s = rng.randf_range(-1.0, 1.0) * (exp(-t * 90.0) + 0.7 * exp(-absf(t - 0.09) * 160.0))
 			"punch":
 				s = (sin(TAU * (150.0 * t - 280.0 * t * t)) * 0.9 + rng.randf_range(-0.4, 0.4) * exp(-t * 70.0)) * exp(-t * 24.0)
+			"door":  # A latch, then the door swings
+				s = rng.randf_range(-0.5, 0.5) * exp(-t * 80.0) + sin(TAU * 95.0 * t) * 0.7 * exp(-absf(t - 0.26) * 38.0)
+			"coin":
+				s = (sin(TAU * 1980.0 * t) * exp(-t * 14.0) + (sin(TAU * 2640.0 * t) * exp(-(t - 0.08) * 11.0) if t > 0.08 else 0.0)) * 0.35
 			"birds":
 				var c := fmod(t, 0.24)
 				var on := (t < 0.72 or (t > 1.3 and t < 1.78)) and c < 0.11

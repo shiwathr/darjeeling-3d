@@ -58,14 +58,14 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 	_ind_l_mat = _emissive_mat(Color(0.75, 0.46, 0.06), Color(1.0, 0.58, 0.0), 0.0)
 	_ind_r_mat = _emissive_mat(Color(0.75, 0.46, 0.06), Color(1.0, 0.58, 0.0), 0.0)
 
-	# Lower body chassis
-	_add_box("ChassisLower", Vector3(1.52, 0.62, 3.55), Vector3(0.0, 0.62, 0.0), _body_mat)
-	# Hood slight raise
-	_add_box("Hood", Vector3(1.44, 0.12, 0.95), Vector3(0.0, 0.95, 1.18), _body_mat, Vector3(0.04, 0.0, 0.0))
-	# Tall-boy roof panel
-	_add_box("Roof", Vector3(1.40, 0.14, 2.28), Vector3(0.0, 1.59, -0.28), _roof_mat)
-	# Waistline accent stripe
-	_add_box("WaistStripe", Vector3(1.54, 0.06, 3.45), Vector3(0.0, 0.82, 0.0), _roof_mat)
+	var shell := RoundMesh.start()
+	CarMesh.add_body(shell, Color.WHITE, 0.92)
+	_add_shell("Body", shell, _body_mat)
+	var roof := RoundMesh.start()
+	CarMesh.add_roof(roof, -1.50, 0.70, 1.50, 1.66, 0.70, Color.WHITE)
+	_add_shell("Roof", roof, _roof_mat)
+	for sx in [-0.785, 0.785]:
+		_add_box("Stripe", Vector3(0.012, 0.05, 1.5), Vector3(sx, 0.66, 0.0), _roof_mat)
 
 	# Classic Darjeeling hill-taxi chrome roof luggage carrier rack
 	for rx in [-0.56, 0.56]:
@@ -81,8 +81,6 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 		_add_box("PillarB", Vector3(0.09, 0.68, 0.11), Vector3(sx, 1.26, -0.20), trim_mat)
 		_add_box("PillarC", Vector3(0.11, 0.68, 0.22), Vector3(sx, 1.26, -1.32), _roof_mat)
 		# Door handles & mudflaps
-		_add_box("HandleF", Vector3(0.04, 0.04, 0.14), Vector3(sx * 1.15, 0.86, 0.16), trim_mat)
-		_add_box("HandleR", Vector3(0.04, 0.04, 0.14), Vector3(sx * 1.15, 0.86, -0.78), trim_mat)
 		_add_box("MudflapF", Vector3(0.22, 0.20, 0.03), Vector3(sx * 1.04, 0.24, 0.85), trim_mat)
 		_add_box("MudflapR", Vector3(0.22, 0.22, 0.03), Vector3(sx * 1.04, 0.24, -1.52), trim_mat)
 
@@ -107,10 +105,6 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 	_add_box("SideGlassR", Vector3(0.03, 0.52, 1.98), Vector3(0.68, 1.26, -0.26), glass_mat)
 
 	# Front & rear bumpers, grille, fog lamps & side mirrors
-	_add_box("FrontBumper", Vector3(1.56, 0.24, 0.18), Vector3(0.0, 0.42, 1.79), trim_mat)
-	_add_box("RearBumper", Vector3(1.56, 0.24, 0.18), Vector3(0.0, 0.42, -1.79), trim_mat)
-	_add_box("FrontGrille", Vector3(0.86, 0.20, 0.05), Vector3(0.0, 0.72, 1.78), trim_mat)
-	_add_box("GrilleBar", Vector3(0.84, 0.04, 0.06), Vector3(0.0, 0.74, 1.79), chrome_mat)
 	_add_box("FogL", Vector3(0.16, 0.10, 0.05), Vector3(-0.56, 0.44, 1.87), _ind_l_mat)
 	_add_box("FogR", Vector3(0.16, 0.10, 0.05), Vector3(0.56, 0.44, 1.87), _ind_r_mat)
 	_add_box("MirrorL", Vector3(0.18, 0.11, 0.09), Vector3(-0.84, 1.04, 0.64), trim_mat)
@@ -147,7 +141,9 @@ func build_taxi_meshes(paint: Dictionary) -> void:
 	# Headlights + SpotLight3D beams
 	for side_idx in range(2):
 		var sx := -0.56 if side_idx == 0 else 0.56
-		_add_box("Headlight_%d" % side_idx, Vector3(0.24, 0.15, 0.06), Vector3(sx, 0.74, 1.77), _headlight_mat)
+		var lamp := RoundMesh.start()
+		RoundMesh.ball(lamp, Vector3(sx, 0.70, 1.735), Vector3(0.13, 0.085, 0.07), Color.WHITE, 10)
+		_add_shell("Headlight_%d" % side_idx, lamp, _headlight_mat)
 		var spot := SpotLight3D.new()
 		spot.name = "HeadlightBeam_%d" % side_idx
 		spot.position = Vector3(sx, 0.74, 1.85)
@@ -218,6 +214,16 @@ func update_lights(head: bool, brake_on: bool, rev_on: bool, ind_l: bool, ind_r:
 func set_steering_visual(steer_rad: float) -> void:
 	if _steering_wheel != null:
 		_steering_wheel.rotation.z = -steer_rad * 2.6
+
+
+func _add_shell(label: String, st: SurfaceTool, mat: StandardMaterial3D) -> void:
+	mat.vertex_color_use_as_albedo = true  # The dark bumpers and wheel arches are part of the mesh
+	mat.vertex_color_is_srgb = true
+	var mi := MeshInstance3D.new()
+	mi.name = label
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	add_child(mi)
 
 
 func _add_box(label: String, sz: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:

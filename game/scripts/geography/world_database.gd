@@ -5,6 +5,7 @@ extends Node
 var is_loaded: bool = false
 var manifest: Dictionary = {}
 var landmarks: Array = []
+var doors: Array = []  # Hotels, cafes and shops the player can go into
 var places: Array = []
 var road_graph: Dictionary = {}
 var minimap_roads: Array = []
@@ -34,6 +35,8 @@ func load_database() -> bool:
 
 	var lm_dict := _read_json_dict("res://data/landmarks.json")
 	landmarks = lm_dict.get("landmarks", [])
+	if FileAccess.file_exists("res://data/doors.json"):
+		doors = JSON.parse_string(FileAccess.get_file_as_string("res://data/doors.json"))
 
 	var pl_dict := _read_json_dict("res://data/darjeeling_places.json")
 	places = pl_dict.get("places", [])

@@ -15,6 +15,7 @@ enum Kind {
 	EAGLE = 4,
 }
 
+const EXPLORER_LOOK := {"jacket": "24487a", "scarf": "a02c26", "hat": "7c2430", "pack": "4a5638"}
 const TAP_SEC := 0.1  # A shorter touch on the joystick does nothing
 const STICK_TURN := 9.0  # Radians per second
 const STICK_TURN_FLYING := 3.2
@@ -42,6 +43,7 @@ var touch_climb: bool = false
 var is_sitting: bool = false
 ## Story mode: an ordinary person who walks, runs and jumps, without special skills
 var is_ordinary: bool = false
+var energy_sec: float = 0.0
 var _person: CharacterModel
 var _person_id: String = "aarav"
 var _person_look: Dictionary = {"jacket": "24487a"}
@@ -107,6 +109,25 @@ func set_person(id: String, look: Dictionary) -> void:
 	_person_look = look
 
 
+func person_id() -> String:
+	return _person_id if is_ordinary else "explorer"
+
+
+## Puts on what this person owns: a bought jacket and running shoes.
+func dress() -> void:
+	if _person != null:
+		_person.queue_free()
+	var look := _person_look if is_ordinary else EXPLORER_LOOK
+	_person = CharacterModel.create(person_id(), Color(String(SaveManager.data["jackets"].get(person_id(), look["jacket"]))), look)
+	_visual_root.add_child(_person)
+	move_speed = 6.0 * (1.15 if bool(SaveManager.data["running_shoes"]) else 1.0)
+
+
+## Food gives energy: running is faster for this long.
+func eat(sec: float) -> void:
+	energy_sec = maxf(energy_sec, sec)
+
+
 func stop_input() -> void:
 	touch_move = Vector2.ZERO
 	touch_stick = Vector2.ZERO
@@ -157,11 +178,7 @@ func configure(new_kind: int) -> void:
 			cap.radius = 0.34; cap.height = 1.72
 			if _col_shape: _col_shape.position = Vector3(0, 0.86, 0)
 			if _visual_root:
-				if is_ordinary:
-					_person = CharacterModel.create(_person_id, Color(String(_person_look["jacket"])), _person_look)
-					_visual_root.add_child(_person)
-				else:
-					_build_man(_visual_root)
+				dress()
 		Kind.DOG:
 			move_speed = 9.0
 			jump_velocity = 7.2
@@ -406,6 +423,9 @@ func _physics_process(delta: float) -> void:
 		speed_mult = 1.85
 	elif is_sprinting:
 		speed_mult = 1.65 if is_flying else 1.75
+	if energy_sec > 0.0 and kind == Kind.MAN:
+		energy_sec -= delta
+		speed_mult *= 1.2
 	if is_sitting:
 		speed_mult = 0.0
 
@@ -518,106 +538,36 @@ func _animate(delta: float, horiz_speed: float) -> void:
 	for i in range(_limb_nodes.size()):
 		var dir := 1.0 if (i % 2 == 0) else -1.0
 		_limb_nodes[i].rotation.x = swing * dir
-	if can_punch() and _punch_wait > 0.13:
-		_limb_nodes[2].rotation.x = -1.6 * sin(PI * (_punch_wait - 0.13) / 0.32)
 	if _tail_node != null:
 		_tail_node.rotation.y = sin(_anim_phase * 2.1) * (0.45 if kind == Kind.DOG else 0.22)
 
 
-func _mat(col: Color, rough: float = 0.78) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = rough
-	return m
-
-
-func _box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+func _add_part(parent: Node3D, part: String, coat: Color, at: Vector3) -> Node3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = sz
-	mi.mesh = bm
-	mi.position = pos
-	mi.material_override = mat
+	mi.mesh = AnimalMesh.get_mesh(part, coat)
+	mi.position = at
 	parent.add_child(mi)
 	return mi
 
 
-func _build_man(root: Node3D) -> void:
-	var skin := _mat(Color(0.78, 0.58, 0.44))
-	var jacket := _mat(Color(0.14, 0.28, 0.48))
-	var muffler := _mat(Color(0.78, 0.16, 0.14))
-	var pants := _mat(Color(0.18, 0.19, 0.22))
-	var cap_m := _mat(Color(0.56, 0.14, 0.18))  # Himalayan Dhaka topi style accent
-	var pack := _mat(Color(0.28, 0.34, 0.22))
-
-	_box(root, Vector3(0.46, 0.58, 0.26), Vector3(0, 1.04, 0), jacket)
-	_box(root, Vector3(0.32, 0.11, 0.28), Vector3(0, 1.34, 0.02), muffler)
-	_box(root, Vector3(0.26, 0.28, 0.26), Vector3(0, 1.52, 0), skin)
-	_box(root, Vector3(0.28, 0.12, 0.28), Vector3(0, 1.67, 0), cap_m)
-	_box(root, Vector3(0.34, 0.42, 0.16), Vector3(0, 1.08, -0.20), pack)
-
-	for sx in [-0.14, 0.14]:
-		var leg := Node3D.new(); leg.position = Vector3(sx, 0.74, 0)
-		_box(leg, Vector3(0.15, 0.72, 0.16), Vector3(0, -0.36, 0), pants)
-		root.add_child(leg); _limb_nodes.append(leg)
-	for sx in [-0.30, 0.30]:
-		var arm := Node3D.new(); arm.position = Vector3(sx, 1.24, 0)
-		_box(arm, Vector3(0.12, 0.56, 0.13), Vector3(0, -0.26, 0), jacket)
-		root.add_child(arm); _limb_nodes.append(arm)
-
-
 func _build_dog(root: Node3D) -> void:
-	var fur := _mat(Color(0.68, 0.46, 0.24), 0.92)
-	var chest := _mat(Color(0.92, 0.86, 0.74), 0.92)
-	var dark := _mat(Color(0.16, 0.12, 0.09))
-
-	_box(root, Vector3(0.38, 0.34, 0.78), Vector3(0, 0.50, 0), fur)
-	_box(root, Vector3(0.26, 0.24, 0.22), Vector3(0, 0.48, 0.34), chest)
-	_box(root, Vector3(0.28, 0.26, 0.28), Vector3(0, 0.70, 0.42), fur)
-	_box(root, Vector3(0.14, 0.12, 0.18), Vector3(0, 0.64, 0.60), dark)
-	for sx in [-0.14, 0.14]:
-		_box(root, Vector3(0.08, 0.14, 0.08), Vector3(sx, 0.82, 0.36), dark)
-	for p in [[-0.13, 0.28], [0.13, 0.28], [-0.13, -0.28], [0.13, -0.28]]:
-		var leg := Node3D.new(); leg.position = Vector3(p[0], 0.34, p[1])
-		_box(leg, Vector3(0.10, 0.34, 0.10), Vector3(0, -0.17, 0), fur)
-		root.add_child(leg); _limb_nodes.append(leg)
-	_tail_node = Node3D.new(); _tail_node.position = Vector3(0, 0.62, -0.39)
-	_box(_tail_node, Vector3(0.08, 0.28, 0.08), Vector3(0, 0.12, -0.06), fur)
-	root.add_child(_tail_node)
+	var coat := Color(0.62, 0.43, 0.25)
+	_add_part(root, "dog", coat, Vector3.ZERO)
+	for p in [[-0.09, 0.24], [0.09, 0.24], [-0.09, -0.28], [0.09, -0.28]]:
+		_limb_nodes.append(_add_part(root, "dog_leg", coat, Vector3(p[0], 0.38, p[1])))
+	_tail_node = _add_part(root, "dog_tail", coat, Vector3(0, 0.56, -0.38))
 
 
 func _build_cat(root: Node3D) -> void:
-	var coat := _mat(Color(0.84, 0.52, 0.22), 0.88)
-	var white := _mat(Color(0.95, 0.92, 0.88))
-
-	_box(root, Vector3(0.24, 0.22, 0.52), Vector3(0, 0.32, 0), coat)
-	_box(root, Vector3(0.20, 0.18, 0.20), Vector3(0, 0.46, 0.26), coat)
-	_box(root, Vector3(0.14, 0.10, 0.08), Vector3(0, 0.41, 0.35), white)
-	for sx in [-0.08, 0.08]:
-		_box(root, Vector3(0.06, 0.10, 0.05), Vector3(sx, 0.58, 0.24), coat)
-	for p in [[-0.08, 0.18], [0.08, 0.18], [-0.08, -0.18], [0.08, -0.18]]:
-		var leg := Node3D.new(); leg.position = Vector3(p[0], 0.22, p[1])
-		_box(leg, Vector3(0.06, 0.22, 0.06), Vector3(0, -0.11, 0), white)
-		root.add_child(leg); _limb_nodes.append(leg)
-	_tail_node = Node3D.new(); _tail_node.position = Vector3(0, 0.38, -0.26)
-	_box(_tail_node, Vector3(0.05, 0.34, 0.05), Vector3(0, 0.16, -0.05), coat)
-	root.add_child(_tail_node)
+	var coat := Color(0.76, 0.47, 0.22)
+	_add_part(root, "cat", coat, Vector3.ZERO)
+	for p in [[-0.055, 0.17], [0.055, 0.17], [-0.055, -0.18], [0.055, -0.18]]:
+		_limb_nodes.append(_add_part(root, "cat_leg", coat, Vector3(p[0], 0.22, p[1])))
+	_tail_node = _add_part(root, "cat_tail", coat, Vector3(0, 0.33, -0.25))
 
 
 func _build_eagle(root: Node3D) -> void:
-	var plumage := _mat(Color(0.24, 0.16, 0.10), 0.85)
-	var golden := _mat(Color(0.76, 0.58, 0.22), 0.72)
-	var beak := _mat(Color(0.92, 0.72, 0.16), 0.4)
-
-	_box(root, Vector3(0.32, 0.26, 0.78), Vector3(0, 0.30, 0), plumage)
-	_box(root, Vector3(0.22, 0.20, 0.24), Vector3(0, 0.40, 0.42), golden)
-	_box(root, Vector3(0.08, 0.08, 0.18), Vector3(0, 0.36, 0.60), beak)
-	_box(root, Vector3(0.46, 0.05, 0.42), Vector3(0, 0.30, -0.52), plumage)
-
-	_wing_l = Node3D.new(); _wing_l.position = Vector3(0.16, 0.36, 0.06)
-	_box(_wing_l, Vector3(1.25, 0.06, 0.46), Vector3(0.62, 0, -0.04), plumage)
-	root.add_child(_wing_l)
-
-	_wing_r = Node3D.new(); _wing_r.position = Vector3(-0.16, 0.36, 0.06)
-	_box(_wing_r, Vector3(1.25, 0.06, 0.46), Vector3(-0.62, 0, -0.04), plumage)
-	root.add_child(_wing_r)
+	var coat := Color(0.25, 0.17, 0.11)
+	_add_part(root, "eagle", coat, Vector3.ZERO)
+	_wing_l = _add_part(root, "wing_left", coat, Vector3(0.10, 0.36, 0.10))
+	_wing_r = _add_part(root, "wing_right", coat, Vector3(-0.10, 0.36, 0.10))

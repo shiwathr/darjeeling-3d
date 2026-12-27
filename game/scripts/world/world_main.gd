@@ -19,6 +19,7 @@ var hud: GameHUD
 var parked: ParkedCars
 var police: PoliceManager
 var story: StoryManager
+var interiors: InteriorManager
 var vehicle: VehicleBase
 
 var _paused: bool = false
@@ -86,6 +87,10 @@ func _ready() -> void:
 		chest_hunt.process_mode = Node.PROCESS_MODE_DISABLED
 		chest_hunt.visible = false
 
+	interiors = InteriorManager.new()
+	interiors.name = "InteriorManager"
+	add_child(interiors)
+
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
@@ -119,6 +124,7 @@ func _ready() -> void:
 			vehicle.reset_to_pose(rp + Vector3(0.0, 1.35, 0.0), float(road_hit["yaw_deg"]))
 
 	avatar_mgr.setup(vehicle)
+	interiors.setup(avatar_mgr.avatar)
 	editor.setup(camera_rig.camera, mats)
 	streamer.set_target(vehicle)
 	env_ctrl.setup(vehicle, mats)
@@ -153,6 +159,7 @@ func _ready() -> void:
 	missions.trip_finished.connect(func(index: int, result: Dictionary): hud.show_trip_result(index, result))
 	hud.next_trip_pressed.connect(func(): missions.start_next_trip())
 	hud.restart_trip_pressed.connect(_restart_trip)
+	_connect_interiors()
 	if _is_story():
 		_connect_story()
 
@@ -203,7 +210,7 @@ func _ready() -> void:
 	editor.selection_changed.connect(func(rec: Dictionary): hud.update_editor_selection(rec, editor.get_building_count()))
 	editor.edits_updated.connect(func(cnt: int): hud.update_editor_selection(editor.get_selected_record(), cnt))
 
-	hud.camera_pressed.connect(func(): camera_rig.cycle_mode())
+	hud.camera_pressed.connect(_cycle_camera)
 	hud.bird_eye_pressed.connect(_toggle_bird_eye)
 	hud.labels_pressed.connect(_toggle_labels)
 	hud.build_mode_pressed.connect(_toggle_build_mode)
@@ -225,12 +232,16 @@ func _ready() -> void:
 		hud.show_toast("6 chests added")
 		hud.update_chests_panel()
 	)
-	hud.avatar_selected.connect(func(kind: int): avatar_mgr.switch_to(kind))
+	hud.avatar_selected.connect(func(kind: int):
+		interiors.leave(true)
+		avatar_mgr.switch_to(kind)
+	)
 	hud.skill_pressed.connect(func(): avatar_mgr.trigger_active_skill())
 	hud.punch_pressed.connect(_punch)
 	hud.car_fire_pressed.connect(_trigger_car_flare)
 	hud.custom_action_triggered.connect(func(aid: String, pressed: bool):
 		if pressed and aid == "avatar_cycle":
+			interiors.leave(true)
 			avatar_mgr.cycle_avatar()
 	)
 	hud.headlights_pressed.connect(func():
@@ -284,6 +295,78 @@ func _ready() -> void:
 		hud.show_toast("Welcome to Darjeeling (%s)" % vehicle.current_road_name)
 
 
+var _story_prompt: String = ""
+var _outside := Node3D.new()  # Stands at the door while the player is inside, so the town goes on around it
+var _labels_were_on: bool = false
+
+
+## A door or a thing in a room comes before the story's own button.
+func _show_prompt() -> void:
+	hud.set_action(interiors.prompt if interiors.prompt != "" or interiors.is_inside() else _story_prompt)
+
+
+func _press_action() -> void:
+	if interiors.prompt != "" or interiors.is_inside():
+		interiors.press_action()
+	elif _is_story():
+		story.press_action()
+
+
+func _cycle_camera() -> void:
+	if interiors.is_inside():
+		camera_rig.set_mode(CameraRig.Mode.COCKPIT if camera_rig.current_mode == CameraRig.Mode.CHASE else CameraRig.Mode.CHASE)
+	else:
+		camera_rig.cycle_mode()
+
+
+## The place in town that counts as where the player is, also while they are in a room.
+func _town_node() -> Node3D:
+	return _outside if interiors.is_inside() else avatar_mgr.get_active_node()
+
+
+func _connect_interiors() -> void:
+	add_child(_outside)
+	hud.action_pressed.connect(_press_action)
+	hud.choice_made.connect(interiors.choose)
+	interiors.prompt_changed.connect(func(_t: String): _show_prompt())
+	interiors.choice_requested.connect(hud.show_choice)
+	interiors.said.connect(hud.show_toast)
+	interiors.refusal = func() -> String:
+		if missions.is_trip_active() or (_is_story() and not story.is_free()):
+			return "-"
+		if police != null and police.stars > 0:
+			return "Nobody lets you in while the police are after you"
+		return ""
+	interiors.entered.connect(func(place: Dictionary):
+		_outside.global_position = InteriorManager.outside_of(place)
+		_labels_were_on = place_labels.visible
+		place_labels.set_labels_visible(false)
+		_set_indoors(true)
+		hud.show_toast(String(place["name"]))
+	)
+	interiors.left.connect(func(_place: Dictionary):
+		place_labels.set_labels_visible(_labels_were_on)
+		_set_indoors(false)
+		_show_prompt()
+	)
+	interiors.slept.connect(func(time_name: String):
+		_set_atmosphere(GameConfig.TimePreset[time_name], GameConfig.WeatherPreset.CLEAR)
+		_save_place()
+	)
+
+
+func _set_indoors(on: bool) -> void:
+	env_ctrl.indoors = on
+	env_ctrl.apply_atmosphere()
+	camera_rig.indoors = on
+	camera_rig.set_mode(CameraRig.Mode.CHASE)
+	camera_rig.set_target(avatar_mgr.avatar, true)
+	for part in [streamer, env_ctrl, life_mgr, traffic, parked, police]:
+		if part != null:
+			part.set_target(_town_node())
+	chest_hunt.set_active_player(_town_node(), avatar_mgr.get_label())
+
+
 func _is_story() -> bool:
 	return GameConfig.current_mode == GameConfig.GameMode.STORY
 
@@ -291,13 +374,19 @@ func _is_story() -> bool:
 func _connect_story() -> void:
 	story.objective_changed.connect(func(t: String, d: String): hud.set_mission_info(t, d, 0.0))
 	story.dialogue_line.connect(func(who: String, en: String, ne: String): hud.show_dialogue(who, en, ne))
-	story.prompt_changed.connect(hud.set_action)
+	story.prompt_changed.connect(func(text: String):
+		_story_prompt = text
+		_show_prompt()
+	)
 	story.guide.route_changed.connect(func(pts: PackedVector2Array, dest: Vector2, act: bool): hud.minimap.set_route(pts, dest, act))
 	story.title_card.connect(hud.show_title_card)
 	story.choice_requested.connect(hud.show_choice)
 	story.photo_taken.connect(hud.flash_photo)
 	hud.choice_made.connect(story.choose)
-	hud.switch_pressed.connect(story.switch_lead)
+	hud.switch_pressed.connect(func():
+		interiors.leave(true)
+		story.switch_lead()
+	)
 	story.mission_finished.connect(func(index: int, reward: int):
 		var over := StoryMissions.finished() >= StoryMissions.count()
 		var next := StoryMissions.get_mission(StoryMissions.next_index())
@@ -311,7 +400,6 @@ func _connect_story() -> void:
 	police.wanted_changed.connect(hud.set_wanted)
 	police.caught_progress.connect(hud.set_caught)
 	police.crime_reported.connect(hud.show_toast)
-	hud.action_pressed.connect(story.press_action)
 	hud.next_mission_pressed.connect(func(): _begin_story(StoryMissions.next_index()))
 	hud.restart_mission_pressed.connect(func(): _begin_story(story.mission_index))
 	hud.free_roam_pressed.connect(func():
@@ -323,6 +411,7 @@ func _connect_story() -> void:
 
 
 func _begin_story(index: int) -> void:
+	interiors.leave(true)
 	hud.hide_trip_result()
 	story.start_mission(index)
 
@@ -355,6 +444,7 @@ func _restart_trip() -> void:
 
 ## Puts the taxi on the road for a trip, with that trip's time of day and weather.
 func _place_taxi(pos: Vector3, yaw_deg: float) -> void:
+	interiors.leave(true)
 	if _is_story():
 		story.pause_for_taxi()
 	hud.set_taxi_layout(true)
@@ -404,6 +494,8 @@ func _watch_frame_rate(delta: float) -> void:
 
 
 func _toggle_bird_eye() -> void:
+	if interiors.is_inside():
+		return
 	if camera_rig.current_mode == CameraRig.Mode.BIRD_EYE:
 		camera_rig.set_mode(CameraRig.Mode.CHASE)
 	else:
@@ -466,14 +558,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _is_story():
 		var pad_a: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A
 		if pad_a or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E):
-			story.press_action()
+			_press_action()
 			return
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
+			interiors.leave(true)
 			story.switch_lead()
 			return
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_K:
 		_toggle_chests_panel()
 	elif not _is_story():
+		if interiors.prompt != "" and (event.is_action_pressed("avatar_climb") or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A)):
+			interiors.press_action()
+			return
 		if event.is_action_pressed("bird_eye"):
 			_toggle_bird_eye()
 		elif event.is_action_pressed("toggle_labels"):
@@ -481,6 +577,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("toggle_build"):
 			_toggle_build_mode()
 		elif event.is_action_pressed("avatar_cycle"):
+			interiors.leave(true)
 			avatar_mgr.cycle_avatar()
 		elif event.is_action_pressed("avatar_skill"):
 			avatar_mgr.trigger_active_skill()
@@ -499,7 +596,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_toggle_pause()
 	elif event.is_action_pressed("camera_switch"):
-		camera_rig.cycle_mode()
+		_cycle_camera()
 	elif event.is_action_pressed("headlights"):
 		vehicle.toggle_headlights()
 		hud.show_toast("Headlights on" if vehicle.headlights_on else "Headlights off")
@@ -552,7 +649,7 @@ func _process(delta: float) -> void:
 		hud.minimap.police_positions = police.jeep_positions()
 		hud.minimap.own_car_pos = story.own_car_position()
 		hud.set_switch_visible(story.state == StoryManager.State.FREE)
-	var active := avatar_mgr.get_active_node()
+	var active := _town_node()
 	if active == null:
 		return
 	_loc_timer += delta
@@ -567,10 +664,13 @@ func _process(delta: float) -> void:
 		var extra := vehicle.current_surface_name if avatar_mgr.current_type == AvatarManager.AvatarType.CAR else ("On foot" if _is_story() else avatar_mgr.get_label())
 		if env_ctrl != null and env_ctrl.is_snowing:
 			extra += " · SNOW"
+		if interiors.is_inside():
+			extra = String(interiors.inside["name"])
 		hud.set_location_info("%s · %s" % [vehicle.current_road_name, extra], elev, ll, temp_c, GameConfig.wind_kmh)
 
 
 func _reset_to_nearest_road() -> void:
+	interiors.leave(true)
 	var active := avatar_mgr.get_active_node()
 	var nr := WorldDatabase.get_nearest_road_point(active.global_position, true)
 	var rp := (nr["pos"] as Vector3) if bool(nr.get("found", false)) else _spawn_pos
@@ -614,7 +714,7 @@ func _punch() -> void:
 
 
 func _save_place() -> void:
-	var active := avatar_mgr.get_active_node()
+	var active := _town_node()
 	SaveManager.save_drive_state(active.global_position, rad_to_deg(active.global_rotation.y) - 180.0, vehicle.current_road_name, camera_rig.current_mode)
 
 

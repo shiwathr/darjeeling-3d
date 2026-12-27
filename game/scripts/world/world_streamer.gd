@@ -1,7 +1,6 @@
 class_name WorldStreamer
 extends Node3D
-## Dynamic 250m x 250m chunk streaming manager with MultiMesh Himalayan Deodar cedars,
-## iconic architectural Darjeeling landmarks, and distant Kanchenjunga snow-peak silhouette.
+## Dynamic 250m x 250m chunk streaming manager with woods and iconic architectural Darjeeling landmarks.
 
 signal chunk_loaded(key: String)
 signal chunk_unloaded(key: String)
@@ -18,47 +17,21 @@ var _task: int = -1
 var _task_piece: Vector2i
 var _task_node: Node3D
 
-var _trunk_mesh: CylinderMesh
-var _crown_low_mesh: CylinderMesh
-var _crown_mid_mesh: CylinderMesh
-var _crown_top_mesh: CylinderMesh
-var _kanchenjunga: Node3D
+const TREES_NEAR_M := 330.0  # To the middle of a 250 m piece. Further away the simple shapes take over
+const TREE_STEP_M := 8.5
 
 
 func _ready() -> void:
 	if mats == null:
 		mats = MaterialLibrary.new()
 
-	_trunk_mesh = CylinderMesh.new()
-	_trunk_mesh.top_radius = 0.14
-	_trunk_mesh.bottom_radius = 0.28
-	_trunk_mesh.height = 4.6
-	_trunk_mesh.radial_segments = 6
-
-	# 3-tiered Himalayan Cryptomeria / Deodar cedar silhouette
-	_crown_low_mesh = CylinderMesh.new()
-	_crown_low_mesh.top_radius = 0.65
-	_crown_low_mesh.bottom_radius = 2.65
-	_crown_low_mesh.height = 3.4
-	_crown_low_mesh.radial_segments = 7
-
-	_crown_mid_mesh = CylinderMesh.new()
-	_crown_mid_mesh.top_radius = 0.35
-	_crown_mid_mesh.bottom_radius = 2.05
-	_crown_mid_mesh.height = 3.2
-	_crown_mid_mesh.radial_segments = 7
-
-	_crown_top_mesh = CylinderMesh.new()
-	_crown_top_mesh.top_radius = 0.06
-	_crown_top_mesh.bottom_radius = 1.25
-	_crown_top_mesh.height = 2.8
-	_crown_top_mesh.radial_segments = 6
-
+	for kind in ["cedar", "leafy", "bush"]:  # Made before the background thread needs them
+		TreeMesh.get_mesh(kind, false)
+		TreeMesh.get_mesh(kind, true)
 	_chunk_radius = int(GraphicsManager.get_spec()["chunk_radius"])
 	GraphicsManager.preset_applied.connect(_on_preset_applied)
 
 	add_child(LandmarkBuilder.build_all(WorldDatabase.landmarks, mats))
-	_build_kanchenjunga_horizon()
 
 
 func set_target(node: Node3D) -> void:
@@ -82,9 +55,6 @@ func force_load_around(world_pos: Vector3, radius: int = 1) -> void:
 func _process(_delta: float) -> void:
 	if _target_node == null or not WorldDatabase.is_loaded:
 		return
-	if _kanchenjunga != null:
-		# Keep majestic Kanchenjunga pinned infinitely on the northern horizon relative to player
-		_kanchenjunga.global_position = Vector3(_target_node.global_position.x, -40.0, _target_node.global_position.z - 1100.0)
 	var cc := WorldDatabase.get_chunk_coords(_target_node.global_position)
 	if cc != _last_chunk:
 		_last_chunk = cc
@@ -228,49 +198,94 @@ func _unload_distant(center: Vector2i) -> void:
 		emit_signal("chunk_unloaded", key)
 
 
+## Mapped trees, plus woods, single trees and bushes on open hillside, clear of roads, houses and landmarks.
 func _build_trees(data: Dictionary, road_segs: Array, graded: Dictionary, density: float) -> Node3D:
-	var trees: Array = data.get("trees", [])
-	if trees.is_empty():
+	if int(graded["res"]) == 0:
 		return null
-	var max_count := mini(trees.size(), maxi(1, int(round(float(trees.size()) * density))))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector2i(int(data.get("cx", 0)), int(data.get("cz", 0))))
+	var plants := {"cedar": [], "leafy": [], "bush": []}
+	for t in data.get("trees", []):
+		if not _is_near_road(float(t[0]), float(t[2]), road_segs):
+			plants["cedar"].append([float(t[0]), float(t[2]), float(t[3])])
 
-	var valid_trees: Array = []
-	for i in range(max_count):
-		var t: Array = trees[i]
-		var tx := float(t[0])
-		var tz := float(t[2])
-		if _is_near_road(tx, tz, road_segs):
-			continue
-		var ty := TerrainBuilder.sample_graded_height(graded, tx, tz, float(t[1]))
-		valid_trees.append([tx, ty, tz, float(t[3])])
-	if valid_trees.is_empty():
-		return null
+	var size_m: float = graded["size_m"]
+	var origin: Vector2 = graded["origin_xz"]
+	var res: int = graded["res"]
+	var road_mask: PackedFloat32Array = graded["road_mask"]
+	var taken := _taken_squares(data, origin, size_m)
+	var steps := int(size_m / TREE_STEP_M)
+	for j in range(steps):
+		for i in range(steps):
+			var x := origin.x + (i + rng.randf()) * TREE_STEP_M
+			var z := origin.y + (j + rng.randf()) * TREE_STEP_M
+			var roll := rng.randf()
+			var kind_roll := rng.randf()
+			var size := rng.randf_range(0.7, 1.25)
+			var u := int((x - origin.x) / size_m * (res - 1) + 0.5)
+			var v := int((z - origin.y) / size_m * (res - 1) + 0.5)
+			var by_road := road_mask[mini(v, res - 1) * res + mini(u, res - 1)]
+			if by_road > 0.55 or taken.has(Vector2i(int((x - origin.x) / 4.0), int((z - origin.y) / 4.0))):
+				continue
+			var woods := TerrainBuilder.woods_at(x, z)
+			if roll < (0.05 + woods * 0.52) * density and by_road < 0.30:
+				plants["leafy" if kind_roll < 0.30 - woods * 0.18 else "cedar"].append([x, z, size])
+			elif roll > 1.0 - 0.16 * density:
+				plants["bush"].append([x, z, size * 1.1])
 
-	var count := valid_trees.size()
 	var holder := Node3D.new()
 	holder.name = "Vegetation"
-
-	var mm_trunk := _make_mm(_trunk_mesh, count)
-	var mm_low := _make_mm(_crown_low_mesh, count)
-	var mm_mid := _make_mm(_crown_mid_mesh, count)
-	var mm_top := _make_mm(_crown_top_mesh, count)
-
-	for i in range(count):
-		var t: Array = valid_trees[i]
-		var pos := Vector3(float(t[0]), float(t[1]), float(t[2]))
-		var sc := float(t[3])
-		var yaw := fmod(absf(pos.x * 0.73 + pos.z * 0.41), TAU)
-		var b_tr := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc))
-		mm_trunk.set_instance_transform(i, Transform3D(b_tr, pos + Vector3(0.0, 2.2 * sc, 0.0)))
-		mm_low.set_instance_transform(i, Transform3D(b_tr, pos + Vector3(0.0, 4.6 * sc, 0.0)))
-		mm_mid.set_instance_transform(i, Transform3D(b_tr, pos + Vector3(0.0, 7.0 * sc, 0.0)))
-		mm_top.set_instance_transform(i, Transform3D(b_tr, pos + Vector3(0.0, 9.2 * sc, 0.0)))
-
-	_attach_mm(holder, mm_trunk, mats.tree_trunk_mat)
-	_attach_mm(holder, mm_low, mats.tree_foliage_dark_mat)
-	_attach_mm(holder, mm_mid, mats.tree_foliage_mat)
-	_attach_mm(holder, mm_top, mats.tree_foliage_dark_mat)
+	for kind in plants:
+		var list: Array = plants[kind]
+		if list.is_empty():
+			continue
+		var near := _make_mm(TreeMesh.get_mesh(kind, false), list.size())
+		var far := _make_mm(TreeMesh.get_mesh(kind, true), list.size())
+		for i in range(list.size()):
+			var t: Array = list[i]
+			var y := TerrainBuilder.sample_graded_height(graded, t[0], t[1])
+			if kind == "bush":  # Low and wide, so on a bank it has to sit deeper
+				y = minf(y, minf(TerrainBuilder.sample_graded_height(graded, t[0] - 0.7, t[1]), TerrainBuilder.sample_graded_height(graded, t[0] + 0.7, t[1])))
+				y = minf(y, minf(TerrainBuilder.sample_graded_height(graded, t[0], t[1] - 0.7), TerrainBuilder.sample_graded_height(graded, t[0], t[1] + 0.7)))
+			var tall := Vector3(1.0, 1.0 + 0.22 * sin(t[0] * 1.7), 1.0) * float(t[2])
+			var at := Transform3D(Basis(Vector3.UP, fmod(absf(t[0] * 7.3 + t[1] * 4.1), TAU)).scaled_local(tall), Vector3(t[0], y - 0.1, t[1]))
+			var shade := 0.84 + 0.32 * fposmod(t[0] * 0.37 + t[1] * 0.73, 1.0)
+			for mm in [near, far]:
+				mm.set_instance_transform(i, at)
+				mm.set_instance_color(i, Color(shade * (0.95 + 0.12 * sin(t[1])), shade, shade * 0.95))
+		_attach_mm(holder, near, 0.0, TREES_NEAR_M)
+		if kind != "bush":  # Too small to see from further away
+			_attach_mm(holder, far, TREES_NEAR_M, 0.0)
 	return holder
+
+
+## The 4 m squares that hold a house or a landmark.
+func _taken_squares(data: Dictionary, origin: Vector2, size_m: float) -> Dictionary:
+	var taken := {}
+	var boxes: Array[Rect2] = []
+	for b in data.get("buildings", []):
+		var ring: Array = b.get("footprint_xz", [])
+		if ring.is_empty():
+			continue
+		var box := Rect2(float(ring[0][0]), float(ring[0][1]), 0.0, 0.0)
+		for p in ring:
+			box = box.expand(Vector2(float(p[0]), float(p[1])))
+		boxes.append(box.grow(2.6))
+	for lm in WorldDatabase.landmarks:
+		var at: Array = lm.get("local_pos", [0.0, 0.0, 0.0])
+		boxes.append(Rect2(float(at[0]) - 20.0, float(at[2]) - 20.0, 40.0, 40.0))
+	for place in WorldDatabase.doors:
+		var way := Rect2(place["door"][0], place["door"][2], 0.0, 0.0).expand(Vector2(place["road"][0], place["road"][2]))
+		boxes.append(way.grow(3.0))
+	var piece := Rect2(origin, Vector2(size_m, size_m))
+	for box in boxes:
+		if not piece.intersects(box):
+			continue
+		var part := piece.intersection(box)
+		for j in range(int((part.position.y - origin.y) / 4.0), int((part.end.y - origin.y) / 4.0) + 1):
+			for i in range(int((part.position.x - origin.x) / 4.0), int((part.end.x - origin.x) / 4.0) + 1):
+				taken[Vector2i(i, j)] = true
+	return taken
 
 
 static func _is_near_road(px: float, pz: float, road_segs: Array) -> bool:
@@ -293,40 +308,20 @@ static func _is_near_road(px: float, pz: float, road_segs: Array) -> bool:
 func _make_mm(mesh: Mesh, count: int) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
 	mm.mesh = mesh
 	mm.instance_count = count
 	return mm
 
 
-func _attach_mm(holder: Node3D, mm: MultiMesh, mat: Material) -> void:
+func _attach_mm(holder: Node3D, mm: MultiMesh, from_m: float, to_m: float) -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.material_override = mat
+	mmi.material_override = mats.leaves_mat
+	mmi.visibility_range_begin = from_m
+	mmi.visibility_range_end = to_m
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(mmi)
-
-
-func _build_kanchenjunga_horizon() -> void:
-	_kanchenjunga = Node3D.new()
-	_kanchenjunga.name = "KanchenjungaRange"
-	var peaks := [
-		[-620.0, 175.0, 280.0],
-		[-380.0, 240.0, 320.0],
-		[-120.0, 315.0, 360.0],  # Main Kangchenjunga massif
-		[160.0, 285.0, 330.0],
-		[410.0, 210.0, 280.0],
-		[650.0, 165.0, 250.0],
-	]
-	for p in peaks:
-		var mi := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 12.0; cm.bottom_radius = float(p[2]); cm.height = float(p[1]); cm.radial_segments = 5
-		mi.mesh = cm
-		mi.position = Vector3(float(p[0]), float(p[1]) * 0.5, 0.0)
-		mi.material_override = mats.snow_peak_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_kanchenjunga.add_child(mi)
-	add_child(_kanchenjunga)
 
 
 func _on_preset_applied(_preset: int) -> void:

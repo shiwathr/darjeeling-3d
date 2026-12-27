@@ -1,0 +1,22 @@
+[
+  {"door":[301.67,46.13,-327.44],"id":"B_1570697902","kind":"hotel","name":"SA Hotel & Restaurant","price":400,"road":[299.51,45.98,-328.07],"yaw":-108.5},
+  {"door":[331.35,23.89,-621.59],"id":"B_1573794038","kind":"hotel","name":"Hotel Sonar Bangla","price":450,"road":[334.31,24.35,-623.33],"yaw":-178.6},
+  {"door":[182.19,19.23,-219.92],"id":"B_348663157","kind":"shop","name":"Rink Mall","price":0,"road":[183.64,19.09,-221.08],"yaw":132.9},
+  {"door":[210.21,-10.68,-668.83],"id":"B_348886920","kind":"shop","name":"Old Supermarket","price":0,"road":[214.54,-10.34,-668.54],"yaw":86.6},
+  {"door":[229.26,-3.14,-531.46],"id":"B_349479799","kind":"shop","name":"New Supermarket","price":0,"road":[229.55,-2.91,-533.24],"yaw":170.8},
+  {"door":[163.03,13.02,-283.85],"id":"B_352746947","kind":"hotel","name":"Bimal Gurung Hotel","price":450,"road":[161.2,12.84,-283.24],"yaw":-74.3},
+  {"door":[220.5,23.97,-294.72],"id":"B_352750851","kind":"cafe","name":"Park Restaurant","price":0,"road":[221.73,24.27,-291.69],"yaw":-30.0},
+  {"door":[215.51,23.87,-286.96],"id":"B_352750852","kind":"cafe","name":"Nathmulls","price":0,"road":[216.9,23.69,-285.81],"yaw":46.8},
+  {"door":[222.55,22.91,-276.15],"id":"B_352750929","kind":"shop","name":"Beach Wood Shops","price":0,"road":[224.6,22.98,-279.61],"yaw":159.9},
+  {"door":[236.61,19.97,-373.81],"id":"B_352754269","kind":"shop","name":"Mini Market","price":0,"road":[238.4,20.07,-373.39],"yaw":80.4},
+  {"door":[207.54,12.52,-368.53],"id":"B_352754270","kind":"cafe","name":"New Dish Restaurant","price":0,"road":[211.08,13.58,-369.42],"yaw":165.7},
+  {"door":[83.26,-1.75,-191.86],"id":"B_352754282","kind":"hotel","name":"Pradhan Hotel","price":350,"road":[79.11,-1.77,-189.37],"yaw":-27.6},
+  {"door":[90.4,3.94,-280.8],"id":"B_352754285","kind":"hotel","name":"Yuma Hotel","price":350,"road":[91.99,3.78,-279.6],"yaw":55.3},
+  {"door":[-210.66,-5.28,195.26],"id":"B_352760950","kind":"hotel","name":"Himachal Hotel","price":400,"road":[-209.87,-5.35,196.96],"yaw":24.5},
+  {"door":[-255.22,-0.45,318.12],"id":"B_357091967","kind":"hotel","name":"Snowview Hotel","price":500,"road":[-258.1,-0.1,319.92],"yaw":-34.6},
+  {"door":[-248.65,166.27,3447.15],"id":"B_538769268","kind":"hotel","name":"Bunk and Trails","price":200,"road":[-265.64,161.39,3448.43],"yaw":-90.3},
+  {"door":[-611.98,171.95,3262.02],"id":"B_538799073","kind":"hotel","name":"Mount Lungta Boutique Hotel","price":600,"road":[-612.81,172.3,3258.97],"yaw":-93.6},
+  {"door":[-1510.41,103.94,2318.83],"id":"B_566729358","kind":"hotel","name":"Wild Thrills Homestay","price":300,"road":[-1509.25,104.35,2323.42],"yaw":2.0},
+  {"door":[-1031.66,155.45,2195.28],"id":"B_570022117","kind":"hotel","name":"Trippers Hostel","price":200,"road":[-1032.76,155.69,2196.73],"yaw":-46.6},
+  {"door":[-1094.63,152.36,2162.55],"id":"B_570022120","kind":"hotel","name":"Begonia Homestay","price":300,"road":[-1097.14,152.83,2165.26],"yaw":25.2}
+]
