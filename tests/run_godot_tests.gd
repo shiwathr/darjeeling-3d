@@ -363,6 +363,42 @@ func _run_all() -> void:
 		_assert(am.get_label() == "Eagle" and av.toggle_sit(), "Eagle Perch/Sit mode toggles cleanly")
 		av.toggle_sit()
 
+		# CameraRig stability: no self-collision snap and UI touches never move/zoom camera
+		world.camera_rig.set_mode(1)  # CHASE
+		world.camera_rig.set_target(v, true)
+		await process_frame
+		var car_cam_dist: float = world.camera_rig.camera.global_position.distance_to(v.global_position)
+		_assert(car_cam_dist >= 3.0, "Chase camera does not snap onto Car collider (dist=%.2f)" % car_cam_dist)
+		world.camera_rig.set_target(av, true)
+		await process_frame
+		var av_cam_dist: float = world.camera_rig.camera.global_position.distance_to(av.global_position)
+		_assert(av_cam_dist >= 2.5, "Chase camera does not snap onto Avatar collider (dist=%.2f)" % av_cam_dist)
+
+		world.hud.set_touch_visible(true)
+		await process_frame
+		var jump_btn: Button = world.hud._btn_jump
+		var jump_center: Vector2 = jump_btn.get_global_rect().get_center()
+		var stick_center: Vector2 = world.hud._touch_avatar_root.get_child(0).get_global_rect().get_center()
+		var yaw_before: float = world.camera_rig._user_yaw_offset
+		var dist_before: float = world.camera_rig.chase_distance
+		var t_stick := InputEventScreenTouch.new(); t_stick.index = 0; t_stick.pressed = true; t_stick.position = stick_center
+		var t_btn := InputEventScreenTouch.new(); t_btn.index = 1; t_btn.pressed = true; t_btn.position = jump_center
+		var d_btn := InputEventScreenDrag.new(); d_btn.index = 1; d_btn.position = jump_center + Vector2(30, 0); d_btn.relative = Vector2(30, 0)
+		world.camera_rig._unhandled_input(t_stick)
+		world.camera_rig._unhandled_input(t_btn)
+		world.camera_rig._unhandled_input(d_btn)
+		_assert(world.camera_rig._touches.is_empty() and is_equal_approx(world.camera_rig._user_yaw_offset, yaw_before) and is_equal_approx(world.camera_rig.chase_distance, dist_before),
+			"Touches/drags on TouchStick and HUD buttons do not orbit or pinch-zoom camera")
+		var t_sky := InputEventScreenTouch.new(); t_sky.index = 2; t_sky.pressed = true; t_sky.position = Vector2(960, 220)
+		var d_sky := InputEventScreenDrag.new(); d_sky.index = 2; d_sky.position = Vector2(1040, 220); d_sky.relative = Vector2(80, 0)
+		var u_sky := InputEventScreenTouch.new(); u_sky.index = 2; u_sky.pressed = false; u_sky.position = Vector2(1040, 220)
+		world.camera_rig._unhandled_input(t_sky)
+		world.camera_rig._unhandled_input(d_sky)
+		_assert(absf(world.camera_rig._user_yaw_offset - yaw_before) > 0.1, "Dragging on open 3D viewport orbits camera cleanly")
+		world.camera_rig._unhandled_input(u_sky)
+		world.camera_rig._user_yaw_offset = 0.0
+		world.camera_rig.set_target(v, true)
+
 		# Customizable on-screen buttons & Key/Joystick remapping persistence (keeping PR #3 TouchStick!)
 		var cm = root.get_node_or_null("ControlsManager")
 		_assert(cm != null, "ControlsManager autoload active")

@@ -34,6 +34,8 @@ var _initialized: bool = false
 
 ## Multi-touch gesture tracking (drag orbit/pan + 2-finger pinch zoom)
 var _touches: Dictionary = {}
+var _touch_starts: Dictionary = {}
+var _drag_active: Dictionary = {}
 var _prev_pinch_dist: float = -1.0
 var _mouse_dragging: bool = false
 
@@ -51,6 +53,7 @@ func _ready() -> void:
 func setup(target_node: Node3D, initial_mode: int = Mode.CHASE) -> void:
 	target = target_node
 	current_mode = clampi(initial_mode, 0, 3)
+	_user_yaw_offset = 0.0
 	if target != null:
 		_smooth_pos = target.global_position + Vector3(0.0, chase_height, -chase_distance)
 		_smooth_look = target.global_position + Vector3(0.0, 1.2, 0.0)
@@ -63,31 +66,39 @@ func set_target(target_node: Node3D, snap: bool = false) -> void:
 	if current_mode == Mode.BIRD_EYE:
 		_bird_pan = Vector3.ZERO
 	if snap and target != null:
+		_user_yaw_offset = 0.0
 		var is_car := target is VehicleBody3D
-		var fwd := target.global_transform.basis.z.normalized()
+		var flat_fwd := _flat_forward(target)
 		var dist := chase_distance if is_car else maxf(3.8, chase_distance * 0.72)
 		var h := chase_height if is_car else 2.2
 		var pivot := target.global_position + Vector3(0.0, 1.5 if is_car else 1.0, 0.0)
-		_smooth_pos = pivot - fwd * dist + Vector3(0.0, h, 0.0)
-		_smooth_look = pivot + fwd * 3.5
+		_smooth_pos = pivot - flat_fwd * dist + Vector3(0.0, h, 0.0)
+		_smooth_look = pivot + flat_fwd * 3.5
 		if camera != null:
 			camera.global_position = _smooth_pos
 			camera.look_at(_smooth_look, Vector3.UP)
 
 
 func cycle_mode() -> int:
-	current_mode = (current_mode + 1) % 4
+	return set_mode((current_mode + 1) % 4)
+
+
+func set_mode(m: int) -> int:
+	current_mode = clampi(m, 0, 3)
+	_user_yaw_offset = 0.0
+	_clear_pointer_state()
 	if current_mode == Mode.BIRD_EYE:
 		_bird_pan = Vector3.ZERO
+	elif current_mode == Mode.CHASE and target != null:
+		var is_car := target is VehicleBody3D
+		var flat_fwd := _flat_forward(target)
+		var dist := chase_distance if is_car else maxf(3.8, chase_distance * 0.72)
+		var h := chase_height if is_car else 2.2
+		var pivot := target.global_position + Vector3(0.0, 1.5 if is_car else 1.0, 0.0)
+		_smooth_pos = pivot - flat_fwd * dist + Vector3(0.0, h, 0.0)
+		_smooth_look = pivot + flat_fwd * 3.5
 	emit_signal("mode_changed", current_mode, get_mode_label())
 	return current_mode
-
-
-func set_mode(m: int) -> void:
-	current_mode = clampi(m, 0, 3)
-	if current_mode == Mode.BIRD_EYE:
-		_bird_pan = Vector3.ZERO
-	emit_signal("mode_changed", current_mode, get_mode_label())
 
 
 func get_mode_label() -> String:
@@ -107,18 +118,62 @@ func adjust_distance(delta_d: float) -> void:
 		chase_distance = clampf(chase_distance + delta_d, min_chase_dist, max_chase_dist)
 
 
+func _clear_pointer_state() -> void:
+	_touches.clear()
+	_touch_starts.clear()
+	_drag_active.clear()
+	_prev_pinch_dist = -1.0
+	_mouse_dragging = false
+
+
+func _is_point_over_ui(pos: Vector2) -> bool:
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return false
+	for child in tree.root.get_children():
+		if _node_blocks_point(child, pos):
+			return true
+	var cur := tree.current_scene
+	if cur != null:
+		for child in cur.get_children():
+			if child is CanvasLayer and _node_blocks_point(child, pos):
+				return true
+	return false
+
+
+func _node_blocks_point(node: Node, pos: Vector2) -> bool:
+	if node is CanvasItem and not (node as CanvasItem).visible:
+		return false
+	if node is TouchStick:
+		var stick := node as TouchStick
+		var r: Rect2 = stick.get_global_rect().grow(TouchStick.GRAB_MARGIN)
+		if r.has_point(pos):
+			return true
+	elif node is Control:
+		var ctrl := node as Control
+		if ctrl.is_visible_in_tree():
+			var interactive: bool = (ctrl is BaseButton) or (ctrl is Slider) or (ctrl is LineEdit) or (ctrl is TextEdit) or (ctrl is MinimapControl) or (ctrl.mouse_filter == Control.MOUSE_FILTER_STOP)
+			if interactive and ctrl.get_global_rect().has_point(pos):
+				return true
+	for ch in node.get_children():
+		if _node_blocks_point(ch, pos):
+			return true
+	return false
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if user_input_blocked:
+	if user_input_blocked or TouchStick.locked:
+		_clear_pointer_state()
 		return
 
-	# Mouse wheel zoom
+	# Mouse wheel zoom & right/middle drag
 	if event is InputEventMouseButton:
 		if event.pressed:
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 				adjust_distance(-0.7)
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				adjust_distance(0.7)
-			elif event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE:
+			elif (event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE) and not _is_point_over_ui(event.position):
 				_mouse_dragging = true
 		else:
 			if event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE:
@@ -127,16 +182,29 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_drag(event.relative)
 
 	# Full Multi-Touch responsiveness (1-finger drag + 2-finger pinch zoom)
+	# Fingers that start on TouchStick or HUD buttons are ignored so driving/walking never moves the camera.
 	elif event is InputEventScreenTouch:
 		if event.pressed:
-			_touches[event.index] = event.position
+			if not _is_point_over_ui(event.position):
+				_touches[event.index] = event.position
+				_touch_starts[event.index] = event.position
+				_drag_active[event.index] = false
 		else:
 			_touches.erase(event.index)
+			_touch_starts.erase(event.index)
+			_drag_active.erase(event.index)
 			if _touches.size() < 2:
 				_prev_pinch_dist = -1.0
 	elif event is InputEventScreenDrag:
+		if not _touches.has(event.index):
+			return
 		_touches[event.index] = event.position
 		if _touches.size() == 1:
+			if not bool(_drag_active.get(event.index, false)):
+				var start_p: Vector2 = _touch_starts.get(event.index, event.position)
+				if event.position.distance_to(start_p) < 6.0:
+					return
+				_drag_active[event.index] = true
 			_handle_drag(event.relative)
 		elif _touches.size() >= 2:
 			var keys := _touches.keys()
@@ -160,6 +228,14 @@ func _handle_drag(rel: Vector2) -> void:
 		_user_yaw_offset -= rel.x * 0.0055
 
 
+static func _flat_forward(node: Node3D) -> Vector3:
+	var f: Vector3 = node.global_transform.basis.z
+	f.y = 0.0
+	if f.length_squared() < 0.0001:
+		return Vector3.FORWARD
+	return f.normalized()
+
+
 func _process(delta: float) -> void:
 	if target == null or camera == null:
 		return
@@ -168,15 +244,17 @@ func _process(delta: float) -> void:
 
 	var is_car := target is VehicleBody3D
 	var fwd := target.global_transform.basis.z.normalized()
+	var flat_fwd := _flat_forward(target)
 	var up := target.global_transform.basis.y.normalized()
 
 	# Right Stick camera control (Game Controller)
-	if GameConfig.gamepad_connected and GameConfig.gamepad_device_id >= 0:
+	if GameConfig.gamepad_connected and GameConfig.gamepad_device_id >= 0 and not user_input_blocked and not TouchStick.locked:
+		var dz: float = maxf(GameConfig.gamepad_deadzone, 0.20)
 		var rs_y := Input.get_joy_axis(GameConfig.gamepad_device_id, JOY_AXIS_RIGHT_Y)
 		var rs_x := Input.get_joy_axis(GameConfig.gamepad_device_id, JOY_AXIS_RIGHT_X)
-		if absf(rs_y) > GameConfig.gamepad_deadzone:
+		if absf(rs_y) > dz:
 			adjust_distance(rs_y * delta * 6.5)
-		if absf(rs_x) > GameConfig.gamepad_deadzone:
+		if absf(rs_x) > dz:
 			if current_mode == Mode.BIRD_EYE:
 				_bird_pan.x += rs_x * delta * bird_height * 0.85
 			else:
@@ -191,17 +269,23 @@ func _process(delta: float) -> void:
 			camera.look_at(eye_pos + fwd * 25.0 - up * 0.5, Vector3.UP if not is_car else up)
 		Mode.CHASE:
 			camera.fov = 66.0
-			_user_yaw_offset = lerpf(_user_yaw_offset, 0.0, clampf(delta * 0.45, 0.0, 1.0))
+			if not _mouse_dragging and _touches.is_empty():
+				_user_yaw_offset = lerpf(_user_yaw_offset, 0.0, clampf(delta * 0.45, 0.0, 1.0))
 			var dist := chase_distance if is_car else maxf(3.8, chase_distance * 0.72)
 			var h := chase_height if is_car else 2.2
-			var orbit_fwd := fwd.rotated(Vector3.UP, _user_yaw_offset)
+			var orbit_fwd := flat_fwd.rotated(Vector3.UP, _user_yaw_offset)
 			var pivot := target.global_position + Vector3(0.0, 1.5 if is_car else 1.0, 0.0)
 			var desired := pivot - orbit_fwd * dist + Vector3(0.0, h, 0.0)
 			var space := get_world_3d().direct_space_state
-			var q := PhysicsRayQueryParameters3D.create(pivot, desired, 1 | 2 | 4)
-			var hit := space.intersect_ray(q)
-			if not hit.is_empty():
-				desired = (hit["position"] as Vector3).lerp(pivot, 0.16)
+			if space != null:
+				var q := PhysicsRayQueryParameters3D.create(pivot, desired, 1 | 2)
+				q.hit_from_inside = false
+				q.hit_back_faces = false
+				if target is CollisionObject3D:
+					q.exclude = [(target as CollisionObject3D).get_rid()]
+				var hit := space.intersect_ray(q)
+				if not hit.is_empty():
+					desired = (hit["position"] as Vector3).lerp(pivot, 0.16)
 			_smooth_pos = _smooth_pos.lerp(desired, clampf(delta * 7.5, 0.0, 1.0))
 			_smooth_look = _smooth_look.lerp(pivot + orbit_fwd * 3.5, clampf(delta * 10.0, 0.0, 1.0))
 			camera.global_position = _smooth_pos
