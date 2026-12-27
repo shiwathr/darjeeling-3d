@@ -10,6 +10,9 @@ const PEDESTRIAN_OFFSET_M := 0.14
 const GUARDRAIL_POST_H := 0.72
 const GUARDRAIL_BOT_H := 0.44
 const GUARDRAIL_TOP_H := 0.64
+## Too small to see from far away, so phones skip them there. Measured to the middle of a 250 m piece.
+const SMALL_PARTS := ["LaneMarkings", "EdgeMarkings", "Guardrails", "GuardrailPosts", "StreetLampPoles", "StreetLampBulbs"]
+const SMALL_PARTS_FAR_M := 380.0
 
 
 static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, graded_grid: Dictionary = {}, drivable_segs: Array = []) -> Node3D:
@@ -452,6 +455,8 @@ static func _commit_mesh(parent: Node3D, label: String, st: SurfaceTool, mat: Ma
 	mi.name = label
 	mi.mesh = st.commit()
 	mi.material_override = mat
+	if GameConfig.is_phone and label in SMALL_PARTS:
+		mi.visibility_range_end = SMALL_PARTS_FAR_M
 	if not cast_shadows:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)

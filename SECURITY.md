@@ -1,21 +1,7 @@
-# Security Policy
+# Security
 
-## Supported Versions
+**Supported version:** the latest version on the website and the newest Android app.
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+**Report a problem:** please don't post it publicly. Open the **Security** tab of this repository on GitHub and choose **Report a vulnerability**.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
-
-## Reporting a Vulnerability
-
-Use this section to tell people how to report a vulnerability.
-
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+**Reply time:** we try to answer within 7 days.

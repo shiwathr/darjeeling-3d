@@ -12,6 +12,9 @@ signal track_changed(title: String, subtitle: String)
 
 const SAVE_PATH := "user://darjeeling_bgm.json"
 const CUSTOM_DIR := "user://nepali_bgm"
+const SHARED_DIR := "user://shared_songs"
+const SHARED_LIST := SHARED_DIR + "/list.json"
+const SHARED_LIST_URL := "https://firestore.googleapis.com/v1/projects/triple-element-86t0w/databases/darjeeling-3d-db/documents:runQuery"
 const SAMPLE_RATE := 22050
 
 enum RepeatMode { ALL = 0, ONE = 1, OFF = 2 }
@@ -67,6 +70,8 @@ var shuffle: bool = false
 var repeat_mode: int = RepeatMode.ALL
 var auto_play: bool = true
 var last_error: String = ""
+## YouTube only plays inside a web page, so the app leaves those songs out of its list.
+var plays_youtube: bool = OS.has_feature("web") or DisplayServer.get_name() == "headless"
 
 var _tracks: Array[Dictionary] = []
 var _shared_tracks: Array[Dictionary] = []
@@ -82,6 +87,8 @@ var _shared_known_sig: String = ""
 var _web_pos: float = 0.0
 var _web_dur: float = 0.0
 var _pending_autoplay: bool = false
+var _loading_id: String = ""
+var _downloads: Dictionary = {}
 var _player: AudioStreamPlayer
 var _last_track_id: String = "darjeeling_dawn"
 var _rng := RandomNumberGenerator.new()
@@ -106,6 +113,7 @@ func _ready() -> void:
 			_sync_web_tracks()
 		else:
 			_scan_custom_dir()
+			_fetch_shared_list()
 
 		if auto_play:
 			# On web, browsers block audio until first user interaction; remember intent.
@@ -244,6 +252,7 @@ func play_track(index: int, announce: bool = true) -> void:
 	if _tracks.is_empty():
 		return
 	_pending_autoplay = false
+	_loading_id = ""
 	last_error = ""
 	_current_index = posmod(index, _tracks.size())
 	var tr: Dictionary = _tracks[_current_index]
@@ -278,9 +287,9 @@ func play_track(index: int, announce: bool = true) -> void:
 			_is_playing = true
 			_is_paused = false
 		elif stype == "gdrive" or stype == "url":
-			_play_native_remote_track(_last_track_id, stype, sref, announce)
+			_play_native_remote_track(_last_track_id, stype, sref)
 		else:
-			last_error = "YouTube tracks play in the hosted Web version. Use a Google Drive MP3 link for PC/Android."
+			last_error = "YouTube songs only play on the website."
 			_is_playing = false
 			_is_paused = false
 	else:
@@ -311,7 +320,7 @@ func play_track(index: int, announce: bool = true) -> void:
 
 func toggle_play_pause() -> void:
 	_pending_autoplay = false
-	if _tracks.is_empty():
+	if _tracks.is_empty() or _loading_id != "":
 		return
 	var tr := get_current_track()
 	var src: String = String(tr.get("source", ""))
@@ -344,6 +353,7 @@ func toggle_play_pause() -> void:
 
 func stop() -> void:
 	_pending_autoplay = false
+	_loading_id = ""
 	if DisplayServer.get_name() != "headless":
 		if _player != null:
 			_player.stream_paused = false
@@ -469,48 +479,129 @@ func _apply_player_volume() -> void:
 	_player.volume_db = -80.0 if eff <= 0.001 else linear_to_db(eff * 0.65)
 
 
-func _play_native_remote_track(track_id: String, stype: String, sref: String, _announce: bool) -> void:
-	DirAccess.make_dir_recursive_absolute(CUSTOM_DIR)
-	var safe_id: String = track_id.replace("/", "_").replace(":", "_")
-	var cache_path: String = "%s/cache_%s.mp3" % [CUSTOM_DIR, safe_id]
-	if FileAccess.file_exists(cache_path):
-		var cached_stream := _load_native_audio(cache_path)
-		if cached_stream != null and _player != null:
-			_player.stream = cached_stream
-			_apply_player_volume()
-			_player.play(0.0)
-			_is_playing = true
-			_is_paused = false
-			return
-	var url: String = sref if stype == "url" else ("https://drive.usercontent.google.com/download?id=%s&export=download" % sref.uri_encode())
-	var http := HTTPRequest.new()
-	http.download_file = cache_path
-	add_child(http)
-	var err_req: Error = http.request(url)
-	if err_req != OK:
-		http.queue_free()
-		last_error = "Could not download Drive audio (%d)." % int(err_req)
-		_is_playing = false
-		emit_signal("state_changed")
-		return
+## Android and Windows: a shared song is downloaded once, checked, kept, and then played from the device.
+func _play_native_remote_track(track_id: String, stype: String, sref: String) -> void:
 	_is_playing = false
 	_is_paused = false
+	var base: String = SHARED_DIR + "/" + track_id.validate_filename()
+	for ext in ["mp3", "ogg", "wav"]:
+		var kept := _load_native_audio(base + "." + ext)
+		if kept != null:
+			_start_native(kept)
+			return
+	_loading_id = track_id
+	last_error = "Loading the song…"
+	if _downloads.has(track_id):
+		return
+	DirAccess.make_dir_recursive_absolute(SHARED_DIR)
+	var url: String = sref if stype == "url" else ("https://drive.usercontent.google.com/download?id=%s&export=download" % sref.uri_encode())
+	var http := HTTPRequest.new()
+	http.use_threads = true
+	http.timeout = 120.0
+	http.body_size_limit = 40 * 1024 * 1024
+	http.download_file = base + ".part"
+	add_child(http)
+	_downloads[track_id] = true
 	http.request_completed.connect(func(res: int, code: int, _hdrs: PackedStringArray, _body: PackedByteArray):
 		http.queue_free()
-		if res == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 400 and FileAccess.file_exists(cache_path):
-			if _last_track_id == track_id:
-				var st_stream := _load_native_audio(cache_path)
-				if st_stream != null and _player != null:
-					_player.stream = st_stream
-					_apply_player_volume()
-					_player.play(0.0)
-					_is_playing = true
-					_is_paused = false
-					emit_signal("state_changed")
-					return
-		last_error = "Google Drive song could not load (HTTP %d). Ensure sharing is 'Anyone with the link'." % code
-		emit_signal("state_changed")
+		_on_song_downloaded(track_id, base, res == HTTPRequest.RESULT_SUCCESS and code == 200)
 	)
+	if http.request(url) != OK:
+		http.queue_free()
+		_on_song_downloaded.call_deferred(track_id, base, false)
+
+
+func _on_song_downloaded(track_id: String, base: String, arrived: bool) -> void:
+	_downloads.erase(track_id)
+	var part: String = base + ".part"
+	var stream: AudioStream = null
+	if arrived and FileAccess.file_exists(part):
+		var f := FileAccess.open(part, FileAccess.READ)
+		var ext := audio_type(f.get_buffer(12))
+		f.close()
+		if ext != "":
+			DirAccess.rename_absolute(part, base + "." + ext)
+			stream = _load_native_audio(base + "." + ext)
+	if FileAccess.file_exists(part):
+		DirAccess.remove_absolute(part)
+	if _loading_id != track_id:
+		return  # Another song was chosen, or the music was stopped, while this one loaded
+	_loading_id = ""
+	if stream != null:
+		last_error = ""
+		_start_native(stream)
+	else:
+		next_track()
+		last_error = "That song could not load. Check the internet, or that the file is an MP3 shared with 'Anyone with the link'."
+	emit_signal("state_changed")
+
+
+func _start_native(stream: AudioStream) -> void:
+	if _player == null:
+		return
+	_player.stream = stream
+	_player.stream_paused = false
+	_apply_player_volume()
+	_player.play(0.0)
+	_is_playing = true
+	_is_paused = false
+
+
+## What the first bytes of a file say it is. Google Drive can answer with a web page instead of the song.
+static func audio_type(head: PackedByteArray) -> String:
+	if head.size() < 12:
+		return ""
+	if head.slice(0, 3).get_string_from_ascii() == "ID3" or (head[0] == 0xFF and head[1] & 0xE6 == 0xE2):
+		return "mp3"
+	if head.slice(0, 4).get_string_from_ascii() == "OggS":
+		return "ogg"
+	if head.slice(0, 4).get_string_from_ascii() == "RIFF" and head.slice(8, 12).get_string_from_ascii() == "WAVE":
+		return "wav"
+	return ""
+
+
+## The web page hands over the admin's list. The app has no page, so it reads the same public list itself.
+func _fetch_shared_list() -> void:
+	if FileAccess.file_exists(SHARED_LIST):
+		_use_shared_list(FileAccess.get_file_as_string(SHARED_LIST))
+	var http := HTTPRequest.new()
+	http.use_threads = true
+	http.timeout = 20.0
+	http.body_size_limit = 1024 * 1024
+	add_child(http)
+	http.request_completed.connect(func(res: int, code: int, _hdrs: PackedStringArray, body: PackedByteArray):
+		http.queue_free()
+		if res == HTTPRequest.RESULT_SUCCESS and code == 200 and _use_shared_list(body.get_string_from_utf8()):
+			DirAccess.make_dir_recursive_absolute(SHARED_DIR)
+			var f := FileAccess.open(SHARED_LIST, FileAccess.WRITE)
+			if f != null:
+				f.store_buffer(body)
+	)
+	var ask := {"structuredQuery": {"from": [{"collectionId": "bgm_tracks"}], "limit": 100, "where": {"fieldFilter": {
+		"field": {"fieldPath": "active"}, "op": "EQUAL", "value": {"booleanValue": true}}}}}
+	if http.request(SHARED_LIST_URL, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(ask)) != OK:
+		http.queue_free()
+
+
+func _use_shared_list(answer: String) -> bool:
+	var rows: Variant = JSON.parse_string(answer)
+	if not (rows is Array):
+		return false
+	var list: Array[Dictionary] = []
+	for row in rows:
+		if not (row is Dictionary and row.has("document")):
+			continue
+		var fields: Dictionary = row["document"].get("fields", {})
+		var song := {"active": true, "made": String(fields.get("createdAt", {}).get("timestampValue", ""))}
+		for key in ["id", "title", "artist", "sourceType", "sourceRef"]:
+			song[key] = String(fields.get(key, {}).get("stringValue", ""))
+		if song["id"] != "" and song["sourceRef"] != "":
+			list.append(song)
+	list.sort_custom(func(a, b): return a["made"] < b["made"])
+	_shared_tracks = list
+	_rebuild_track_list()
+	emit_signal("tracks_changed")
+	return true
 
 
 func _rebuild_track_list() -> void:
@@ -524,6 +615,8 @@ func _rebuild_track_list() -> void:
 			if not bool(sd.get("active", true)):
 				continue
 			var stype: String = String(sd.get("sourceType", "youtube"))
+			if stype == "youtube" and not plays_youtube:
+				continue
 			var sref: String = String(sd.get("sourceRef", ""))
 			seen_refs[sref] = true
 			var badge: String = "YouTube" if stype == "youtube" else ("Google Drive" if stype == "gdrive" else "Audio URL")

@@ -35,3 +35,4 @@ Thumbs.db
 .idea/
 *.blend1
 *.blend2
+builds/android/*.keystore

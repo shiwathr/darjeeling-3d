@@ -12,6 +12,11 @@ var _target_node: Node3D
 var _last_chunk: Vector2i = Vector2i(-9999, -9999)
 var _chunk_radius: int = 3
 var _pending_queue: Array[Vector2i] = []
+## The piece being built on a background thread, so the picture doesn't freeze meanwhile
+var _threaded: bool = not OS.has_feature("web")
+var _task: int = -1
+var _task_piece: Vector2i
+var _task_node: Node3D
 
 var _trunk_mesh: CylinderMesh
 var _crown_low_mesh: CylinderMesh
@@ -86,11 +91,60 @@ func _process(_delta: float) -> void:
 		_refresh_queue(cc)
 		_unload_distant(cc)
 
-	var loaded_this_frame := 0
-	while not _pending_queue.is_empty() and loaded_this_frame < 2:
-		var next_cc: Vector2i = _pending_queue.pop_front()
-		if _load_chunk(next_cc):
-			loaded_this_frame += 1
+	# Never leave the player without ground
+	if not _loaded_chunks.has(WorldDatabase.get_chunk_key(cc.x, cc.y)):
+		_load_chunk(cc)
+
+	if not _threaded:
+		while not _pending_queue.is_empty():
+			if _load_chunk(_pending_queue.pop_front()):
+				break
+		return
+	if _task >= 0:
+		if WorkerThreadPool.is_task_completed(_task):
+			_finish_task()
+		return
+	while not _pending_queue.is_empty():
+		var next: Vector2i = _pending_queue.pop_front()
+		if not _loaded_chunks.has(WorldDatabase.get_chunk_key(next.x, next.y)):
+			_task_piece = next
+			var density := float(GraphicsManager.get_spec()["vegetation_density"])
+			_task = WorkerThreadPool.add_task(func() -> void: _task_node = _build_piece(next, density))
+			break
+
+
+func _exit_tree() -> void:
+	if _task >= 0:
+		_wait_for_task()
+		_task = -1
+		if _task_node != null:
+			_task_node.free()
+
+
+## The background thread hands work to the graphics and physics servers, which only the main thread serves.
+## Simply waiting would stop both threads for good, so keep serving them until the piece is done.
+func _wait_for_task() -> void:
+	var space := get_world_3d().space
+	while not WorkerThreadPool.is_task_completed(_task):
+		RenderingServer.force_sync()
+		PhysicsServer3D.space_is_active(space)
+		OS.delay_usec(200)
+	WorkerThreadPool.wait_for_task_completion(_task)
+
+
+## Puts the piece from the background thread into the town, waiting for it if needed.
+func _finish_task() -> void:
+	_wait_for_task()
+	_task = -1
+	var node := _task_node
+	_task_node = null
+	if node == null:
+		return
+	var far := maxi(absi(_task_piece.x - _last_chunk.x), absi(_task_piece.y - _last_chunk.y)) > _chunk_radius + 1
+	if far or _loaded_chunks.has(WorldDatabase.get_chunk_key(_task_piece.x, _task_piece.y)):
+		node.free()  # The player has moved on
+	else:
+		_add_piece(_task_piece, node)
 
 
 func _refresh_queue(center: Vector2i) -> void:
@@ -112,9 +166,33 @@ func _load_chunk(cc: Vector2i) -> bool:
 	var key := WorldDatabase.get_chunk_key(cc.x, cc.y)
 	if _loaded_chunks.has(key) or not WorldDatabase.has_chunk(cc.x, cc.y):
 		return false
+	var node: Node3D
+	if _task >= 0 and _task_piece == cc:
+		_wait_for_task()
+		_task = -1
+		node = _task_node
+		_task_node = null
+	else:
+		node = _build_piece(cc, float(GraphicsManager.get_spec()["vegetation_density"]))
+	if node == null:
+		return false
+	_add_piece(cc, node)
+	return true
+
+
+func _add_piece(cc: Vector2i, node: Node3D) -> void:
+	var key := WorldDatabase.get_chunk_key(cc.x, cc.y)
+	add_child(node)
+	_loaded_chunks[key] = node
+	emit_signal("chunk_loaded", key)
+
+
+## Also runs on a background thread: it must not touch anything that is already in the scene.
+func _build_piece(cc: Vector2i, density: float) -> Node3D:
+	var key := WorldDatabase.get_chunk_key(cc.x, cc.y)
 	var data := WorldDatabase.load_chunk_data(cc.x, cc.y)
 	if data.is_empty():
-		return false
+		return null
 
 	var road_segs := WorldDatabase.collect_road_segments_for_chunk(cc.x, cc.y, 28.0)
 	var drivable_segs := road_segs.filter(func(seg: Dictionary) -> bool: return seg["drivable"])
@@ -125,14 +203,11 @@ func _load_chunk(cc: Vector2i) -> bool:
 	chunk_node.add_child(graded["node"])
 	chunk_node.add_child(RoadBuilder.build_chunk_roads(data, mats, graded, drivable_segs))
 	chunk_node.add_child(BuildingBuilder.build_chunk_buildings(data, mats, drivable_segs))
-	var trees_node := _build_trees(data, road_segs, graded)
+	var trees_node := _build_trees(data, road_segs, graded, density)
 	if trees_node != null:
 		chunk_node.add_child(trees_node)
 
-	add_child(chunk_node)
-	_loaded_chunks[key] = chunk_node
-	emit_signal("chunk_loaded", key)
-	return true
+	return chunk_node
 
 
 func _unload_distant(center: Vector2i) -> void:
@@ -153,11 +228,10 @@ func _unload_distant(center: Vector2i) -> void:
 		emit_signal("chunk_unloaded", key)
 
 
-func _build_trees(data: Dictionary, road_segs: Array = [], graded: Dictionary = {}) -> Node3D:
+func _build_trees(data: Dictionary, road_segs: Array, graded: Dictionary, density: float) -> Node3D:
 	var trees: Array = data.get("trees", [])
 	if trees.is_empty():
 		return null
-	var density := float(GraphicsManager.get_spec()["vegetation_density"])
 	var max_count := mini(trees.size(), maxi(1, int(round(float(trees.size()) * density))))
 
 	var valid_trees: Array = []

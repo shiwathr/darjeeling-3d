@@ -6,6 +6,14 @@ extends Node
 ##    eagle screech & wing flap, flares, camera shutter, temple bell, mountain birds.
 ## 3) Voice Over: Web Speech API on hosted Web builds + soft speaker-pitched cadence on native.
 
+const RATE := 22050
+const SOUND_SEC := {"bell": 2.6, "shutter": 0.16, "punch": 0.18, "birds": 2.4, "eagle_distant": 0.75}
+const BEDS := {"wind": 1.0 / 0.17, "rain": 2.0, "crickets": 1.6}  # Loop lengths in seconds
+
+var _sounds: Dictionary = {}
+var _making: Dictionary = {}
+var _bed_players: Dictionary = {}
+
 var _engine_player: AudioStreamPlayer
 var _engine_pb: AudioStreamGeneratorPlayback
 var _engine_phase: float = 0.0
@@ -26,11 +34,6 @@ var _wind_level: float = 0.22
 var _night_level: float = 0.0
 var _fog_level: float = 0.25
 var _elev_m: float = 2050.0
-var _wind_lp_l: float = 0.0
-var _wind_lp_r: float = 0.0
-var _gust_phase: float = 0.0
-var _cricket_phase: float = 0.0
-var _cricket_env_t: float = 0.0
 var _ambience_timer: float = 4.5
 
 var _audio_active: bool = false
@@ -129,7 +132,11 @@ func _play_vo_cadence(who: String) -> void:
 		base_f = 285.0
 	elif "karan" in w or "devendra" in w or "police" in w:
 		base_f = 155.0
-	var rate: int = 22050
+	_play_made("voice:%d" % int(base_f), _make_voice.bind(base_f), -4.0)
+
+
+static func _make_voice(base_f: float) -> PackedByteArray:
+	var rate: int = RATE
 	var seconds: float = 0.42
 	var total: int = int(seconds * rate)
 	var bytes := PackedByteArray()
@@ -140,8 +147,8 @@ func _play_vo_cadence(who: String) -> void:
 		var env2: float = sin(clampf((t - 0.21) / 0.19, 0.0, 1.0) * PI) if t >= 0.21 else 0.0
 		var f: float = base_f if t < 0.20 else base_f * 1.12
 		var sig: float = (sin(t * TAU * f) * 0.6 + sin(t * TAU * f * 2.0) * 0.25) * (env1 * 0.22 + env2 * 0.20)
-		bytes.encode_s16(i * 2, int(clampf(sig * GameConfig.master_volume, -1.0, 1.0) * 14000.0))
-	_play_wav_bytes(bytes, rate, -4.0)
+		bytes.encode_s16(i * 2, int(clampf(sig, -1.0, 1.0) * 14000.0))
+	return bytes
 
 
 ## Plays avatar- and action-specific procedural SFX ("man"|"dog"|"cat"|"eagle"|"car", action).
@@ -152,18 +159,21 @@ func play_character_sound(kind_name: String, action: String) -> void:
 	if not _audio_active:
 		return
 
-	var rate: int = 22050
+	var vol_db: float = {"footstep": -9.0, "climb": -6.0}.get(a, -5.0 if k == "eagle" and a == "flap" else -3.0)
+	_play_made(last_char_sfx, _make_character_sound.bind(k, a), vol_db)
+
+
+static func _make_character_sound(k: String, a: String) -> PackedByteArray:
+	var rng := RandomNumberGenerator.new()
+	var rate: int = RATE
 	var seconds: float = 0.22
-	var vol_db: float = -3.0
 
 	if a == "footstep":
 		seconds = 0.09
-		vol_db = -9.0
 	elif a == "jump":
 		seconds = 0.18
 	elif a == "climb":
 		seconds = 0.16
-		vol_db = -6.0
 	elif k == "dog" and a in ["bark", "skill", "fire"]:
 		seconds = 0.42
 	elif k == "cat" and a in ["meow", "skill", "fire"]:
@@ -172,7 +182,6 @@ func play_character_sound(kind_name: String, action: String) -> void:
 		seconds = 0.56
 	elif k == "eagle" and a == "flap":
 		seconds = 0.24
-		vol_db = -5.0
 	elif a in ["fire", "flare", "skill"]:
 		seconds = 0.30
 
@@ -184,13 +193,13 @@ func play_character_sound(kind_name: String, action: String) -> void:
 		var s: float = 0.0
 		if a == "footstep":
 			var thump: float = sin(t * TAU * (95.0 if k == "man" else 135.0)) * exp(-t * 42.0) * 0.45
-			var grit: float = _rng.randf_range(-1.0, 1.0) * exp(-t * 55.0) * 0.28
+			var grit: float = rng.randf_range(-1.0, 1.0) * exp(-t * 55.0) * 0.28
 			s = thump + grit
 		elif a == "jump":
 			var f_j: float = (180.0 if k == "man" else (260.0 if k == "dog" else 340.0)) + t * 420.0
-			s = sin(t * TAU * f_j) * exp(-t * 14.0) * 0.32 + _rng.randf_range(-1.0, 1.0) * exp(-t * 28.0) * 0.12
+			s = sin(t * TAU * f_j) * exp(-t * 14.0) * 0.32 + rng.randf_range(-1.0, 1.0) * exp(-t * 28.0) * 0.12
 		elif a == "climb":
-			s = _rng.randf_range(-1.0, 1.0) * sin(clampf(t / seconds, 0.0, 1.0) * PI) * 0.22 + sin(t * TAU * 150.0) * exp(-t * 18.0) * 0.20
+			s = rng.randf_range(-1.0, 1.0) * sin(clampf(t / seconds, 0.0, 1.0) * PI) * 0.22 + sin(t * TAU * 150.0) * exp(-t * 18.0) * 0.20
 		elif k == "dog" and a in ["bark", "skill", "fire"]:
 			# Two punchy throat-formant barks: "woof! woof!"
 			var b1: float = exp(-t * 18.0) if t < 0.16 else 0.0
@@ -198,7 +207,7 @@ func play_character_sound(kind_name: String, action: String) -> void:
 			var bt: float = t if t < 0.16 else (t - 0.19)
 			var f_bark: float = 280.0 - bt * 720.0
 			var tone: float = sin(t * TAU * maxf(130.0, f_bark)) * 0.65 + sin(t * TAU * maxf(260.0, f_bark * 2.1)) * 0.28
-			var rasp: float = _rng.randf_range(-1.0, 1.0) * 0.18
+			var rasp: float = rng.randf_range(-1.0, 1.0) * 0.18
 			s = (tone + rasp) * (b1 + b2) * 0.48
 		elif k == "cat" and a in ["meow", "skill", "fire"]:
 			# Expressive rising-then-falling cat meow
@@ -214,24 +223,28 @@ func play_character_sound(kind_name: String, action: String) -> void:
 			s = (sin(t * TAU * f_e) * 0.72 + sin(t * TAU * f_e * 1.5) * 0.22) * env_e * 0.32
 		elif k == "eagle" and a == "flap":
 			var env_f: float = sin(clampf(t / seconds, 0.0, 1.0) * PI)
-			s = (_rng.randf_range(-1.0, 1.0) * 0.32 + sin(t * TAU * 88.0) * 0.22) * env_f
+			s = (rng.randf_range(-1.0, 1.0) * 0.32 + sin(t * TAU * 88.0) * 0.22) * env_f
 		else:
 			# Car flare / Man signal flare / generic skill whoosh
 			var env_fl: float = exp(-t * 8.5)
-			s = (_rng.randf_range(-1.0, 1.0) * 0.35 + sin(t * TAU * (780.0 - t * 1400.0)) * 0.30) * env_fl
-		bytes.encode_s16(i * 2, int(clampf(s * GameConfig.master_volume, -1.0, 1.0) * 16000.0))
-	_play_wav_bytes(bytes, rate, vol_db)
+			s = (rng.randf_range(-1.0, 1.0) * 0.35 + sin(t * TAU * (780.0 - t * 1400.0)) * 0.30) * env_fl
+		bytes.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 16000.0))
+	return bytes
 
 
-## Plays a short generated atmospheric sound: "bell", "shutter", "birds", or "eagle_distant".
+## Plays a short generated atmospheric sound: "bell", "shutter", "punch", "birds", or "eagle_distant".
 func play_sound(id: String, vol_db: float = -2.0) -> void:
 	if not _audio_active:
 		return
-	var rate: int = 22050
-	var durations := {"bell": 2.6, "shutter": 0.16, "birds": 2.4, "eagle_distant": 0.75}
-	if not durations.has(id):
+	if not SOUND_SEC.has(id):
 		return
-	var seconds: float = float(durations[id])
+	_play_made(id, _make_sound.bind(id), vol_db)
+
+
+static func _make_sound(id: String) -> PackedByteArray:
+	var rng := RandomNumberGenerator.new()
+	var rate: int = RATE
+	var seconds: float = SOUND_SEC[id]
 	var bytes := PackedByteArray()
 	bytes.resize(int(seconds * rate) * 2)
 	for i in range(int(seconds * rate)):
@@ -241,7 +254,9 @@ func play_sound(id: String, vol_db: float = -2.0) -> void:
 			"bell":
 				s = (sin(t * TAU * 392.0) * 0.5 + sin(t * TAU * 784.0 * 1.19) * 0.28 + sin(t * TAU * 1568.0) * 0.12) * exp(-t * 1.9)
 			"shutter":
-				s = randf_range(-1.0, 1.0) * (exp(-t * 90.0) + 0.7 * exp(-absf(t - 0.09) * 160.0))
+				s = rng.randf_range(-1.0, 1.0) * (exp(-t * 90.0) + 0.7 * exp(-absf(t - 0.09) * 160.0))
+			"punch":
+				s = (sin(TAU * (150.0 * t - 280.0 * t * t)) * 0.9 + rng.randf_range(-0.4, 0.4) * exp(-t * 70.0)) * exp(-t * 24.0)
 			"birds":
 				var c := fmod(t, 0.24)
 				var on := (t < 0.72 or (t > 1.3 and t < 1.78)) and c < 0.11
@@ -249,21 +264,132 @@ func play_sound(id: String, vol_db: float = -2.0) -> void:
 			"eagle_distant":
 				var ue := clampf(t / seconds, 0.0, 1.0)
 				s = sin(t * TAU * (2150.0 - ue * 620.0)) * sin(ue * PI) * exp(-ue * 1.4) * 0.22
-		bytes.encode_s16(i * 2, int(clampf(s * GameConfig.master_volume, -1.0, 1.0) * 15000.0))
-	_play_wav_bytes(bytes, rate, vol_db)
+		bytes.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 15000.0))
+	return bytes
 
 
-func _play_wav_bytes(bytes: PackedByteArray, rate: int, vol_db: float) -> void:
+## Every sound is made once, away from the main thread so the picture never stops for it, and then kept.
+func _play_made(key: String, make: Callable, vol_db: float) -> void:
+	if _sounds.has(key):
+		_play_kept(key, vol_db)
+	elif OS.has_feature("web"):
+		_keep(key, make.call())
+		_play_kept(key, vol_db)
+	elif not _making.has(key):
+		_making[key] = WorkerThreadPool.add_task(func(): _made.call_deferred(key, make.call(), vol_db))
+
+
+func _made(key: String, bytes: PackedByteArray, vol_db: float) -> void:
+	WorkerThreadPool.wait_for_task_completion(_making[key])
+	_making.erase(key)
+	_keep(key, bytes)
+	if BEDS.has(key):
+		_start_bed(key)
+	else:
+		_play_kept(key, vol_db)
+
+
+func _exit_tree() -> void:
+	for key in _making:
+		WorkerThreadPool.wait_for_task_completion(_making[key])
+	_making.clear()
+
+
+func _keep(key: String, bytes: PackedByteArray) -> void:
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
+	wav.mix_rate = RATE
+	wav.stereo = BEDS.has(key)
 	wav.data = bytes
+	if BEDS.has(key):
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_end = bytes.size() / 4
+	_sounds[key] = wav
+
+
+func _play_kept(key: String, vol_db: float) -> void:
 	var player := AudioStreamPlayer.new()
-	player.stream = wav
-	player.volume_db = vol_db
+	player.stream = _sounds[key]
+	player.volume_db = vol_db + linear_to_db(maxf(0.0001, GameConfig.master_volume))
 	add_child(player)
 	player.finished.connect(player.queue_free)
 	player.play()
+
+
+## Wind, rain and crickets are short loops. Playing a loop costs a phone almost nothing.
+func _start_bed(key: String) -> void:
+	var player := AudioStreamPlayer.new()
+	player.stream = _sounds[key]
+	player.volume_db = -80.0
+	add_child(player)
+	player.play()
+	_bed_players[key] = player
+
+
+static func _make_bed(key: String) -> PackedByteArray:
+	var rng := RandomNumberGenerator.new()
+	var total: int = int(BEDS[key] * RATE)
+	var blend: int = 0 if key == "crickets" else RATE / 4
+	var left := PackedFloat32Array()
+	var right := PackedFloat32Array()
+	left.resize(total + blend)
+	right.resize(total + blend)
+	var low_l := 0.0
+	var low_r := 0.0
+	var phase := 0.0
+	for i in range(total + blend):
+		if key == "crickets":
+			var t := float(i) / RATE
+			if t < 0.48 and fmod(t, 0.12) < 0.05:
+				phase = fmod(phase + 4200.0 / RATE, 1.0)
+				left[i] = sin(phase * TAU) * 0.8
+				right[i] = sin(phase * TAU)
+			continue
+		var noise_l := rng.randf_range(-1.0, 1.0)
+		var noise_r := rng.randf_range(-1.0, 1.0)
+		low_l = lerpf(low_l, noise_l, 0.075)
+		low_r = lerpf(low_r, noise_r, 0.075)
+		if key == "wind":
+			var gust := 0.72 + 0.28 * sin(float(i) / total * TAU)
+			left[i] = low_l * gust * 2.0
+			right[i] = low_r * gust * 2.0
+		else:
+			left[i] = noise_l * 0.55 + low_l * 0.45
+			right[i] = noise_r * 0.55 + low_r * 0.45
+	var bytes := PackedByteArray()
+	bytes.resize(total * 4)
+	for i in range(total):
+		var l := left[i]
+		var r := right[i]
+		if i < blend:  # What comes after the end fades into the start, so the loop has no click
+			var w := float(i) / blend
+			l = l * sqrt(w) + left[total + i] * sqrt(1.0 - w)
+			r = r * sqrt(w) + right[total + i] * sqrt(1.0 - w)
+		bytes.encode_s16(i * 4, int(clampf(l, -1.0, 1.0) * 32000.0))
+		bytes.encode_s16(i * 4 + 2, int(clampf(r, -1.0, 1.0) * 32000.0))
+	return bytes
+
+
+func _update_beds() -> void:
+	var loud := {
+		"wind": (_wind_level * 0.12 + _snow_level * 0.10) * 0.5,
+		"rain": 0.08 * _rain_level,
+		"crickets": 0.024 * _night_level,
+	}
+	for key in loud:
+		if not _bed_players.has(key):
+			if loud[key] > 0.001 and not _making.has(key):
+				if OS.has_feature("web"):
+					_keep(key, _make_bed(key))
+					_start_bed(key)
+				else:
+					_making[key] = WorkerThreadPool.add_task(func(): _made.call_deferred(key, _make_bed(key), 0.0))
+			continue
+		var player: AudioStreamPlayer = _bed_players[key]
+		player.volume_db = linear_to_db(maxf(0.0001, loud[key] * GameConfig.master_volume)) - 10.0
+		player.stream_paused = loud[key] <= 0.001
+		if key == "wind":
+			player.pitch_scale = 0.75 if _fog_level > 0.5 else 1.0
 
 
 func _process(delta: float) -> void:
@@ -271,7 +397,7 @@ func _process(delta: float) -> void:
 		return
 
 	# Smoothly gate engine audio when exiting vehicle
-	var target_mix: float = 1.0 if _in_vehicle else 0.0
+	var target_mix: float = 1.0 if _in_vehicle and not get_tree().paused else 0.0
 	_engine_mix = lerpf(_engine_mix, target_mix, clampf(delta * 5.0, 0.0, 1.0))
 
 	# Periodic subtle Himalayan atmospheric cues (birds, distant temple bell, high-altitude eagle)
@@ -288,10 +414,17 @@ func _process(delta: float) -> void:
 		elif _night_level < 0.2 and _rng.randf() < 0.25:
 			play_sound("bell", -14.0)
 
+	_update_beds()
+
 	var vol := clampf(GameConfig.master_volume, 0.0, 1.0)
 	var rate := 22050.0
 	var base_freq := 52.0 + _target_rpm_norm * 135.0
 	var frames := _engine_pb.get_frames_available()
+	if _engine_mix < 0.01 and not _horn_active and not _siren_active:
+		var quiet := PackedVector2Array()
+		quiet.resize(frames)
+		_engine_pb.push_buffer(quiet)
+		return
 	for _i in range(frames):
 		_engine_phase = fmod(_engine_phase + base_freq / rate, 1.0)
 		var engine_sig := (sin(_engine_phase * TAU) * 0.55 + sin(_engine_phase * TAU * 2.0) * 0.28 + sin(_engine_phase * TAU * 3.0) * 0.12) * 0.15 * _engine_mix
@@ -308,31 +441,5 @@ func _process(delta: float) -> void:
 			_siren_phase = fmod(_siren_phase + (620.0 if _siren_time < 0.7 else 470.0) / rate, 1.0)
 			siren_sig = sin(_siren_phase * TAU) * 0.07
 
-		# Stereo Himalayan mountain wind (filtered pink-ish noise + slow gust swell)
-		_gust_phase = fmod(_gust_phase + 0.17 / rate, 1.0)
-		var gust := 0.72 + 0.28 * sin(_gust_phase * TAU)
-		var wn_l := _rng.randf() * 2.0 - 1.0
-		var wn_r := _rng.randf() * 2.0 - 1.0
-		var lp_alpha := 0.045 if _fog_level > 0.5 else 0.075
-		_wind_lp_l = lerpf(_wind_lp_l, wn_l, lp_alpha)
-		_wind_lp_r = lerpf(_wind_lp_r, wn_r, lp_alpha)
-		var wind_gain := (_wind_level * 0.12 + _snow_level * 0.10) * gust
-
-		# Rain patter (gentle stereo white + low-mid body)
-		var rain_l := 0.0
-		var rain_r := 0.0
-		if _rain_level > 0.01:
-			rain_l = (wn_l * 0.55 + _wind_lp_l * 0.45) * 0.08 * _rain_level
-			rain_r = (wn_r * 0.55 + _wind_lp_r * 0.45) * 0.08 * _rain_level
-
-		# Himalayan night crickets
-		var cricket_sig := 0.0
-		if _night_level > 0.05:
-			_cricket_env_t = fmod(_cricket_env_t + 1.0 / rate, 1.6)
-			if _cricket_env_t < 0.48 and fmod(_cricket_env_t, 0.12) < 0.05:
-				_cricket_phase = fmod(_cricket_phase + 4200.0 / rate, 1.0)
-				cricket_sig = sin(_cricket_phase * TAU) * 0.024 * _night_level
-
-		var left := clampf((engine_sig + horn_sig + siren_sig + _wind_lp_l * wind_gain + rain_l + cricket_sig * 0.8) * vol, -0.85, 0.85)
-		var right := clampf((engine_sig + horn_sig + siren_sig + _wind_lp_r * wind_gain + rain_r + cricket_sig * 1.1) * vol, -0.85, 0.85)
-		_engine_pb.push_frame(Vector2(left, right))
+		var both := clampf((engine_sig + horn_sig + siren_sig) * vol, -0.85, 0.85)
+		_engine_pb.push_frame(Vector2(both, both))

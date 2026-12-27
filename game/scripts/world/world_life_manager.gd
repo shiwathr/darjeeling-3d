@@ -14,6 +14,7 @@ var _last_pos: Vector3 = Vector3.ZERO
 
 ## People keep to the edge of the road
 const WALK_OFFSET_M := 2.5
+const DOWN_SEC := 4.0
 
 const JACKET_COLORS := [
 	Color(0.78, 0.22, 0.20),
@@ -40,6 +41,23 @@ func count_people_within(pos: Vector3, radius: float) -> int:
 		if p["node"].global_position.distance_to(pos) < radius:
 			n += 1
 	return n
+
+
+## Knocks down the nearest person within an arm's reach in front. They get up again and walk on.
+func knock_down(from: Vector3, fwd: Vector3) -> bool:
+	var best: Dictionary = {}
+	var best_m := 2.6
+	for p in _people:
+		var to: Vector3 = p["node"].global_position - from
+		if absf(to.y) < 1.6 and to.length() < best_m and to.normalized().dot(fwd) > 0.35 and float(p.get("down", 0.0)) <= 0.0:
+			best = p
+			best_m = to.length()
+	if best.is_empty():
+		return false
+	best["down"] = DOWN_SEC
+	var n: Node3D = best["node"]
+	n.rotation.y = atan2(-fwd.x, -fwd.z)
+	return true
 
 
 func get_entity_counts() -> Dictionary:
@@ -73,6 +91,11 @@ func _process(delta: float) -> void:
 		var p := _people[i]
 		var n: Node3D = p["node"]
 		var spd: float = float(p["speed"]) * night_slow
+		if float(p.get("down", 0.0)) > 0.0:
+			p["down"] = float(p["down"]) - delta
+			var gone: float = DOWN_SEC - float(p["down"])
+			n.get_child(0).rotation.x = -PI * 0.5 * clampf(minf(gone / 0.25, float(p["down"]) / 0.6), 0.0, 1.0)
+			continue
 		var away := n.global_position - ppos
 		if away.length() < 5.0 and player_speed > 2.5:
 			# Jump clear of a car or a running player

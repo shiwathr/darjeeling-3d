@@ -13,9 +13,16 @@ var has_destination: bool = false
 var police_positions: Array = []
 var own_car_pos: Vector3 = Vector3.INF
 
+## The large map that opens over the whole screen. It is dragged and zoomed instead of following the player.
+var full: bool = false
+var look_at_xz: Vector2 = Vector2.ZERO
+var _fingers: Dictionary = {}
+static var _bounds: Rect2  # Around every road
+
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(212, 212)
+	if not full:
+		custom_minimum_size = Vector2(212, 212)
 	clip_contents = true
 
 
@@ -38,25 +45,80 @@ func zoom_in() -> void:
 
 
 func zoom_out() -> void:
-	zoom_m = minf(1900.0, zoom_m * 1.38)
+	zoom_m = minf(3600.0 if full else 1900.0, zoom_m * 1.38)
+	queue_redraw()
+
+
+## Copies what the corner map knows and centres on the player.
+func open_from(small: MinimapControl) -> void:
+	for key in ["player_pos", "player_yaw_rad", "route_points", "destination_xz", "has_destination", "police_positions", "own_car_pos"]:
+		set(key, small.get(key))
+	_fingers.clear()
+	zoom_m = 700.0
+	show_player()
+
+
+func show_player() -> void:
+	look_at_xz = Vector2(player_pos.x, player_pos.z)
+	queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not full:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_fingers[event.index] = event.position
+		else:
+			_fingers.erase(event.index)
+	elif event is InputEventScreenDrag and _fingers.has(event.index):
+		if _fingers.size() == 1:
+			_drag(event.relative)
+		elif _fingers.size() == 2:
+			var ids := _fingers.keys()
+			var before: float = _fingers[ids[0]].distance_to(_fingers[ids[1]])
+			_fingers[event.index] = event.position
+			var after: float = _fingers[ids[0]].distance_to(_fingers[ids[1]])
+			zoom_m = clampf(zoom_m * before / maxf(after, 1.0), 140.0, 3600.0)
+			queue_redraw()
+		_fingers[event.index] = event.position
+	elif event is InputEventMouse and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			_drag(event.relative)
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_in()
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_out()
+
+
+func _drag(by: Vector2) -> void:
+	if _bounds.size == Vector2.ZERO:
+		for rd in WorldDatabase.minimap_roads:
+			for p in rd.get("pts", []):
+				var at := Vector2(float(p[0]), float(p[1]))
+				_bounds = Rect2(at, Vector2.ONE) if _bounds.size == Vector2.ZERO else _bounds.expand(at)
+	look_at_xz = (look_at_xz - by * zoom_m / (minf(size.x, size.y) * 0.5)).clamp(_bounds.position, _bounds.end)
 	queue_redraw()
 
 
 func _world_to_map(wx: float, wz: float, center: Vector2, scale: float) -> Vector2:
-	return center + Vector2((wx - player_pos.x) * scale, (wz - player_pos.z) * scale)
+	var mid := look_at_xz if full else Vector2(player_pos.x, player_pos.z)
+	return center + Vector2((wx - mid.x) * scale, (wz - mid.y) * scale)
 
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
-	draw_rect(r, Color(0.05, 0.09, 0.12, 0.90), true)
+	draw_rect(r, Color(0.05, 0.09, 0.12, 1.0 if full else 0.90), true)
 	draw_rect(r, Color(0.86, 0.72, 0.36, 0.90), false, 2.0)
 
 	var center := size * 0.5
 	var scale := (minf(size.x, size.y) * 0.5) / zoom_m
-	var px := player_pos.x
-	var pz := player_pos.z
+	var px := look_at_xz.x if full else player_pos.x
+	var pz := look_at_xz.y if full else player_pos.z
+	var reach_x := zoom_m * 1.4 * maxf(1.0, size.x / size.y)
+	var me := _world_to_map(player_pos.x, player_pos.z, center, scale)
 	var font := ThemeDB.fallback_font
-	var text_px := 13 if GameConfig.is_phone else 11
+	var text_px := (16 if full else 13) if GameConfig.is_phone else (15 if full else 11)
 
 	# 1. Draw real Darjeeling OSM road segments
 	var labeled_roads: Array = []
@@ -83,7 +145,7 @@ func _draw() -> void:
 		for p in pts:
 			var wx := float(p[0])
 			var wz := float(p[1])
-			if absf(wx - px) < zoom_m * 1.4 and absf(wz - pz) < zoom_m * 1.4:
+			if absf(wx - px) < reach_x and absf(wz - pz) < zoom_m * 1.4:
 				any_near = true
 			line.append(_world_to_map(wx, wz, center, scale))
 		if any_near and line.size() >= 2:
@@ -103,7 +165,7 @@ func _draw() -> void:
 		draw_polyline(rline, Color(0.20, 0.98, 0.52, 0.98), 3.2, false)
 
 	# 3. Draw real OSM place markers & decluttered place names (priority: Tier 1 > Tier 2 > Roads > Tier 3)
-	var used_boxes: Array[Rect2] = [Rect2(center - Vector2(12, 12), Vector2(24, 24))]  # Keep the player arrow clear
+	var used_boxes: Array[Rect2] = [Rect2(me - Vector2(12, 12), Vector2(24, 24))]  # Keep the player arrow clear
 	var place_src: Array = WorldDatabase.places if not WorldDatabase.places.is_empty() else WorldDatabase.landmarks
 	for pl in place_src:
 		var tier := int(pl.get("tier", 1))
@@ -118,7 +180,7 @@ func _draw() -> void:
 		var dot_r := 3.4 if tier == 1 else (2.4 if tier == 2 else 1.7)
 		draw_circle(mp, dot_r, dot_col)
 
-		if tier == 3 and zoom_m > 280.0 or tier == 2 and zoom_m > 600.0:
+		if tier == 3 and zoom_m > 280.0 or tier == 2 and zoom_m > (1300.0 if full else 600.0):
 			continue
 		var lbl_txt := String(pl.get("name", "")).strip_edges()
 		if lbl_txt == "":
@@ -135,13 +197,13 @@ func _draw() -> void:
 			if ub.intersects(box):
 				overlaps = true
 				break
-		if not overlaps and used_boxes.size() < 5:
+		if not overlaps and used_boxes.size() < (45 if full else 5):
 			used_boxes.append(box)
 			_draw_name(font, Vector2(box.position.x, mp.y + text_px * 0.35), lbl_txt, text_px, Color(1.0, 0.94, 0.68) if tier == 1 else (Color(0.76, 1.0, 0.88) if tier == 2 else Color(0.94, 0.88, 0.82)))
 
 	# Draw decluttered major road names on minimap
 	for rl in labeled_roads:
-		if used_boxes.size() >= 7:
+		if used_boxes.size() >= (60 if full else 7):
 			break
 		var rtxt := String(rl["name"])
 		var rpos: Vector2 = rl["pos"]
@@ -173,16 +235,21 @@ func _draw() -> void:
 	# 5. Player direction arrow
 	var dir := Vector2(sin(player_yaw_rad), cos(player_yaw_rad)).normalized()
 	var perp := Vector2(-dir.y, dir.x)
+	var big := 1.8 if full else 1.0
 	var tri := PackedVector2Array([
-		center + dir * 9.0,
-		center - dir * 6.0 + perp * 5.5,
-		center - dir * 6.0 - perp * 5.5,
+		me + dir * 9.0 * big,
+		me - dir * 6.0 * big + perp * 5.5 * big,
+		me - dir * 6.0 * big - perp * 5.5 * big,
 	])
 	draw_colored_polygon(tri, Color(0.20, 0.78, 1.0, 1.0))
 
 	# 6. Compass N badge & scale readout
 	draw_string(font, Vector2(center.x - 4, 13), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.92, 0.56))
-	draw_string(font, Vector2(6, size.y - 5), "%d m" % int(round(zoom_m * 2.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.84, 0.90, 0.92, 0.82))
+	if GameConfig.is_phone and not full:
+		draw_rect(Rect2(0, size.y - 26, size.x, 26), Color(0.03, 0.06, 0.09, 0.92))
+		draw_string(font, Vector2(0, size.y - 8), "Open map", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(1, 0.92, 0.56))
+		return
+	draw_string(font, Vector2(6, size.y - 5), "%d m" % int(round(zoom_m * 2.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11 if not full else 14, Color(0.84, 0.90, 0.92, 0.82))
 
 
 func _draw_name(font: Font, at: Vector2, text: String, px: int, color: Color) -> void:

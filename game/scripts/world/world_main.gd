@@ -227,6 +227,7 @@ func _ready() -> void:
 	)
 	hud.avatar_selected.connect(func(kind: int): avatar_mgr.switch_to(kind))
 	hud.skill_pressed.connect(func(): avatar_mgr.trigger_active_skill())
+	hud.punch_pressed.connect(_punch)
 	hud.car_fire_pressed.connect(_trigger_car_flare)
 	hud.custom_action_triggered.connect(func(aid: String, pressed: bool):
 		if pressed and aid == "avatar_cycle":
@@ -244,8 +245,7 @@ func _ready() -> void:
 	hud.taxi_pressed.connect(_start_taxi)
 	hud.resume_pressed.connect(_toggle_pause)
 	hud.save_pressed.connect(func():
-		var active := avatar_mgr.get_active_node()
-		SaveManager.save_drive_state(active.global_position, rad_to_deg(active.global_rotation.y) - 180.0, vehicle.current_road_name, camera_rig.current_mode)
+		_save_place()
 		editor.save_edits()
 		hud.show_toast("Saved")
 	)
@@ -376,15 +376,15 @@ func _set_atmosphere(time_preset: int, weather_preset: int) -> void:
 		vehicle.toggle_headlights()
 
 
-const SLOW_FPS := 22.0
+const LEAST_SCALE := 0.5
 const FPS_WINDOW_SEC := 5.0
 var _fps_time: float = -FPS_WINDOW_SEC  # Ignore the first seconds while the world loads
 var _fps_frames: int = 0
 
 
-## Steps graphics down on devices that can't keep up, unless the player picked a level themselves.
+## Makes the picture simpler on devices that can't keep up. A level the player picked stays, only less sharp.
 func _watch_frame_rate(delta: float) -> void:
-	if _paused or bool(SaveManager.data["graphics_chosen"]) or DisplayServer.get_name() == "headless":
+	if _paused or DisplayServer.get_name() == "headless":
 		return
 	_fps_time += delta
 	if _fps_time < 0.0:
@@ -395,12 +395,12 @@ func _watch_frame_rate(delta: float) -> void:
 	var fps := _fps_frames / _fps_time
 	_fps_time = 0.0
 	_fps_frames = 0
-	if fps >= SLOW_FPS:
+	if fps >= GraphicsManager.slow_fps():
 		return
-	if GameConfig.graphics_preset > GameConfig.GraphicsPreset.LOW:
+	if GameConfig.graphics_preset > GameConfig.GraphicsPreset.LOW and not bool(SaveManager.data["graphics_chosen"]):
 		GraphicsManager.apply_preset((GameConfig.graphics_preset - 1) as GameConfig.GraphicsPreset, env_ctrl.sun, camera_rig.camera)
-	elif get_viewport().scaling_3d_scale > 0.6:
-		get_viewport().scaling_3d_scale = 0.6
+	elif get_viewport().scaling_3d_scale > LEAST_SCALE:
+		get_viewport().scaling_3d_scale = maxf(LEAST_SCALE, get_viewport().scaling_3d_scale - 0.1)
 
 
 func _toggle_bird_eye() -> void:
@@ -494,7 +494,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				avatar_mgr.avatar.trigger_fire()
 
 	if event.is_action_pressed("pause"):
-		_toggle_pause()
+		if hud.is_map_open():
+			hud.close_map()
+		else:
+			_toggle_pause()
 	elif event.is_action_pressed("camera_switch"):
 		camera_rig.cycle_mode()
 	elif event.is_action_pressed("headlights"):
@@ -578,6 +581,41 @@ func _reset_to_nearest_road() -> void:
 	else:
 		active.global_position = rp + Vector3(0.0, 12.0 if avatar_mgr.current_type == AvatarManager.AvatarType.EAGLE else 1.1, 0.0)
 	hud.show_toast("Reset to %s" % (String(nr["road_name"]) if bool(nr.get("found", false)) else "start"))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:  # Android's back button or swipe
+		if hud == null or hud.close_top_window():
+			return
+		var ev := InputEventAction.new()
+		ev.action = "pause"
+		ev.pressed = true
+		Input.parse_input_event(ev)
+	elif what == NOTIFICATION_APPLICATION_PAUSED and hud != null:  # A phone call, or another app on top
+		hud.let_go()
+		if GameConfig.current_mode == GameConfig.GameMode.FREE_DRIVE:
+			_save_place()  # Android may close the game while it is out of sight
+		if not get_tree().paused:
+			_toggle_pause()
+
+
+func _punch() -> void:
+	var av := avatar_mgr.avatar
+	if not av.punch():
+		return
+	var at := av.global_position
+	if not life_mgr.knock_down(at, av.global_transform.basis.z):
+		return
+	AudioManager.play_sound("punch")
+	GameConfig.trigger_rumble(0.3, 0.5, 0.1)
+	# The person who was hit doesn't count as a witness
+	if police != null and life_mgr.count_people_within(at, StoryManager.WITNESS_RADIUS_M) > 1:
+		police.add_star("Someone saw you hit them!")
+
+
+func _save_place() -> void:
+	var active := avatar_mgr.get_active_node()
+	SaveManager.save_drive_state(active.global_position, rad_to_deg(active.global_rotation.y) - 180.0, vehicle.current_road_name, camera_rig.current_mode)
 
 
 func _toggle_pause() -> void:

@@ -402,6 +402,14 @@ func _run_all() -> void:
 		# Voice Over, Character Sounds & Atmosphere Ambience checks
 		var aud = root.get_node_or_null("AudioManager")
 		_assert(aud != null, "AudioManager autoload active")
+		for bed in aud.BEDS:
+			var made: PackedByteArray = aud._make_bed(bed)
+			var step: int = 0
+			var loud: int = 0
+			for i in range(0, made.size() - 4, 4):
+				step = maxi(step, absi(made.decode_s16(i + 4) - made.decode_s16(i)))
+				loud = maxi(loud, absi(made.decode_s16(i)))
+			_assert(loud > 3000 and absi(made.decode_s16(0) - made.decode_s16(made.size() - 4)) <= step, "The %s loop can be heard and joins without a click" % bed)
 		am.switch_to(0)
 		_assert(bool(aud._in_vehicle), "AudioManager enables engine mix when in Car")
 		am.switch_to(2)
@@ -562,6 +570,21 @@ func _run_all() -> void:
 			"Admin removed shared BGM tracks cleanly")
 		om_node.is_owner = saved_owner
 
+		# The app reads the shared list itself and leaves YouTube songs out
+		var answer := []
+		for song in [["b", "Later", "gdrive", "2026-01-02T00:00:00Z"], ["a", "First", "url", "2026-01-01T00:00:00Z"], ["c", "Video", "youtube", "2026-01-03T00:00:00Z"]]:
+			answer.append({"document": {"fields": {"id": {"stringValue": song[0]}, "title": {"stringValue": song[1]}, "sourceType": {"stringValue": song[2]},
+				"sourceRef": {"stringValue": "ref_" + song[0]}, "createdAt": {"timestampValue": song[3]}}}})
+		bgm.plays_youtube = false
+		var read_ok: bool = bgm._use_shared_list(JSON.stringify(answer))
+		var names: Array = bgm.get_tracks().filter(func(t): return t["source"] == "shared" and not t["featured"]).map(func(t): return t["title"])
+		_assert(read_ok and names == ["First", "Later"], "The app lists the admin's songs in order, without YouTube %s" % [names])
+		_assert(not bgm._use_shared_list("<html>"), "A broken answer keeps the old list")
+		bgm.plays_youtube = true
+		bgm._use_shared_list("[]")
+		_assert(bgm.audio_type("ID3aaaaaaaaaa".to_ascii_buffer()) == "mp3" and bgm.audio_type("<!DOCTYPE html>".to_ascii_buffer()) == "",
+			"A web page is not mistaken for a song")
+
 		bgm_embedded.queue_free()
 		await process_frame
 
@@ -626,6 +649,19 @@ func _check_taxi_game(world) -> void:
 	save.data["total_fare_inr"] = 1000
 	_assert(save.buy_paint(1) and save.owns_paint(1) and save.get_wallet_inr() == 700, "Buying a livery unlocks it and takes the money")
 	_assert(not save.buy_paint(1) and save.get_wallet_inr() == 700, "An owned livery isn't charged twice")
+
+	# A piece needed at once while the background thread is still building it
+	var st = world.streamer
+	st.force_load_around(trips.stop_pos("batasia") if trips.stop_pos("batasia") != Vector3.ZERO else Vector3(900, 0, 900), 0)
+	st.force_load_around(st._target_node.global_position, 1)
+	for i in range(3):
+		st._last_chunk = Vector2i(-9999, -9999)
+		st._process(0.0)
+		if st._task >= 0:
+			var piece: Vector2i = st._task_piece
+			st._load_chunk(piece)
+			_assert(st._task < 0 and st._loaded_chunks.has("%d_%d" % [piece.x, piece.y]), "A half-built map piece can be finished at once")
+			break
 
 	# Roads must be visible and solid from above
 	var station: Vector3 = trips.stop_pos("station")
@@ -748,6 +784,9 @@ func _check_story() -> void:
 	_assert(s.is_on_foot() and av.global_position.distance_to(v.global_position) < 3.0, "Getting out puts you beside the car")
 
 	await _check_touch(world)
+	await _check_phone_signals(world)
+	await _check_quality(world)
+	_check_simple_controls(world)
 
 	# Taking someone else's car
 	s.enter_free_roam()
@@ -876,7 +915,15 @@ func _check_phone_layout(cfg) -> void:
 	var view := Rect2(Vector2.ZERO, root.get_visible_rect().size)
 	var point: float = view.size.y / 342.0
 	var bad: Array = []
-	for screen in ["car", "walk", "eagle", "menu", "choice"]:
+	var was_simple: bool = cfg.simple_controls
+	for screen in ["car", "walk", "eagle", "menu", "choice", "map", "simple"]:
+		cfg.simple_controls = screen == "simple"
+		if screen == "map":
+			hud.hide_trip_result()
+			hud.open_map()
+		elif screen == "simple":
+			hud.close_map()
+			hud._vehicle = load("res://scripts/vehicles/vehicle_base.gd").new()
 		hud._is_car_mode = screen == "car"
 		hud._is_eagle_mode = screen == "eagle"
 		hud.set_touch_visible(true)
@@ -885,7 +932,7 @@ func _check_phone_layout(cfg) -> void:
 			hud.show_choice({"ask": ["Question?", "Question?"], "options": [{"label": "One"}, {"label": "Two"}]})
 		await process_frame
 		await process_frame
-		var top: Node = hud._pause_panel if screen == "menu" else (hud._result_panel if screen == "choice" else hud)
+		var top: Node = hud._pause_panel if screen == "menu" else (hud._result_panel if screen == "choice" else (hud._map_window if screen == "map" else hud))
 		var list: Array = []
 		_visible_buttons(top, list)
 		if list.size() < 2:
@@ -901,6 +948,11 @@ func _check_phone_layout(cfg) -> void:
 			for j in range(i):
 				if b.grow(-1.0).intersects(list[j].get_global_rect()):
 					bad.append("%s: %s covers %s" % [screen, list[i].text, list[j].text])
+		if screen == "simple":
+			_assert(list.size() == 3, "Simple controls show one button for playing, with Camera and Menu %s" % [list.map(func(b): return b.text)])
+	hud._vehicle.free()
+	hud._vehicle = null
+	cfg.simple_controls = was_simple
 	_assert(bad.is_empty(), "Phone buttons are large, on the screen and never overlap %s" % [bad])
 	hud.queue_free()
 	cfg.is_phone = was_phone
@@ -932,12 +984,35 @@ func _check_touch(world) -> void:
 	drag.index = 0
 	drag.position = c - Vector2(0, 90)
 	root.push_input(drag, true)
-	_assert(av.touch_move.y > 0.95 and absf(av.touch_move.x) < 0.05, "Pushing the joystick up walks forward")
+	_assert(av.touch_stick.y > 0.95 and absf(av.touch_stick.x) < 0.05, "Pushing the joystick up walks forward")
 	drag.position = c + Vector2(0, 90)
 	root.push_input(drag, true)
-	_assert(av.touch_move.y < -0.95, "Pulling the joystick down steps back")
+	_assert(av.touch_stick.y < -0.95, "Pulling the joystick down walks towards the camera")
 	_touch(0, c, false)
-	_assert(av.touch_move == Vector2.ZERO, "Letting go of the joystick stops the walk")
+	_assert(av.touch_stick == Vector2.ZERO, "Letting go of the joystick stops the walk")
+
+	# Turning on foot: a tap changes nothing, and holding sideways faces that way without spinning
+	for i in range(30):
+		await physics_frame
+	var stood: Transform3D = av.global_transform
+	var yaw: float = av.rotation.y
+	_touch(0, c + Vector2(70, 0), true)
+	for i in range(4):
+		await physics_frame
+	_touch(0, c, false)
+	await physics_frame
+	_assert(absf(angle_difference(yaw, av.rotation.y)) < 0.02, "A tap on the joystick does not turn the person")
+	_touch(0, c + Vector2(70, 0), true)
+	var turned := 0.0
+	for i in range(120):
+		yaw = av.rotation.y
+		await physics_frame
+		turned += angle_difference(yaw, av.rotation.y)
+	_touch(0, c, false)
+	_assert(turned < -1.2 and turned > -3.4, "Holding the joystick right for two seconds turns right without spinning (%.0f degrees)" % rad_to_deg(turned))
+	av.global_transform = stood  # Back beside the car
+	av.velocity = Vector3.ZERO
+	await physics_frame
 
 	world.story.press_action()
 	await process_frame
@@ -964,6 +1039,110 @@ func _check_touch(world) -> void:
 	world.story.press_action()
 	_assert(world.story.is_on_foot() and v.touch_throttle == 0.0, "Getting out lets go of GAS")
 	_touch(0, g, false)
+
+
+## What Android tells the game: the back button, and a call or another app taking over the screen.
+func _check_phone_signals(world) -> void:
+	var hud = world.hud
+	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	await process_frame
+	_assert(paused and hud._pause_panel.visible, "The back button opens the Menu")
+	hud._bgm_panel.visible = true
+	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	await process_frame
+	_assert(paused and not hud._bgm_panel.visible, "The back button closes the window on top first")
+	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	await process_frame
+	_assert(not paused and not hud._pause_panel.visible, "The back button closes the Menu again")
+
+	hud._is_car_mode = true
+	for id in ["throttle", "horn", "steer_left"]:
+		hud._dispatch_custom_action(id, true)
+	world.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	await process_frame
+	var v = hud._vehicle
+	_assert(paused and v.touch_throttle == 0.0 and v.touch_steer == 0.0 and not root.get_node("AudioManager")._horn_active, "A phone call pauses the game and lets go of the pedals and horn")
+	world.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	world.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	await process_frame
+	_assert(paused and hud._pause_panel.visible, "After the call, and after a second one, the Menu is still open")
+	world._toggle_pause()
+	hud._is_car_mode = false
+	_assert(not paused, "Resume goes on with the game after a call")
+
+
+## One joystick, one button that changes with the situation, and the large map. Starts on foot beside the car.
+func _check_simple_controls(world) -> void:
+	var hud = world.hud
+	var cfg = root.get_node("GameConfig")
+	var av = world.avatar_mgr.avatar
+	var v = world.vehicle
+	cfg.is_phone = true
+	cfg.simple_controls = true
+	var said: Array = []
+	for prompt in ["", "TALK\nMother [E]", "NEXT\n[E]"]:
+		hud.set_action(prompt)
+		hud._update_main_btn()
+		said.append(hud._main_btn.text)
+	_assert(said == ["PUNCH", "TALK\nMother", "NEXT"], "The one button says what it does now %s" % [said])
+	hud.set_action("")
+	hud._is_car_mode = true
+	hud._update_main_btn()
+	_assert(hud._main_btn.text == "HORN", "In the car the one button is the horn")
+	hud._drive_with_stick(Vector2(0, 1))
+	_assert(v.touch_throttle == 1.0 and v.touch_brake == 0.0, "Joystick up is gas")
+	hud._drive_with_stick(Vector2(0.6, -0.8))
+	_assert(v.touch_throttle == 0.0 and v.touch_brake == 1.0 and v.touch_steer < 0.0, "Joystick down and right brakes and steers right")
+	hud._drive_with_stick(Vector2.ZERO)
+	_assert(v.touch_throttle == 0.0 and v.touch_brake == 0.0 and v.touch_steer == 0.0, "Letting go of the joystick lets go of the car")
+	hud._is_car_mode = false
+
+	var person: Dictionary = {"node": world.life_mgr._make_person_mesh(), "speed": 1.0, "phase": 0.0, "path": PackedVector3Array([Vector3.ZERO]), "path_i": 0}
+	world.life_mgr.add_child(person["node"])
+	world.life_mgr._people.append(person)
+	person["node"].global_position = av.global_position + av.global_transform.basis.z * 1.5
+	world._punch()
+	_assert(float(person.get("down", 0.0)) > 0.0, "A punch knocks down the person in front")
+	world.life_mgr._people.erase(person)
+	person["node"].queue_free()
+	world.police.reset()
+
+	hud.open_map()
+	_assert(paused and hud.is_map_open(), "The map opens over the whole screen and the game waits")
+	var mid: Vector2 = hud._big_map.look_at_xz
+	var from: Vector2 = hud._big_map.get_global_rect().get_center()
+	_touch(0, from, true)
+	var slide := InputEventScreenDrag.new()
+	slide.position = from - Vector2(100, 0)
+	slide.relative = Vector2(-100, 0)
+	root.push_input(slide, true)
+	_touch(0, slide.position, false)
+	_assert(hud._big_map.look_at_xz.x > mid.x, "Dragging moves the map")
+	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	_assert(not paused and not hud.is_map_open(), "The back button closes the map and the game goes on")
+	cfg.is_phone = false
+	hud._update_main_btn()
+
+
+## Low, Medium and High really change what they say, as they would on Android.
+func _check_quality(world) -> void:
+	var gm = root.get_node("GraphicsManager")
+	var cfg = root.get_node("GameConfig")
+	var was: int = cfg.graphics_preset
+	var was_fps := Engine.max_fps
+	gm.on_android = true
+	var seen: Array = []
+	for q in 3:
+		gm.apply_preset(q, world.env_ctrl.sun, world.camera_rig.camera)
+		seen.append([Engine.max_fps, cfg.crowd_count, cfg.traffic_density, world.streamer._chunk_radius, world.env_ctrl.sun.shadow_enabled])
+		await process_frame
+	_assert(seen == [[30, 10, 3, 2, false], [45, 20, 4, 3, true], [60, 30, 6, 4, true]], "Low, Medium and High set frame rate, people, cars, map distance and shadows %s" % [seen])
+	gm.on_android = false
+	Engine.max_fps = was_fps
+	gm.apply_preset(was, world.env_ctrl.sun, world.camera_rig.camera)
 
 
 func _check_story_data(story_data, cfg, expected: int) -> void:

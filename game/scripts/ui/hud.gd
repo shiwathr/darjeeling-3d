@@ -31,6 +31,7 @@ signal car_fire_pressed
 signal next_trip_pressed
 signal restart_trip_pressed
 signal action_pressed
+signal punch_pressed
 signal choice_made(option: int)
 signal switch_pressed
 
@@ -127,6 +128,15 @@ var _result_btns: Array[Button] = []
 var _result_actions: Array = []
 var _story_hidden: Array[Control] = []  # Special skills, which an ordinary person does not have
 var _action_btn: Button
+var _main_btn: Button  # Simple controls: the only button for playing
+var _main_kind: String = ""
+var _main_held: bool = false
+var _prompt: String = ""
+var _map_window: Control
+var _big_map: MinimapControl
+var _map_paused_game: bool = false
+var _btn_more: Button
+var _btn_move: Button
 var _switch_btn: Button
 var _title_card: Label
 var _flash: ColorRect
@@ -312,8 +322,9 @@ func set_story_layout() -> void:
 
 ## The get in / get out button. An empty text hides it.
 func set_action(text: String) -> void:
-	_action_btn.text = GameConfig.without_keys(text)
-	_action_btn.visible = text != ""
+	_prompt = GameConfig.without_keys(text)
+	_action_btn.text = _prompt
+	_action_btn.visible = text != "" and not _simple()
 
 
 func set_wanted(stars: int, hidden: bool) -> void:
@@ -417,6 +428,38 @@ func show_toast(msg: String) -> void:
 		_toast_timer = 3.2
 
 
+## Releases every on-screen control. A call can take the screen away without the fingers ever being lifted.
+func let_go() -> void:
+	for id in _custom_btn_registry:
+		_dispatch_custom_action(String(_custom_btn_registry[id]["action_id"]), false)
+	_release_main()
+	if _avatar != null:
+		_avatar.stop_input()
+	if _vehicle != null:
+		_vehicle.touch_throttle = 0.0
+		_vehicle.touch_brake = 0.0
+		_vehicle.touch_steer = 0.0
+		_vehicle.touch_reverse = false
+
+
+## For the back button. True when a window was closed, or when a question has to be answered first.
+func close_top_window() -> bool:
+	if is_map_open():
+		close_map()
+		return true
+	if _customize_mode:
+		set_customize_mode(false)
+		return true
+	for panel in [_bgm_panel, _remap_panel]:
+		if panel != null and panel.visible:
+			panel.close_panel()
+			return true
+	if _chests_panel.visible:
+		_chests_panel.visible = false
+		return true
+	return _result_panel != null and _result_panel.visible
+
+
 func set_paused(paused: bool) -> void:
 	if _pause_panel != null:
 		_pause_panel.visible = paused
@@ -437,9 +480,130 @@ func set_touch_visible(vis: bool) -> void:
 		_custom_extra_root.visible = vis
 
 
+func _simple() -> bool:
+	return GameConfig.is_phone and GameConfig.simple_controls
+
+
+## Decides what the one button does right now.
+func _update_main_btn() -> void:
+	var on := _simple() and GameConfig.show_touch_controls and _vehicle != null
+	_main_btn.visible = on
+	if not on:
+		return
+	for id in _custom_btn_registry:
+		_custom_btn_registry[id]["btn"].visible = false
+	_custom_extra_root.visible = false
+	var kind := "horn"
+	if _prompt != "":
+		kind = "action"
+	elif _is_eagle_mode:
+		kind = "fly"
+	elif not _is_car_mode:
+		kind = "jump" if _avatar != null and not _avatar.can_punch() else "punch"
+	if _is_eagle_mode:
+		_avatar.touch_ascend = 1.0 if _main_held and kind == "fly" else -0.12  # Sinks slowly when let go
+	if kind != _main_kind:
+		_release_main()
+		_main_kind = kind
+		var color: Color = {"action": Color(0.66, 0.46, 0.05), "horn": Color(0.36, 0.31, 0.14), "fly": Color(0.12, 0.42, 0.56), "jump": Color(0.14, 0.38, 0.68), "punch": Color(0.60, 0.17, 0.14)}[kind]
+		_style_pad_btn(_main_btn, color, false, false)
+		for state in ["normal", "hover", "pressed"]:
+			_main_btn.get_theme_stylebox(state).set_corner_radius_all(76)
+	_main_btn.text = _prompt if kind == "action" else {"horn": "HORN", "fly": "FLY UP", "jump": "JUMP", "punch": "PUNCH"}[kind]
+
+
+func _press_main() -> void:
+	_main_held = true
+	match _main_kind:
+		"action": action_pressed.emit()
+		"horn": AudioManager.set_horn(true)
+		"jump": _avatar.touch_jump_pressed = true
+		"punch": punch_pressed.emit()
+
+
+func _release_main() -> void:
+	if _main_held and _main_kind == "horn":
+		AudioManager.set_horn(false)
+	_main_held = false
+
+
+## Simple controls: up is gas, down brakes and then reverses.
+func _drive_with_stick(v: Vector2) -> void:
+	if _vehicle == null:
+		return
+	_vehicle.touch_steer = -v.x
+	if _simple():
+		_vehicle.touch_throttle = clampf((v.y - 0.12) / 0.5, 0.0, 1.0)
+		_vehicle.touch_brake = clampf((-v.y - 0.3) / 0.45, 0.0, 1.0)
+
+
+func set_simple_controls(on: bool) -> void:
+	let_go()
+	GameConfig.simple_controls = on
+	SaveManager.save_settings()
+	_reapply_all_btn_layouts()
+	if _avatar != null and _avatar.is_ordinary:
+		for c in _story_hidden:
+			c.visible = false
+	set_touch_visible(GameConfig.show_touch_controls)
+	_action_btn.visible = _prompt != "" and not on
+	_btn_more.text = "Show more buttons" if on else "Joystick and one button"
+	_btn_move.visible = not on
+
+
+func is_map_open() -> bool:
+	return _map_window.visible
+
+
+## The game waits while the player reads the map.
+func open_map() -> void:
+	if is_map_open():
+		return
+	let_go()
+	process_mode = Node.PROCESS_MODE_ALWAYS  # The map still needs touches while the game waits
+	_map_paused_game = not get_tree().paused
+	get_tree().paused = true
+	_map_window.visible = true
+	_big_map.open_from(minimap)
+
+
+func close_map() -> void:
+	if not is_map_open():
+		return
+	_map_window.visible = false
+	if _map_paused_game:
+		get_tree().paused = false
+
+
+func _build_map(root: Control) -> void:
+	_map_window = Control.new()
+	_map_window.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_window.visible = false
+	root.add_child(_map_window)
+	_big_map = MinimapControl.new()
+	_big_map.full = true
+	_big_map.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_window.add_child(_big_map)
+	var side := VBoxContainer.new()
+	side.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	side.offset_left = -154; side.offset_right = -14; side.offset_top = 14
+	side.add_theme_constant_override("separation", 10)
+	_map_window.add_child(side)
+	for b in [["Close", close_map], ["+", _big_map.zoom_in], ["−", _big_map.zoom_out], ["Find me", _big_map.show_player]]:
+		var btn := _menu_button(b[0], b[1])
+		btn.custom_minimum_size = Vector2(140, 64)
+		side.add_child(btn)
+	minimap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	minimap.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and not _customize_mode:
+			open_map()
+	)
+
+
 func _process(delta: float) -> void:
+	_update_main_btn()
 	_dim.visible = _pause_panel.visible or _result_panel.visible or _remap_panel.visible or _bgm_panel.visible or (GameConfig.is_phone and _chests_panel.visible)
-	TouchStick.locked = _dim.visible or _customize_mode
+	TouchStick.locked = _dim.visible or _customize_mode or _map_window.visible
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_lbl != null:
@@ -773,6 +937,7 @@ func _build_ui() -> void:
 	_auth_hud_btn = Button.new(); _auth_hud_btn.text = "Sign in with Google"
 	_auth_hud_btn.pressed.connect(func(): emit_signal("google_auth_pressed"))
 	cv.add_child(_auth_hud_btn)
+	_auth_hud_btn.visible = not GraphicsManager.on_android
 
 	_chest_list_lbl = Label.new()
 	_chest_list_lbl.add_theme_font_size_override("font_size", 13)
@@ -877,6 +1042,15 @@ func _build_ui() -> void:
 	_action_btn.visible = false
 	_action_btn.pressed.connect(func(): emit_signal("action_pressed"))
 	root.add_child(_action_btn)
+	_main_btn = _make_pad_btn("", Color(0.36, 0.31, 0.14), Vector2(152, 152))
+	_place(_main_btn, Control.PRESET_BOTTOM_RIGHT, Rect2(-184, -184, 152, 152))
+	_main_btn.focus_mode = Control.FOCUS_NONE
+	_main_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_main_btn.add_theme_font_size_override("font_size", 20)
+	_main_btn.visible = false
+	_main_btn.button_down.connect(_press_main)
+	_main_btn.button_up.connect(_release_main)
+	root.add_child(_main_btn)
 
 	_switch_btn = _make_pad_btn("SWITCH\n[TAB]", Color(0.20, 0.30, 0.46), Vector2(96, 46))
 	_switch_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -926,7 +1100,7 @@ func _build_ui() -> void:
 	root.add_child(_touch_car_root)
 
 	var steer_stick := _make_stick(_touch_car_root, "STEER", Color(0.95, 0.78, 0.30))
-	steer_stick.moved.connect(func(v: Vector2): if _vehicle: _vehicle.touch_steer = -v.x)
+	steer_stick.moved.connect(_drive_with_stick)
 
 	_create_custom_btn("car_gas",    _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-520, -90, 78, 66),  "throttle",     "GAS",    Color(0.14, 0.44, 0.24))
 	_create_custom_btn("car_brk",    _touch_car_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-434, -90, 78, 66),  "brake",        "BRAKE",  Color(0.52, 0.16, 0.16))
@@ -947,7 +1121,12 @@ func _build_ui() -> void:
 	root.add_child(_touch_avatar_root)
 
 	var walk_stick := _make_stick(_touch_avatar_root, "EAGLE CONTROLS", Color(0.40, 0.88, 0.96))
-	walk_stick.moved.connect(func(v: Vector2): if _avatar: _avatar.touch_move = TouchStick.to_walk(v))
+	walk_stick.moved.connect(func(v: Vector2):
+		if _avatar:
+			_avatar.touch_stick = v
+			if _simple():
+				_avatar.touch_sprint = v.length() > 0.95  # All the way out runs
+	)
 	_ctrl_badge_lbl = walk_stick.get_node("Caption")
 
 	_btn_sprint = _create_custom_btn("av_sprint", _touch_avatar_root, Control.PRESET_BOTTOM_RIGHT, Rect2(-452, -164, 84, 66), "avatar_sprint", "SPRINT", Color(0.62, 0.42, 0.08))
@@ -1139,6 +1318,7 @@ func _build_ui() -> void:
 
 	if GameConfig.is_phone:
 		_arrange_for_phone(root)
+	_build_map(root)
 	# Windows go above the controls, each on top of the one it is opened from
 	_dim = ColorRect.new()
 	_dim.color = Color(0.0, 0.02, 0.05, 0.62)
@@ -1160,6 +1340,7 @@ func _arrange_for_phone(root: Control) -> void:
 	_explore_only.erase(_chests_btn)
 	_chests_btn.visible = false
 	_taxi_btn.visible = false
+	_taxi_btn.get_parent().visible = false  # Tapping the map opens the large one, which can be zoomed
 	minimap.custom_minimum_size = Vector2(180, 180)
 	for b in _taxi_btn.get_parent().get_children():
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1244,11 +1425,20 @@ func _build_phone_menu() -> void:
 		tool.call("Build", build_mode_pressed), tool.call("Change time", time_pressed),
 		tool.call("Change weather", weather_pressed),
 	]
-	var move := _menu_button("Move buttons", func():
+	_btn_move = _menu_button("Move buttons", func():
 		resume_pressed.emit()
 		set_customize_mode(true)
 	)
-	for b in [tool.call("Back on the road", reset_pressed), music, tool.call("Save", save_pressed), move]:
+	_btn_move.visible = not GameConfig.simple_controls
+	_btn_more = _menu_button("Show more buttons" if GameConfig.simple_controls else "Joystick and one button", func():
+		set_simple_controls(not GameConfig.simple_controls)
+		resume_pressed.emit()
+	)
+	var map := _menu_button("Map", func():
+		resume_pressed.emit()
+		open_map()
+	)
+	for b in [map, tool.call("Back on the road", reset_pressed), music, tool.call("Save", save_pressed), tool.call("Lights", headlights_pressed), _btn_more, _btn_move]:
 		grid.add_child(b)
 	for b in explore:
 		grid.add_child(b)
