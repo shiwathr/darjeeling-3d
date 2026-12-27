@@ -298,7 +298,7 @@ func reset_to_pose(pos: Vector3, yaw_deg: float) -> void:
 ## Makes this car look and drive like another kind: "taxi" or one of CarMesh.KINDS.
 func set_look(kind: String, color: Color) -> void:
 	var is_taxi := kind == "taxi"
-	for part in _visuals.find_children("*", "MeshInstance3D", true, false):
+	for part in _visuals.find_children("*", "GeometryInstance3D", true, false):
 		part.visible = is_taxi
 	if _other_body == null:
 		_other_body = MeshInstance3D.new()

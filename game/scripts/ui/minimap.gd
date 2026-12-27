@@ -220,6 +220,15 @@ func _draw() -> void:
 			used_boxes.append(rbox)
 			_draw_name(font, Vector2(rbox.position.x, rpos.y + text_px * 0.35), rtxt, text_px, Color(0.70, 0.88, 1.0, 0.92))
 
+	# Places to go into: H for a hotel, C for a cafe, S for a shop
+	for place in WorldDatabase.doors:
+		var at := _world_to_map(float(place["door"][0]), float(place["door"][2]), center, scale)
+		if zoom_m > 900.0 or not r.grow(-10.0).has_point(at):
+			continue
+		var kind := String(place["kind"])
+		draw_rect(Rect2(at - Vector2(7, 7), Vector2(14, 14)), {"hotel": Color(0.62, 0.20, 0.20), "cafe": Color(0.16, 0.48, 0.28), "shop": Color(0.20, 0.36, 0.66)}[kind])
+		draw_string(font, at + Vector2(-7, 4.5), kind[0].to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 14, 12, Color.WHITE)
+
 	# 4. Destination marker
 	if has_destination:
 		var dp := _world_to_map(destination_xz.x, destination_xz.y, center, scale)

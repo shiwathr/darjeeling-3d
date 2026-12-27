@@ -22,6 +22,7 @@ enum Mode {
 
 const FOLLOW_TURN := 0.7  # Radians per second at most
 
+var indoors: bool = false  # Closer and lower, so the walls and ceiling stay out of the way
 var current_mode: int = Mode.CHASE
 var target: Node3D
 var camera: Camera3D
@@ -280,8 +281,8 @@ func _process(delta: float) -> void:
 			camera.look_at(eye_pos + fwd * 25.0 - up * 0.5, Vector3.UP if not is_car else up)
 		Mode.CHASE:
 			camera.fov = 66.0
-			var dist := chase_distance if is_car else maxf(3.8, chase_distance * 0.72)
-			var h := chase_height if is_car else 2.2
+			var dist := chase_distance if is_car else (3.3 if indoors else maxf(3.8, chase_distance * 0.72))
+			var h := chase_height if is_car else (1.1 if indoors else 2.2)
 			if not is_car and target.get("free_view") == true:
 				# Come round gently while walking sideways. Walking towards the camera does not turn it
 				_heading += _user_yaw_offset

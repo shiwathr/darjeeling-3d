@@ -3,7 +3,7 @@ extends RefCounted
 ## Shared PBR material & PhysicsMaterial library for DARJEELING 3D.
 ## Loads original tileable albedo/normal/emission maps and reuses them across all chunks.
 
-var terrain_mat: StandardMaterial3D
+var terrain_mat: ShaderMaterial
 var asphalt_main_mat: StandardMaterial3D
 var asphalt_minor_mat: StandardMaterial3D
 var pedestrian_mat: StandardMaterial3D
@@ -19,6 +19,7 @@ var street_light_bulb_mat: StandardMaterial3D
 var tree_trunk_mat: StandardMaterial3D
 var tree_foliage_mat: StandardMaterial3D
 var tree_foliage_dark_mat: StandardMaterial3D
+var leaves_mat: ShaderMaterial
 var window_mat: StandardMaterial3D
 var roof_mats: Array[StandardMaterial3D] = []
 var facade_mats: Array[StandardMaterial3D] = []
@@ -29,7 +30,6 @@ var landmark_gold_mat: StandardMaterial3D
 var landmark_timber_mat: StandardMaterial3D
 var landmark_green_mat: StandardMaterial3D
 var prayer_flag_mats: Array[StandardMaterial3D] = []
-var snow_peak_mat: StandardMaterial3D
 
 ## Physical surface materials for realistic mountain tire grip and barrier glances
 var phys_road_main: PhysicsMaterial
@@ -86,65 +86,53 @@ func _init() -> void:
 	var t_roof_a := _load_tex("res://assets/textures/tin_roof_albedo.png")
 	var t_roof_n := _load_tex("res://assets/textures/tin_roof_normal.png")
 	var t_terr_a := _load_tex("res://assets/textures/terrain_detail_albedo.png")
-	var t_terr_n := _load_tex("res://assets/textures/terrain_detail_normal.png")
+	var t_gravel := _load_tex("res://assets/textures/gravel_albedo.png")
 	var t_cobb_a := _load_tex("res://assets/textures/cobble_albedo.png")
 	var t_cobb_n := _load_tex("res://assets/textures/cobble_normal.png")
 
 	# --- Terrain ---
-	terrain_mat = StandardMaterial3D.new()
-	terrain_mat.vertex_color_use_as_albedo = true
-	terrain_mat.albedo_texture = t_terr_a
-	terrain_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if t_terr_n != null:
-		terrain_mat.normal_enabled = true
-		terrain_mat.normal_texture = t_terr_n
-		terrain_mat.normal_scale = 1.10
-	terrain_mat.roughness = 0.92
-	terrain_mat.metallic = 0.0
+	terrain_mat = ShaderMaterial.new()
+	terrain_mat.shader = load("res://shaders/ground.gdshader")
+	terrain_mat.set_shader_parameter("detail", t_terr_a)
+
+	leaves_mat = ShaderMaterial.new()
+	leaves_mat.shader = load("res://shaders/leaves.gdshader")
 
 	# --- Main & Minor Asphalt Roads ---
 	asphalt_main_mat = StandardMaterial3D.new()
-	asphalt_main_mat.albedo_color = Color(0.76, 0.78, 0.82)
+	asphalt_main_mat.albedo_color = Color(0.80, 0.80, 0.82)
 	asphalt_main_mat.albedo_texture = t_asph_a
 	asphalt_main_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if t_asph_n != null:
 		asphalt_main_mat.normal_enabled = true
 		asphalt_main_mat.normal_texture = t_asph_n
-		asphalt_main_mat.normal_scale = 1.15
+		asphalt_main_mat.normal_scale = 0.6
 	asphalt_main_mat.roughness = 0.78
 	asphalt_main_mat.metallic = 0.05
 
 	asphalt_minor_mat = StandardMaterial3D.new()
-	asphalt_minor_mat.albedo_color = Color(0.88, 0.84, 0.76)
+	asphalt_minor_mat.albedo_color = Color(0.95, 0.91, 0.85)
 	asphalt_minor_mat.albedo_texture = t_asph_a
 	asphalt_minor_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if t_asph_n != null:
 		asphalt_minor_mat.normal_enabled = true
 		asphalt_minor_mat.normal_texture = t_asph_n
-		asphalt_minor_mat.normal_scale = 1.25
+		asphalt_minor_mat.normal_scale = 0.7
 	asphalt_minor_mat.roughness = 0.88
 	asphalt_minor_mat.metallic = 0.02
 
 	# --- Compacted Gravel Shoulders ---
 	shoulder_mat = StandardMaterial3D.new()
-	shoulder_mat.albedo_color = Color(0.56, 0.50, 0.42)
-	shoulder_mat.albedo_texture = t_cobb_a
+	shoulder_mat.albedo_color = Color(0.60, 0.56, 0.49)
+	shoulder_mat.albedo_texture = t_gravel
 	shoulder_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if t_terr_n != null:
-		shoulder_mat.normal_enabled = true
-		shoulder_mat.normal_texture = t_terr_n
-		shoulder_mat.normal_scale = 1.15
 	shoulder_mat.roughness = 0.96
 
 	# --- Sloped Mossy-Earth / Slate Embankment Batter ---
 	embankment_mat = StandardMaterial3D.new()
-	embankment_mat.albedo_color = Color(0.32, 0.36, 0.25)
+	embankment_mat.albedo_color = Color(0.42, 0.42, 0.27)
 	embankment_mat.albedo_texture = t_terr_a
 	embankment_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if t_stone_n != null:
-		embankment_mat.normal_enabled = true
-		embankment_mat.normal_texture = t_stone_n
-		embankment_mat.normal_scale = 1.05
 	embankment_mat.roughness = 0.95
 
 	# --- Mall Road / Pedestrian Flagstones ---
@@ -159,11 +147,11 @@ func _init() -> void:
 	pedestrian_mat.roughness = 0.86
 
 	lane_line_mat = StandardMaterial3D.new()
-	lane_line_mat.albedo_color = Color(0.98, 0.82, 0.24)
+	lane_line_mat.albedo_color = Color(0.78, 0.63, 0.24)
 	lane_line_mat.roughness = 0.56
 
 	edge_line_mat = StandardMaterial3D.new()
-	edge_line_mat.albedo_color = Color(0.94, 0.94, 0.90)
+	edge_line_mat.albedo_color = Color(0.74, 0.74, 0.70)
 	edge_line_mat.roughness = 0.60
 
 	# --- Himalayan Stone Breast & Low Retaining Walls ---
@@ -174,13 +162,13 @@ func _init() -> void:
 	if t_stone_n != null:
 		retaining_wall_mat.normal_enabled = true
 		retaining_wall_mat.normal_texture = t_stone_n
-		retaining_wall_mat.normal_scale = 1.45
+		retaining_wall_mat.normal_scale = 0.9
 	retaining_wall_mat.roughness = 0.93
 
 	guardrail_mat = StandardMaterial3D.new()
-	guardrail_mat.albedo_color = Color(0.80, 0.83, 0.86)
-	guardrail_mat.metallic = 0.68
-	guardrail_mat.roughness = 0.32
+	guardrail_mat.albedo_color = Color(0.60, 0.62, 0.63)
+	guardrail_mat.metallic = 0.30
+	guardrail_mat.roughness = 0.55
 
 	guardrail_post_mat = StandardMaterial3D.new()
 	guardrail_post_mat.albedo_color = Color(0.42, 0.44, 0.46)
@@ -218,12 +206,12 @@ func _init() -> void:
 
 	# --- Darjeeling Multi-Story Painted Facades (with Window PBR + Night Emission!) ---
 	var facades := [
-		Color(0.92, 0.86, 0.76),  # Warm Himalayan cream
-		Color(0.84, 0.54, 0.42),  # Terracotta plaster
-		Color(0.90, 0.76, 0.48),  # Ochre gold
-		Color(0.68, 0.79, 0.84),  # Misty hill blue
-		Color(0.86, 0.87, 0.83),  # Stone off-white
-		Color(0.74, 0.62, 0.55),  # Weathered rose-grey
+		Color(0.90, 0.84, 0.72),  # Cream
+		Color(0.78, 0.55, 0.45),  # Terracotta plaster
+		Color(0.86, 0.75, 0.52),  # Faded ochre
+		Color(0.64, 0.74, 0.76),  # Hill blue
+		Color(0.88, 0.87, 0.83),  # Off-white
+		Color(0.66, 0.72, 0.60),  # Sage green
 	]
 	for c in facades:
 		var m := StandardMaterial3D.new()
@@ -233,7 +221,7 @@ func _init() -> void:
 		if t_fac_n != null:
 			m.normal_enabled = true
 			m.normal_texture = t_fac_n
-			m.normal_scale = 1.15
+			m.normal_scale = 0.8
 		if t_fac_e != null:
 			m.emission_enabled = false
 			m.emission_texture = t_fac_e
@@ -259,8 +247,8 @@ func _init() -> void:
 			m.normal_enabled = true
 			m.normal_texture = t_roof_n
 			m.normal_scale = 1.25
-		m.roughness = 0.48
-		m.metallic = 0.46
+		m.roughness = 0.62
+		m.metallic = 0.18
 		roof_mats.append(m)
 
 	# --- Landmark Architectural Materials ---
@@ -305,12 +293,6 @@ func _init() -> void:
 		pm.cull_mode = BaseMaterial3D.CULL_DISABLED
 		prayer_flag_mats.append(pm)
 
-	# Distant Kanchenjunga snow-capped ridge silhouette
-	snow_peak_mat = StandardMaterial3D.new()
-	snow_peak_mat.albedo_color = Color(0.86, 0.90, 0.95)
-	snow_peak_mat.roughness = 0.92
-	snow_peak_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
 
 func apply_weather(is_rain: bool, is_night: bool) -> void:
 	if is_rain:
@@ -319,14 +301,14 @@ func apply_weather(is_rain: bool, is_night: bool) -> void:
 		asphalt_minor_mat.roughness = 0.32
 		asphalt_minor_mat.metallic = 0.16
 		pedestrian_mat.roughness = 0.38
-		terrain_mat.roughness = 0.60
+		terrain_mat.set_shader_parameter("wet", 1.0)
 	else:
 		asphalt_main_mat.roughness = 0.82
 		asphalt_main_mat.metallic = 0.04
 		asphalt_minor_mat.roughness = 0.90
 		asphalt_minor_mat.metallic = 0.02
 		pedestrian_mat.roughness = 0.90
-		terrain_mat.roughness = 0.94
+		terrain_mat.set_shader_parameter("wet", 0.0)
 
 	street_light_bulb_mat.emission_energy_multiplier = 4.2 if is_night else 0.15
 	window_mat.emission_enabled = is_night

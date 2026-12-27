@@ -5,6 +5,15 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- 20 real hotels, cafes and shops can be entered. Each has a door with its name, steps from the road and a letter on the map (H, C, S).
+- Hotels: pay for a room at reception, sleep, choose when to wake up, and the game is saved. Cafes: order and eat to run faster for a while. Shops: jackets, running shoes and snacks.
+- Woods, leafy trees and bushes on open hillsides, drawn in one call for each kind and with simple shapes far away.
+
+### Changed
+- A more natural look: softer light, clouds, stars, haze that matches the sky, and Kanchenjunga as a real snow range instead of cones.
+- People, animals and cars are rounded instead of made of boxes. Walkers move their arms and legs.
+- New stone, road, roadside, wall and window textures.
+- About 440 roadside buildings that were left out because their outline touched a road are now cut back and shown.
 - On-screen joystick for walking and steering. A controller's left stick now walks too.
 - Story mode, "Shadows of the Hills": a narrated opening and all eight missions of Act I (1980-1982), played as Aarav, Maya and Karan. The story, places and dialogue are in `game/data/story_missions.json`.
 - Talking to people, hands-on jobs, film photographs, and choices the game remembers.
@@ -19,6 +28,8 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
+- White lines and gravel no longer run across the road at junctions, street lamps no longer float beside their posts, and walls no longer look bent at the corners.
+- The TAXI sign no longer stays on other cars.
 - Wind, rain, crickets and all short sounds are made once in the background and kept, so they no longer slow the game down. The engine is quiet while the game is paused.
 - Touching the screen no longer searches the whole 3D world for buttons.
 - The Android app plays the shared songs: it reads the admin's list, downloads a song once and keeps it. YouTube songs stay on the website. The app now asks for internet access.

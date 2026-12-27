@@ -14,7 +14,7 @@ var _punch_left: float = 0.0
 const PUNCH_SEC := 0.32
 
 
-## A look has a "jacket" colour and, for the stand-in, optional "hair", "skirt" and "size".
+## A look has a "jacket" colour and, for the stand-in, the other colours in PersonMesh and a "size".
 static func create(id: String, jacket: Color = Color(0.80, 0.24, 0.22), look: Dictionary = {}) -> CharacterModel:
 	var model := CharacterModel.new()
 	model.name = "Character_%s" % id
@@ -26,7 +26,7 @@ static func create(id: String, jacket: Color = Color(0.80, 0.24, 0.22), look: Di
 		if not players.is_empty():
 			model._anim = players[0]
 	else:
-		model._build_stand_in(jacket, Color(String(look.get("hair", "241a17"))), String(look.get("skirt", "")))
+		model._build_stand_in(jacket, look)
 		model.scale = Vector3.ONE * float(look.get("size", 1.0))
 	return model
 
@@ -60,34 +60,20 @@ func animate(speed_ms: float, delta: float) -> void:
 		_limbs[2].rotation.x = -1.6 * sin(PI * _punch_left / PUNCH_SEC)
 
 
-func _build_stand_in(jacket: Color, hair: Color, skirt: String) -> void:
-	_box(self, Vector3(0.46, 0.58, 0.26), Vector3(0, 1.04, 0), jacket)
-	_box(self, Vector3(0.26, 0.28, 0.26), Vector3(0, 1.50, 0), Color(0.78, 0.58, 0.44))
-	_box(self, Vector3(0.28, 0.12, 0.28), Vector3(0, 1.67, 0), hair)
-	if skirt != "":
-		_box(self, Vector3(0.50, 0.62, 0.36), Vector3(0, 0.46, 0), Color(skirt))
-		_box(self, Vector3(0.30, 0.34, 0.08), Vector3(0, 1.46, -0.15), hair)
-	for x in [-0.14, 0.14]:
-		_limb(Vector3(x, 0.74, 0), Vector3(0.15, 0.74, 0.16), Color(0.18, 0.19, 0.22))
-	for x in [-0.30, 0.30]:
-		_limb(Vector3(x, 1.28, 0), Vector3(0.12, 0.56, 0.13), jacket)
+func _build_stand_in(jacket: Color, look: Dictionary) -> void:
+	var clothes := look.duplicate()
+	clothes["jacket"] = jacket.to_html(false)
+	clothes.erase("size")
+	_part("body", clothes, Vector3.ZERO)
+	for x in [-1.0, 1.0]:
+		_limbs.append(_part("leg", clothes, PersonMesh.HIP * Vector3(x, 1, 1)))
+	for x in [-1.0, 1.0]:
+		_limbs.append(_part("arm_left" if x < 0.0 else "arm", clothes, PersonMesh.SHOULDER * Vector3(x, 1, 1)))
 
 
-func _limb(at: Vector3, size: Vector3, color: Color) -> void:
-	var joint := Node3D.new()
-	joint.position = at
-	add_child(joint)
-	_box(joint, size, Vector3(0, -size.y * 0.5, 0), color)
-	_limbs.append(joint)
-
-
-func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = mat
+func _part(part: String, clothes: Dictionary, at: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.position = pos
-	parent.add_child(mi)
+	mi.mesh = PersonMesh.get_mesh(part, clothes)
+	mi.position = at
+	add_child(mi)
+	return mi

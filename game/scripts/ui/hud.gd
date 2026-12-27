@@ -377,7 +377,7 @@ func show_story_result(title: String, text: String, actions: Array) -> void:
 
 ## A story decision. Nothing has focus, so a held key can't pick by accident.
 func show_choice(choice: Dictionary) -> void:
-	_result_title.text = "Your choice"
+	_result_title.text = String(choice.get("title", "Your choice"))
 	_result_lbl.text = "%s\n%s" % [choice["ask"][0], choice["ask"][1]]
 	_dialogue_card.visible = false
 	AudioManager.stop_voiceover()
@@ -997,7 +997,7 @@ func _build_ui() -> void:
 	_result_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_result_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rv.add_child(_result_lbl)
-	for i in range(3):
+	for i in range(4):
 		var rb := Button.new()
 		rb.pressed.connect(func():
 			var action: Array = _result_actions[i]
@@ -1012,7 +1012,7 @@ func _build_ui() -> void:
 	rv.add_child(_result_btns[0])
 	var r_row := HBoxContainer.new()
 	rv.add_child(r_row)
-	for b in [_result_btns[1], _result_btns[2]]:
+	for b in _result_btns.slice(1):
 		b.custom_minimum_size = Vector2(0, 40)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r_row.add_child(b)

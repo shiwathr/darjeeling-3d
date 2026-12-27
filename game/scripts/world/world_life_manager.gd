@@ -114,7 +114,6 @@ func _process(delta: float) -> void:
 			var dir := to.normalized()
 			n.position += dir * spd * delta
 			n.rotation.y = atan2(dir.x, dir.z)
-			n.get_child(0).position.y = absf(sin(_anim_t * 5.0 + float(p["phase"]))) * 0.06
 
 		if n.global_position.distance_to(ppos) > 280.0:
 			n.queue_free()
@@ -235,43 +234,54 @@ func _set_walk(rec: Dictionary, edge: Dictionary) -> void:
 		rec["path_i"] = 0
 
 
+const SKINS := ["b98a66", "a87850", "c79a74", "96683f"]
+const HAIRS := ["1d1614", "2a1d17", "3a2a20", "8a8580"]
+const TROUSERS := ["2e3138", "3b3a36", "2a3346", "4a3f35", "5a5650"]
+const SKIRTS := ["7a2f3a", "35586a", "6a5a34", "4a3a5c"]
+const PLAIN_COATS := ["6d6a64", "3f4b57", "5b4636", "47543f"]
+const COATS := [Color(0.62, 0.43, 0.25), Color(0.20, 0.17, 0.15), Color(0.72, 0.64, 0.52), Color(0.46, 0.34, 0.25)]
+
+static var _walk_mat: ShaderMaterial
+
+
 func _make_person_mesh() -> Node3D:
 	var root := Node3D.new()
-	var jmat := StandardMaterial3D.new()
-	jmat.albedo_color = JACKET_COLORS[randi() % JACKET_COLORS.size()]
-	var smat := StandardMaterial3D.new(); smat.albedo_color = Color(0.76, 0.56, 0.42)
-	var pmat := StandardMaterial3D.new(); pmat.albedo_color = Color(0.16, 0.18, 0.22)
-
-	var body := Node3D.new()
+	if _walk_mat == null:
+		_walk_mat = ShaderMaterial.new()
+		_walk_mat.shader = load("res://shaders/walker.gdshader")
+	# A limited set of people, so their meshes are made once and shared
+	var i := randi() % 24
+	var look := {
+		"jacket": JACKET_COLORS[i % JACKET_COLORS.size()].to_html(false) if i % 2 == 0 else PLAIN_COATS[(i / 2) % 4],
+		"skin": SKINS[i % 4], "hair": HAIRS[(i / 3) % 4], "trousers": TROUSERS[i % 5],
+	}
+	if i % 3 == 0:
+		look["skirt"] = SKIRTS[(i / 3) % 4]
+	elif i % 4 == 1:
+		look["hat"] = "7c2430"  # A Dhaka topi
+	if i % 5 == 2:
+		look["scarf"] = "b08a3a"
+	var body := MeshInstance3D.new()
+	body.mesh = PersonMesh.get_mesh("walker", look)
+	body.material_override = _walk_mat
+	body.scale = Vector3.ONE * randf_range(0.90, 1.04)
 	root.add_child(body)
-	_add_box(body, Vector3(0.32, 0.68, 0.20), Vector3(0, 0.34, 0), pmat)
-	_add_box(body, Vector3(0.40, 0.56, 0.24), Vector3(0, 0.96, 0), jmat)
-	_add_box(body, Vector3(0.24, 0.26, 0.24), Vector3(0, 1.40, 0), smat)
 	return root
 
 
 func _make_critter_mesh(is_dog: bool) -> Node3D:
 	var root := Node3D.new()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.66, 0.44, 0.22) if is_dog else Color(0.82, 0.50, 0.20)
-	var sz := Vector3(0.32, 0.30, 0.68) if is_dog else Vector3(0.22, 0.20, 0.44)
-	_add_box(root, sz, Vector3(0, 0.32 if is_dog else 0.22, 0), mat)
-	_add_box(root, Vector3(sz.x * 0.8, sz.y * 0.8, sz.z * 0.36), Vector3(0, sz.y * 1.45, sz.z * 0.45), mat)
+	_add_part(root, "dog_whole" if is_dog else "cat_whole", COATS[randi() % COATS.size()], Vector3.ZERO)
 	return root
 
 
 func _spawn_ambient_eagles() -> void:
-	var plum := StandardMaterial3D.new()
-	plum.albedo_color = Color(0.22, 0.15, 0.10)
+	var coat := Color(0.22, 0.15, 0.10)
 	for i in range(4):
 		var root := Node3D.new()
-		_add_box(root, Vector3(0.26, 0.18, 0.68), Vector3.ZERO, plum)
-		var wl := Node3D.new(); wl.name = "WL"
-		_add_box(wl, Vector3(1.15, 0.05, 0.40), Vector3(0.58, 0, 0), plum)
-		root.add_child(wl)
-		var wr := Node3D.new(); wr.name = "WR"
-		_add_box(wr, Vector3(1.15, 0.05, 0.40), Vector3(-0.58, 0, 0), plum)
-		root.add_child(wr)
+		_add_part(root, "eagle", coat, Vector3(0, -0.32, 0))
+		_add_part(root, "wing_left", coat, Vector3(0.10, 0.04, 0.10)).name = "WL"
+		_add_part(root, "wing_right", coat, Vector3(-0.10, 0.04, 0.10)).name = "WR"
 		add_child(root)
 		_eagles.append({
 			"node": root,
@@ -283,8 +293,9 @@ func _spawn_ambient_eagles() -> void:
 		})
 
 
-func _add_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material) -> void:
+func _add_part(parent: Node3D, part: String, coat: Color, at: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new(); bm.size = sz
-	mi.mesh = bm; mi.position = pos; mi.material_override = mat
+	mi.mesh = AnimalMesh.get_mesh(part, coat)
+	mi.position = at
 	parent.add_child(mi)
+	return mi

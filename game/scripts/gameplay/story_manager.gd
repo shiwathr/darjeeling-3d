@@ -103,6 +103,11 @@ func _play_opening() -> void:
 	_show_title()
 
 
+## Nobody is talking and no mission is running.
+func is_free() -> bool:
+	return state == State.FREE and not _talking and not _choosing
+
+
 func is_on_foot() -> bool:
 	return _world.avatar_mgr.current_type != AvatarManager.AvatarType.CAR
 
@@ -386,7 +391,7 @@ func _physics_process(delta: float) -> void:
 
 func _process_free(delta: float) -> void:
 	var next := StoryMissions.next_for(_hero)
-	if next < 0:
+	if next < 0 or _world.interiors.is_inside():
 		return
 	guide.update(_here(), delta)
 	if guide.flat_distance(_here()) < START_RADIUS_M and _speed_kmh() < GET_OUT_BELOW_KMH and _world.police.stars == 0:

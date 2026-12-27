@@ -25,6 +25,9 @@ var data: Dictionary = {
 	"story_finished": [],
 	"story_choices": {},
 	"story_bonds": {},
+	"hotel_room": "",  # Where a paid room is waiting
+	"jackets": {},  # Bought jacket colour for each person
+	"running_shoes": false,
 }
 
 
@@ -77,6 +80,15 @@ func save_drive_state(pos: Vector3, yaw_deg: float, road_name: String, camera_mo
 
 func get_wallet_inr() -> int:
 	return int(data.get("total_fare_inr", 0)) - int(data.get("spent_inr", 0))
+
+
+## Pays for something, if there is enough money.
+func spend(amount_inr: int) -> bool:
+	if get_wallet_inr() < amount_inr:
+		return false
+	data["spent_inr"] = int(data.get("spent_inr", 0)) + amount_inr
+	_write()
+	return true
 
 
 func owns_paint(index: int) -> bool:

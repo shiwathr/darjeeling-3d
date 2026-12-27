@@ -44,24 +44,19 @@ static func _build(kind: String, color: Color, with_wheels: bool) -> ArrayMesh:
 	var front: float = spec["cab"][1]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Lower body, bumpers and bonnet
-	_block(st, Vector3(-0.76, 0.32, -1.78), Vector3(0.76, 0.92, 1.78), 0.04, 0.04, 0.10, color)
-	_block(st, Vector3(-0.74, 0.30, 1.72), Vector3(0.74, 0.50, 1.86), 0.0, 0.0, 0.0, _DARK)
-	_block(st, Vector3(-0.74, 0.30, -1.86), Vector3(0.74, 0.50, -1.72), 0.0, 0.0, 0.0, _DARK)
-	# Windows, then the roof above them
-	_block(st, Vector3(-0.71, 0.92, back), Vector3(0.71, roof - 0.08, front), 0.10, 0.14, 0.46, _GLASS)
-	_block(st, Vector3(-0.62, roof - 0.10, back + 0.13), Vector3(0.62, roof, front - 0.42), 0.03, 0.03, 0.03, color)
-	# Pillars between the windows
-	for z in [back + 0.20, (back + front) * 0.5 - 0.1]:
-		_block(st, Vector3(-0.72, 0.90, z), Vector3(0.72, roof - 0.06, z + 0.09), 0.10, 0.0, 0.0, color)
+	add_body(st, color, 0.96 if roof > 1.8 else 0.90)
+	_cabin(st, back, front, 0.90 if roof > 1.8 else 0.85, roof, color)
 	# Lights
-	for x in [-0.55, 0.55]:
-		_block(st, Vector3(x - 0.14, 0.62, 1.70), Vector3(x + 0.14, 0.78, 1.80), 0.0, 0.0, 0.0, Color(1.0, 0.97, 0.85))
-		_block(st, Vector3(x - 0.12, 0.66, -1.80), Vector3(x + 0.12, 0.84, -1.70), 0.0, 0.0, 0.0, Color(0.75, 0.08, 0.06))
+	for x in [-0.56, 0.56]:
+		RoundMesh.ball(st, Vector3(x, 0.70, 1.735), Vector3(0.13, 0.085, 0.07), Color(1.0, 0.97, 0.88), 8)
+		RoundMesh.ball(st, Vector3(x * 1.10, 0.74, -1.77), Vector3(0.085, 0.12, 0.05), Color(0.70, 0.07, 0.05), 8)
+		RoundMesh.tube(st, [Vector3(x * 1.32, 0.98, front - 0.42), Vector3(x * 1.55, 1.01, front - 0.44)], [Vector2(0.05, 0.05), Vector2(0.06, 0.045)], color.darkened(0.2), 6)
+	_block(st, Vector3(-0.22, 0.40, 1.84), Vector3(0.22, 0.50, 1.885), 0.0, 0.0, 0.0, Color(0.92, 0.92, 0.88))
+	_block(st, Vector3(-0.22, 0.48, -1.875), Vector3(0.22, 0.58, -1.84), 0.0, 0.0, 0.0, Color(0.92, 0.92, 0.88))
 	if kind == "jeep" or kind == "police":
-		_block(st, Vector3(-0.34, 0.50, -2.02), Vector3(0.34, 1.12, -1.80), 0.0, 0.0, 0.0, _DARK)
+		RoundMesh.tube(st, [Vector3(0, 0.88, -1.84), Vector3(0, 0.88, -2.02)], [Vector2(0.30, 0.30), Vector2(0.30, 0.30)], _DARK, 14)
 	if kind == "police":
-		_block(st, Vector3(-0.775, 0.60, -1.60), Vector3(0.775, 0.74, 1.60), 0.0, 0.0, 0.0, Color(0.05, 0.16, 0.50))
+		_block(st, Vector3(-0.795, 0.60, -0.76), Vector3(0.795, 0.74, 0.76), 0.0, 0.0, 0.0, Color(0.05, 0.16, 0.50))
 	if with_wheels:
 		for x in [-WHEEL_X, WHEEL_X]:
 			for z in [-WHEEL_Z, WHEEL_Z]:
@@ -74,6 +69,82 @@ static func _build(kind: String, color: Color, with_wheels: bool) -> ArrayMesh:
 		_material.metallic = 0.15
 	st.set_material(_material)
 	return st.commit()
+
+
+## The painted lower body with its bumpers and wheel arches. Also used for the taxi.
+static func add_body(st: SurfaceTool, color: Color, deck_y: float) -> void:
+	# Each slice: z, half width, underside, top
+	var low := deck_y - 0.02
+	_loft(st, [
+		[-1.80, 0.64, 0.44, 0.76], [-1.75, 0.72, 0.34, low], [-1.55, 0.765, 0.30, deck_y + 0.01], [-0.6, 0.78, 0.28, deck_y + 0.01],
+		[0.6, 0.78, 0.28, deck_y + 0.01], [1.05, 0.775, 0.29, deck_y - 0.01], [1.50, 0.75, 0.31, deck_y - 0.09], [1.72, 0.69, 0.36, deck_y - 0.17], [1.79, 0.58, 0.44, deck_y - 0.26],
+	], 0.11, color)
+	for end in [[1.60, 1.86], [-1.86, -1.60]]:
+		_loft(st, [[end[0], 0.77, 0.29, 0.50], [end[0] + 0.05, 0.775, 0.28, 0.51], [end[1] - 0.06, 0.74, 0.28, 0.51], [end[1], 0.62, 0.31, 0.48]] if end[0] > 0.0
+			else [[end[0], 0.62, 0.31, 0.48], [end[0] + 0.06, 0.74, 0.28, 0.51], [end[1] - 0.05, 0.775, 0.28, 0.51], [end[1], 0.77, 0.29, 0.50]], 0.05, _DARK.lightened(0.06))
+	_block(st, Vector3(-0.36, 0.56, 1.70), Vector3(0.36, 0.67, 1.80), 0.02, 0.0, 0.02, _DARK)
+	for x in [-1.0, 1.0]:
+		for z in [-WHEEL_Z, WHEEL_Z]:
+			var arch := Vector3(x * 0.72, WHEEL_R + 0.02, z)
+			RoundMesh.tube(st, [arch, arch + Vector3(x * 0.066, 0, 0)], [Vector2(0.375, 0.375), Vector2(0.365, 0.365)], _DARK, 16)
+		# Gaps around the doors, and the handles
+		for z in [-0.78, 0.02, 0.76]:
+			_block(st, Vector3(x * 0.779 - 0.004, 0.40, z - 0.006), Vector3(x * 0.779 + 0.004, deck_y - 0.07, z + 0.006), 0.0, 0.0, 0.0, color.darkened(0.55))
+		for z in [-0.62, 0.18]:
+			RoundMesh.tube(st, [Vector3(x * 0.785, deck_y - 0.13, z), Vector3(x * 0.785, deck_y - 0.13, z + 0.13)], [Vector2(0.012, 0.015), Vector2(0.012, 0.015)], _DARK, 5)
+
+
+static func _cabin(st: SurfaceTool, back: float, front: float, y0: float, roof: float, color: Color) -> void:
+	var wide := 0.71
+	var top := 0.60
+	var rear_in := 0.14 if roof > 1.45 else 0.46
+	var glass := roof - 0.13
+	# Glass box, slightly inside the painted frame
+	var b := [Vector3(-wide, y0, back), Vector3(wide, y0, back), Vector3(wide, y0, front), Vector3(-wide, y0, front)]
+	var t := [Vector3(-top - 0.03, glass, back + rear_in), Vector3(top + 0.03, glass, back + rear_in), Vector3(top + 0.03, glass, front - 0.52), Vector3(-top - 0.03, glass, front - 0.52)]
+	var centre := Vector3(0, (y0 + roof) * 0.5, (back + front) * 0.5)
+	for i in range(4):
+		var j := (i + 1) % 4
+		_quad(st, b[i], b[j], t[j], t[i], centre, _GLASS)
+		RoundMesh.tube(st, [b[i], t[i]], [Vector2(0.045, 0.045), Vector2(0.04, 0.04)], color, 6)
+	for x in [-1.0, 1.0]:
+		var z := lerpf(back, front, 0.46)
+		RoundMesh.tube(st, [Vector3(x * wide, y0, z), Vector3(x * (top + 0.03), glass, z - 0.02)], [Vector2(0.04, 0.02), Vector2(0.04, 0.02)], _DARK, 6)
+	add_roof(st, back + rear_in - 0.05, front - 0.46, glass - 0.02, roof, top + 0.06, color)
+
+
+static func add_roof(st: SurfaceTool, back: float, front: float, y0: float, y1: float, half_w: float, color: Color) -> void:
+	_loft(st, [[back, half_w - 0.05, y0, y0 + 0.05], [back + 0.10, half_w, y0, y1 - 0.02], [(back + front) * 0.5, half_w, y0, y1], [front - 0.14, half_w, y0, y1 - 0.03], [front, half_w - 0.04, y0, y0 + 0.04]], 0.07, color)
+
+
+## A smooth skin over slices of the car. A slice is z, half width, underside and top, with rounded corners.
+static func _loft(st: SurfaceTool, slices: Array, corner: float, color: Color) -> void:
+	var rings: Array = []
+	for i in range(slices.size()):
+		var c: Array = slices[i]
+		var before: Array = slices[maxi(0, i - 1)]
+		var after: Array = slices[mini(slices.size() - 1, i + 1)]
+		var dz: float = after[0] - before[0]
+		var r := minf(corner, (c[3] - c[2]) * 0.45)
+		var ring: Array = []
+		for q in range(4):
+			for k in range(4):
+				var a := (q + k / 3.0) * PI * 0.5
+				var n := Vector3(cos(a), sin(a), 0.0)
+				var sx := 1.0 if q == 0 or q == 3 else -1.0
+				var up := q < 2
+				var at := Vector3(sx * (c[1] - r), (c[3] - r) if up else (c[2] + r), c[0]) + n * r
+				var grows: float = (after[1] - before[1]) * absf(n.x) + ((after[3] - before[3]) if up else (before[2] - after[2])) * absf(n.y)
+				ring.append([at, (n - Vector3(0, 0, grows / dz)).normalized()])
+		rings.append(ring)
+	for i in range(rings.size() - 1):
+		for s in range(16):
+			var t := (s + 1) % 16
+			RoundMesh._quad(st, rings[i][s], rings[i][t], rings[i + 1][t], rings[i + 1][s], color)
+	for end in [[rings[0], Vector3.FORWARD, slices[0]], [rings[-1], Vector3.BACK, slices[-1]]]:
+		var mid := Vector3(0, (end[2][2] + end[2][3]) * 0.5, end[2][0])
+		for s in range(16):
+			RoundMesh._face(st, [mid, end[1]], [end[0][s][0], end[1]], [end[0][(s + 1) % 16][0], end[1]], color)
 
 
 ## A box whose top can be pulled in at the sides, back and front.
@@ -92,16 +163,11 @@ static func _block(st: SurfaceTool, lo: Vector3, hi: Vector3, side_in: float, ba
 
 
 static func _wheel(st: SurfaceTool, centre: Vector3) -> void:
-	const SIDES := 10
-	for i in range(SIDES):
-		var a := Vector3(0.0, cos(TAU * i / SIDES), sin(TAU * i / SIDES)) * WHEEL_R
-		var b := Vector3(0.0, cos(TAU * (i + 1) / SIDES), sin(TAU * (i + 1) / SIDES)) * WHEEL_R
-		var w := Vector3(0.10, 0.0, 0.0)
-		_quad(st, centre + a - w, centre + b - w, centre + b + w, centre + a + w, centre, _DARK)
-		for side in [-1.0, 1.0]:
-			_tri(st, centre + w * side, centre + a + w * side, centre + b + w * side, centre, _DARK)
-			var rim: Vector3 = w * side * 1.05
-			_tri(st, centre + rim, centre + a * 0.55 + rim, centre + b * 0.55 + rim, centre, Color(0.72, 0.74, 0.77))
+	var out := signf(centre.x)
+	var w := Vector3(0.095, 0, 0)
+	RoundMesh.tube(st, [centre - w, centre - w * 0.7, centre + w * 0.7, centre + w], [Vector2(0.27, 0.27), Vector2(WHEEL_R, WHEEL_R), Vector2(WHEEL_R, WHEEL_R), Vector2(0.27, 0.27)], _DARK, 16)
+	RoundMesh.tube(st, [centre, centre + w * 1.06 * out], [Vector2(0.185, 0.185), Vector2(0.18, 0.18)], Color(0.62, 0.64, 0.66), 12)
+	RoundMesh.tube(st, [centre, centre + w * 1.16 * out], [Vector2(0.05, 0.05), Vector2(0.045, 0.045)], Color(0.25, 0.26, 0.28), 8)
 
 
 static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, centre: Vector3, color: Color) -> void:
