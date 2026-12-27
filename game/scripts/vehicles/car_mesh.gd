@@ -8,6 +8,8 @@ const KINDS := {
 	"jeep": {"name": "Hill Jeep", "roof_y": 1.86, "cab": [-1.74, 0.75], "force": 1.25, "top_kmh": 90.0},
 	"police": {"name": "Police Jeep", "roof_y": 1.86, "cab": [-1.74, 0.75], "force": 1.25, "top_kmh": 90.0},
 }
+## The model file of each kind, in assets/models/. The taxi's own is handled by TaxiVisuals.
+const MODELS := {"hatch": "vehicles/hatchback", "sedan": "vehicles/sedan", "jeep": "vehicles/jeep", "police": "vehicles/police_jeep", "taxi": "vehicles/taxi"}
 const WHEEL_X := 0.74
 const WHEEL_Z := 1.18
 const WHEEL_R := 0.30
@@ -19,7 +21,18 @@ static var _cache: Dictionary = {}
 static var _material: StandardMaterial3D
 
 
+## Shows a car on this node: the real model when there is one, else the built-in shape.
 ## The physics car has its own turning wheels, so it asks for a body without any.
+static func show_on(mi: MeshInstance3D, kind: String, color: Color, with_wheels: bool = true) -> void:
+	if ModelLibrary.has(MODELS[kind]):
+		mi.mesh = ModelLibrary.mesh(MODELS[kind], with_wheels)
+		ModelLibrary.paint(mi, color)
+		return
+	mi.mesh = get_mesh(kind, color, with_wheels)
+	for i in range(mi.mesh.get_surface_count()):
+		mi.set_surface_override_material(i, null)
+
+
 static func get_mesh(kind: String, color: Color, with_wheels: bool = true) -> ArrayMesh:
 	var key := "%s|%s|%s" % [kind, color.to_html(), with_wheels]
 	if not _cache.has(key):
@@ -58,17 +71,36 @@ static func _build(kind: String, color: Color, with_wheels: bool) -> ArrayMesh:
 	if kind == "police":
 		_block(st, Vector3(-0.795, 0.60, -0.76), Vector3(0.795, 0.74, 0.76), 0.0, 0.0, 0.0, Color(0.05, 0.16, 0.50))
 	if with_wheels:
-		for x in [-WHEEL_X, WHEEL_X]:
-			for z in [-WHEEL_Z, WHEEL_Z]:
-				_wheel(st, Vector3(x, WHEEL_R, z))
+		_add_wheels(st)
+	st.set_material(_get_material())
+	return st.commit()
+
+
+## Four wheels standing still, for a parked taxi.
+static func get_wheels() -> ArrayMesh:
+	if not _cache.has("wheels"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_add_wheels(st)
+		st.set_material(_get_material())
+		_cache["wheels"] = st.commit()
+	return _cache["wheels"]
+
+
+static func _add_wheels(st: SurfaceTool) -> void:
+	for x in [-WHEEL_X, WHEEL_X]:
+		for z in [-WHEEL_Z, WHEEL_Z]:
+			_wheel(st, Vector3(x, WHEEL_R, z))
+
+
+static func _get_material() -> StandardMaterial3D:
 	if _material == null:
 		_material = StandardMaterial3D.new()
 		_material.vertex_color_use_as_albedo = true
 		_material.vertex_color_is_srgb = true
 		_material.roughness = 0.35
 		_material.metallic = 0.15
-	st.set_material(_material)
-	return st.commit()
+	return _material
 
 
 ## The painted lower body with its bumpers and wheel arches. Also used for the taxi.

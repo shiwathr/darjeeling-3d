@@ -19,7 +19,7 @@ static func create(car_kind: String, color: Color) -> PathCar:
 	car.collision_layer = LAYER
 	car.collision_mask = 0
 	var mi := MeshInstance3D.new()
-	mi.mesh = CarMesh.get_mesh(car_kind, color)
+	CarMesh.show_on(mi, car_kind, color)
 	car.add_child(mi)
 	CarMesh.add_shape(car)
 	if car_kind == "police":

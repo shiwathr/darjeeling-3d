@@ -31,7 +31,7 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 
 	for b in buildings:
 		var poly2d := footprint(b, drivable_segs)
-		if poly2d.is_empty():
+		if poly2d.is_empty() or LandmarkBuilder.has_site_in(poly2d):
 			continue
 		var tris := Geometry2D.triangulate_polygon(poly2d)
 		if tris.size() < 3:

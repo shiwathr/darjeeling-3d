@@ -91,10 +91,10 @@ func _add(kind: String, color: Color, at: Transform3D, key: String, mine: bool) 
 	if kind == "taxi":
 		var visuals := TaxiVisuals.new()
 		body.add_child(visuals)
-		visuals.build_taxi_meshes(GameConfig.get_paint_info())
+		visuals.build_taxi_meshes(GameConfig.get_paint_info(), true)
 	else:
 		var mi := MeshInstance3D.new()
-		mi.mesh = CarMesh.get_mesh(kind, color)
+		CarMesh.show_on(mi, kind, color)
 		body.add_child(mi)
 	CarMesh.add_shape(body)
 	add_child(body)

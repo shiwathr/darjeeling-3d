@@ -595,6 +595,7 @@ func _run_all() -> void:
 	await process_frame
 	await _check_story()
 	await _check_interiors()
+	await _check_models()
 
 	print("=== RESULT: %d PASSED, %d FAILED ===" % [_passed, _failures])
 	quit(0 if _failures == 0 else 1)
@@ -1368,3 +1369,75 @@ func _check_interiors() -> void:
 	world.queue_free()
 	await process_frame
 	save.data = kept
+
+
+func _add_part(top: Node3D, label: String, size: Vector3, at: Vector3, mat: Material) -> void:
+	var box := BoxMesh.new()
+	box.size = size
+	box.material = mat
+	var part := MeshInstance3D.new()
+	part.name = label
+	part.mesh = box
+	part.position = at
+	top.add_child(part)
+	part.owner = top
+
+
+## Real models take the place of the built-in shapes, and the taxi is a right-hand-drive car.
+func _check_models() -> void:
+	var car: Node3D = load("res://scenes/vehicles/taxi_wagon.tscn").instantiate()
+	root.add_child(car)
+	var visuals: Node3D = car.get_node("Visuals")
+	_assert(visuals._steering_wheel.position.x < 0.0 and car.get_node("CockpitAnchor").position.x < 0.0, "The driver sits on the right")
+	visuals.update_lights(false, false, false, true, false)
+	var left_side := visuals.get_children().filter(func(n): return n is MeshInstance3D and n.material_override == visuals._ind_l_mat)
+	_assert(not left_side.is_empty() and left_side.all(func(n): return n.position.x > 0.0) and visuals._ind_l_mat.emission_energy_multiplier > 1.0, "The left indicator is on the left")
+
+	var coat := StandardMaterial3D.new()
+	coat.resource_name = "paint"
+	var other := StandardMaterial3D.new()
+	other.resource_name = "indicator_left"
+	var sample := Node3D.new()
+	_add_part(sample, "body", Vector3(1.5, 1.0, 3.6), Vector3(0, 0.8, 0), coat)
+	_add_part(sample, "lamp", Vector3(0.1, 0.1, 0.1), Vector3(0.6, 0.7, 1.8), other)
+	for w in [["fl", 0.74, 1.18], ["fr", -0.74, 1.18], ["rl", 0.74, -1.18], ["rr", -0.74, -1.18]]:
+		_add_part(sample, "wheel_" + w[0], Vector3(0.2, 0.6, 0.6), Vector3(w[1], 0.3, w[2]), other)
+	var packed := PackedScene.new()
+	packed.pack(sample)
+	sample.free()
+	for id in ["vehicles/jeep", "vehicles/taxi", "landmarks/peace_pagoda", "nature/pine"]:
+		ModelLibrary.put(id, packed)
+
+	var whole: ArrayMesh = ModelLibrary.mesh("vehicles/jeep")
+	var body: ArrayMesh = ModelLibrary.mesh("vehicles/jeep", false)
+	_assert(whole.get_surface_count() == 2 and whole.get_aabb().position.y < 0.01 and body.get_aabb().position.y > 0.29, "A car model is joined into one mesh, with or without wheels")
+	_assert(ModelLibrary.wheel("vehicles/jeep", "fr").get_aabb().get_center().length() < 0.001, "A wheel turns around its own middle")
+	car.set_look("jeep", Color.RED)
+	var shown: MeshInstance3D = car.get_node("OtherBody")
+	_assert(shown.mesh == body and shown.get_surface_override_material(0).albedo_color == Color.RED and coat.albedo_color == Color.WHITE, "The paint takes the car's colour")
+	_assert(car.get_node("Wheel_FL/ModelWheel").visible and not car.get_node("Wheel_FL/Tyre").visible, "The model's wheels are used")
+	car.set_look("hatch", Color.BLUE)
+	_assert(shown.get_surface_override_material_count() == 1 and shown.get_surface_override_material(0) == null and car.get_node("Wheel_FL/Tyre").visible and car.get_node("Wheel_FL/ModelWheel").mesh == null, "Cars without a model keep the built-in shape")
+	car.queue_free()
+
+	var taxi: Node3D = load("res://scripts/vehicles/taxi_visuals.gd").new()
+	root.add_child(taxi)
+	taxi.build_taxi_meshes({"body": Color.GREEN})
+	taxi.update_lights(true, true, false, true, false)
+	_assert(taxi._body_mat.albedo_color == Color.GREEN and taxi._ind_l_mat.emission_energy_multiplier > 1.0 and ModelLibrary.wheel_nodes(taxi).is_empty(), "A taxi model has working paint and lights")
+	taxi.queue_free()
+
+	var mats = load("res://scripts/world/material_library.gd").new()
+	var marks: Node3D = load("res://scripts/world/landmark_builder.gd").build_all(root.get_node("WorldDatabase").landmarks, mats)
+	var solids := marks.get_node("LM_peace_pagoda").find_children("*", "StaticBody3D", true, false)
+	_assert(solids.size() == 6 and solids.all(func(b): return b.collision_layer == 4) and marks.get_node("LM_chowrasta").get_child_count() > 5, "A landmark model is solid, and the others stay as they are")
+	marks.free()
+	var db = root.get_node("WorldDatabase")
+	var hidden: Array = db.load_chunk_data(-2, 4)["buildings"].filter(func(b): return b["id"] == "B_348905527")
+	_assert(hidden.size() == 1 and load("res://scripts/world/landmark_builder.gd").has_site_in(load("res://scripts/world/building_builder.gd").footprint(hidden[0], [])), "No plain house hides the Peace Pagoda")
+	var looks: Array = load("res://scripts/world/tree_mesh.gd").looks("cedar")
+	_assert(looks.size() == 2 and not looks[0]["own"] and looks[1]["own"], "Pines are mixed in with the cedars")
+	for id in ["vehicles/jeep", "vehicles/taxi", "landmarks/peace_pagoda", "nature/pine"]:
+		ModelLibrary.put(id, null)
+	_assert(not ModelLibrary.has("vehicles/jeep") and load("res://scripts/world/tree_mesh.gd").looks("cedar").size() == 1, "Without files the game uses its own shapes")
+	await process_frame

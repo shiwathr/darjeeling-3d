@@ -154,7 +154,7 @@ mesh = SubResource("Mesh_spoke")
 material_override = SubResource("Mat_rim")
 
 [node name="CockpitAnchor" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 1.29, 0.08)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 1.29, 0.08)
 
 [node name="ChaseAnchor" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 0)

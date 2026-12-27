@@ -1,11 +1,28 @@
 class_name LandmarkBuilder
 extends RefCounted
 ## Constructs recognizable architectural 3D models at real OSM-verified Darjeeling landmark coordinates.
+## A model in assets/models/landmarks/ is used instead. Its file has the landmark's id, except for these:
+
+const MODEL_NAMES := {"observatory_hill": "observatory_hill_gate", "ghoom": "ghum_station"}
+const MODEL_SEEN_M := 1500.0
+
+## Landmarks with a building of their own. The plain house that the map has there is left out.
+const OWN_BUILDING := ["darjeeling_station", "ghoom", "peace_pagoda", "darjeeling_municipality"]
+
+static var _sites := PackedVector2Array()
+
+
+static func has_site_in(footprint: PackedVector2Array) -> bool:
+	for at in _sites:
+		if Geometry2D.is_point_in_polygon(at, footprint):
+			return true
+	return false
 
 
 static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "DarjeelingLandmarks"
+	var sites := PackedVector2Array()
 
 	for lm in landmarks:
 		var lid := String(lm.get("id", "poi"))
@@ -17,8 +34,13 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 		var marker := Node3D.new()
 		marker.name = "LM_%s" % lid
 		marker.position = pos
+		var is_model := _use_model(marker, lid, mats)
+		if is_model or lid in OWN_BUILDING:
+			sites.append(Vector2(pos.x, pos.z))
 
-		match lid:
+		match lid if not is_model else "model":
+			"model":
+				pass
 			"darjeeling_station":
 				_build_station(marker, mats, "DARJEELING STATION · DHR", Color(0.11, 0.35, 0.22), 14.0)
 			"ghoom":
@@ -44,7 +66,30 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 
 		root.add_child(marker)
 
+	_sites = sites
 	return root
+
+
+## Everything in the model is solid, unless it brings its own simpler shapes (parts named with -col).
+static func _use_model(marker: Node3D, lid: String, mats: MaterialLibrary) -> bool:
+	var model := ModelLibrary.scene("landmarks/" + String(MODEL_NAMES.get(lid, lid)))
+	if model == null:
+		return false
+	marker.add_child(model)
+	var solid := model.find_children("*", "StaticBody3D", true, false)
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		part.visibility_range_end = MODEL_SEEN_M
+		if solid.is_empty() and part.mesh != null:
+			var body := StaticBody3D.new()
+			var shape := CollisionShape3D.new()
+			shape.shape = part.mesh.create_trimesh_shape()
+			body.add_child(shape)
+			part.add_child(body)
+	for body: StaticBody3D in model.find_children("*", "StaticBody3D", true, false):
+		body.collision_layer = 4
+		body.collision_mask = 0
+		body.physics_material_override = mats.phys_building
+	return true
 
 
 static func _build_station(parent: Node3D, mats: MaterialLibrary, board_txt: String, trim_col: Color, length: float) -> void:
