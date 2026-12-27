@@ -447,6 +447,9 @@ func _on_editor_action(act: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	var fo := get_viewport().gui_get_focus_owner()
+	if fo is LineEdit or fo is TextEdit:
+		return
 	# Tap/click placement & selection while in Build/Edit Mode
 	if editor.edit_mode:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

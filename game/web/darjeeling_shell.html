@@ -1084,6 +1084,28 @@ window.DarjeelingBridge = {
     clearEndedFlag() {
       endedFlag = false;
     },
+    async requestClipboardIntoSlot(slot, label, currentVal) {
+      let val = "";
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+          val = (await navigator.clipboard.readText()) || "";
+        }
+      } catch (e) {}
+      if (!val || !val.trim()) {
+        try {
+          const p = window.prompt(String(label || "Paste or enter text:"), String(currentVal || ""));
+          if (p !== null) val = p;
+        } catch (e) {}
+      }
+      if (val !== null && String(val).trim() !== "") {
+        window.__djPendingBgmInput = { slot: String(slot || "url"), text: String(val).trim() };
+      }
+    },
+    consumePendingInputJson() {
+      const item = window.__djPendingBgmInput || null;
+      window.__djPendingBgmInput = null;
+      return item ? JSON.stringify(item) : "";
+    },
   };
 })();
 </script>

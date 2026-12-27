@@ -549,6 +549,11 @@ func _run_all() -> void:
 		om_node.is_owner = true
 		bgm_embedded._refresh_state()
 		_assert(bgm_embedded._admin_box.visible, "Admin (shiwathr@gmail.com) sees YouTube/Drive publish box")
+		_assert(bgm_embedded._adm_url_edit.editable and bgm_embedded._adm_url_edit.focus_mode == Control.FOCUS_ALL and bgm_embedded._adm_url_edit.mouse_filter == Control.MOUSE_FILTER_STOP,
+			"Music URL LineEdit is editable, focusable & stops mouse")
+		bgm_embedded._adm_url_edit.text = "https://youtu.be/AbCdEf12345"
+		_assert(bgm_embedded._adm_url_edit.text == "https://youtu.be/AbCdEf12345", "Music URL LineEdit accepts text cleanly")
+		bgm_embedded._adm_url_edit.text = ""
 		var adm_yt: Dictionary = bgm.publish_shared_track("Resham Firiri", "Darjeeling Folk", "https://youtu.be/AbCdEf12345")
 		var adm_gd: Dictionary = bgm.publish_shared_track("Himalayan Flute", "Studio", "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz12345/view")
 		_assert(bool(adm_yt.get("ok")) and bool(adm_gd.get("ok")) and bgm.get_tracks().size() >= 7,

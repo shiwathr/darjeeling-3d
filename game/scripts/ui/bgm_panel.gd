@@ -71,6 +71,22 @@ func _on_auth_changed(_s: bool, _n: String, _o: bool) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _bgm == null:
 		return
+	if OS.has_feature("web") and DisplayServer.get_name() != "headless":
+		var raw_in: Variant = JavaScriptBridge.eval("window.DarjeelingBGM ? window.DarjeelingBGM.consumePendingInputJson() : ''")
+		if raw_in != null and String(raw_in) != "":
+			var parsed: Variant = JSON.parse_string(String(raw_in))
+			if parsed is Dictionary:
+				var slot: String = String((parsed as Dictionary).get("slot", ""))
+				var txt: String = String((parsed as Dictionary).get("text", ""))
+				if slot == "url" and _adm_url_edit != null:
+					_adm_url_edit.text = txt
+					_adm_url_edit.caret_column = txt.length()
+				elif slot == "title" and _adm_title_edit != null:
+					_adm_title_edit.text = txt
+					_adm_title_edit.caret_column = txt.length()
+				elif slot == "artist" and _adm_artist_edit != null:
+					_adm_artist_edit.text = txt
+					_adm_artist_edit.caret_column = txt.length()
 	_refresh_timer += delta
 	if _refresh_timer < 0.25:
 		return
@@ -321,10 +337,12 @@ func _build_ui() -> void:
 	_adm_type_opt.custom_minimum_size = Vector2(108, 28)
 	row_meta.add_child(_adm_type_opt)
 
+	var inp_h: int = 38 if GameConfig.is_phone else 32
 	_adm_title_edit = LineEdit.new()
 	_adm_title_edit.placeholder_text = "Song title (e.g. Resham Firiri)"
 	_adm_title_edit.max_length = 120
 	_adm_title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_prep_line_edit(_adm_title_edit, inp_h)
 	row_meta.add_child(_adm_title_edit)
 
 	var row_src := HBoxContainer.new()
@@ -333,14 +351,23 @@ func _build_ui() -> void:
 	_adm_artist_edit = LineEdit.new()
 	_adm_artist_edit.placeholder_text = "Artist (optional)"
 	_adm_artist_edit.max_length = 100
-	_adm_artist_edit.custom_minimum_size = Vector2(120, 28)
+	_adm_artist_edit.custom_minimum_size = Vector2(120, inp_h)
+	_prep_line_edit(_adm_artist_edit, inp_h)
 	row_src.add_child(_adm_artist_edit)
 
 	_adm_url_edit = LineEdit.new()
-	_adm_url_edit.placeholder_text = "Paste YouTube URL or Google Drive share link"
+	_adm_url_edit.placeholder_text = "YouTube / Google Drive link"
 	_adm_url_edit.max_length = 500
 	_adm_url_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_prep_line_edit(_adm_url_edit, inp_h)
 	row_src.add_child(_adm_url_edit)
+
+	var paste_btn := Button.new()
+	paste_btn.text = "Paste"
+	paste_btn.custom_minimum_size = Vector2(68, inp_h)
+	paste_btn.tooltip_text = "Paste link from clipboard"
+	paste_btn.pressed.connect(_on_paste_url_pressed)
+	row_src.add_child(paste_btn)
 
 	var pub_row := HBoxContainer.new()
 	pub_row.add_theme_constant_override("separation", 6)
@@ -380,6 +407,43 @@ func _build_ui() -> void:
 		_file_dialog.filters = PackedStringArray(["*.mp3,*.ogg,*.wav ; Audio Files"])
 		_file_dialog.files_selected.connect(_on_native_files_selected)
 		add_child(_file_dialog)
+
+
+func _prep_line_edit(le: LineEdit, min_h: int) -> void:
+	le.editable = true
+	le.selecting_enabled = true
+	le.focus_mode = Control.FOCUS_ALL
+	le.mouse_filter = Control.MOUSE_FILTER_STOP
+	le.caret_blink = true
+	le.virtual_keyboard_enabled = true
+	le.custom_minimum_size.y = min_h
+	var sb_norm := _make_box_style(Color(0.03, 0.05, 0.08, 0.96), Color(0.55, 0.68, 0.78, 0.55), 8, 6)
+	var sb_focus := _make_box_style(Color(0.05, 0.08, 0.13, 1.0), Color(0.98, 0.82, 0.36, 0.95), 8, 6)
+	sb_focus.set_border_width_all(2)
+	le.add_theme_stylebox_override("normal", sb_norm)
+	le.add_theme_stylebox_override("focus", sb_focus)
+	le.add_theme_color_override("font_color", Color(0.96, 0.97, 0.99))
+	le.add_theme_color_override("font_placeholder_color", Color(0.62, 0.70, 0.76))
+	le.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and ev.pressed):
+			le.grab_focus()
+			if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD):
+				DisplayServer.virtual_keyboard_show(le.text)
+			le.accept_event()
+	)
+
+
+func _on_paste_url_pressed() -> void:
+	if _adm_url_edit == null:
+		return
+	if OS.has_feature("web") and DisplayServer.get_name() != "headless":
+		JavaScriptBridge.eval("window.DarjeelingBGM && window.DarjeelingBGM.requestClipboardIntoSlot('url', 'Paste YouTube or Google Drive song link:', %s);" % JSON.stringify(_adm_url_edit.text))
+		return
+	var clip: String = DisplayServer.clipboard_get().strip_edges()
+	if clip != "":
+		_adm_url_edit.text = clip
+		_adm_url_edit.caret_column = clip.length()
+		_adm_url_edit.grab_focus()
 
 
 func _on_admin_publish_pressed() -> void:
