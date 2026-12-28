@@ -5,6 +5,7 @@ extends RefCounted
 ## (eliminating sheer "wall-only" vertical skirts), compact stone breast walls on
 ## cut slopes, open W-beam guardrails with discrete posts, and Darjeeling street lamps.
 
+const PATH_LAYER := 32  # Footpaths carry people. Cars don't feel their edges
 const STONE := 5.0 / BuildingBuilder.STONE_M  # Road lengths are counted in steps of 5 m
 const ROAD_DECK_OFFSET_M := 0.34
 const PEDESTRIAN_OFFSET_M := 0.14
@@ -55,6 +56,7 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 
 	var col_main := PackedVector3Array()
 	var col_minor := PackedVector3Array()
+	var col_path := PackedVector3Array()
 	var col_barrier := PackedVector3Array()
 
 	for road in chunk_data.get("roads", []):
@@ -132,22 +134,30 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 			var b_l := pb - rb * half_w
 			var b_r := pb + rb * half_w
 
+			var this_id := String(road.get("id", ""))
+			var over := _roads_over(a_l, a_r, b_l, b_r, this_id, rank(road), drivable_segs)
 			if not drivable:
-				_add_uv_quad(st_ped, a_l, a_r, b_l, b_r, 0.0, half_w * 0.8, v0 * 3.0, v1 * 3.0)
+				_add_deck(st_ped, col_path, [a_l, a_r, b_l, b_r], [0.0, half_w * 0.8, v0 * 3.0, v1 * 3.0], over)
 				has_ped = true
-				# Neat low stone curb aprons for pedestrian paths (Mall Road / steps) — NO walls
-				var pa_sl := a_l - ra * shoulder_w + Vector3(0.0, -0.18, 0.0)
-				var pb_sl := b_l - rb * shoulder_w + Vector3(0.0, -0.18, 0.0)
-				var pa_sr := a_r + ra * shoulder_w + Vector3(0.0, -0.18, 0.0)
-				var pb_sr := b_r + rb * shoulder_w + Vector3(0.0, -0.18, 0.0)
-				_add_uv_quad(st_shoulder, pa_sl, a_l, pb_sl, b_l, 0.0, 0.12, v0, v1)
-				_add_uv_quad(st_shoulder, a_r, pa_sr, b_r, pb_sr, 0.0, 0.12, v0, v1)
-				has_shoulder = true
+				# Neat low stone curb aprons for pedestrian paths (Mall Road / steps), without walls
+				var low := Vector3(0.0, -0.18, 0.0)
+				for side in [-1.0, 1.0]:
+					for part in _open_parts(pa + ra * half_w * side, pb + rb * half_w * side, this_id, drivable_segs):
+						var r0: Vector3 = ra.lerp(rb, part.x) * side
+						var r1: Vector3 = ra.lerp(rb, part.y) * side
+						var i0 := pa.lerp(pb, part.x) + r0 * half_w
+						var i1 := pa.lerp(pb, part.y) + r1 * half_w
+						var o0 := i0 + r0 * shoulder_w + low
+						var o1 := i1 + r1 * shoulder_w + low
+						if side < 0.0:
+							_add_uv_quad(st_shoulder, o0, i0, o1, i1, 0.0, 0.12, v0, v1)
+						else:
+							_add_uv_quad(st_shoulder, i0, o0, i1, o1, 0.0, 0.12, v0, v1)
+						has_shoulder = true
 				continue
 
 			# Where another road joins, neither the gravel nor the white line runs across it
 			var sh_drop := Vector3(0.0, -0.09, 0.0)
-			var this_id := String(road.get("id", ""))
 			for side in [-1.0, 1.0]:
 				for part in _open_parts(a_l if side < 0.0 else a_r, b_l if side < 0.0 else b_r, this_id, drivable_segs):
 					var p0: Vector3 = pa.lerp(pb, part.x)
@@ -156,12 +166,12 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 					var r1: Vector3 = ra.lerp(rb, part.y) * side
 					var g0 := lerpf(v0, v1, part.x) * 2.5
 					var g1 := lerpf(v0, v1, part.y) * 2.5
-					var i0 := p0 + r0 * half_w
-					var i1 := p1 + r1 * half_w
-					var o0 := i0 + r0 * shoulder_w + sh_drop
-					var o1 := i1 + r1 * shoulder_w + sh_drop
-					var e0 := p0 + r0 * (half_w - 0.18) + Vector3(0.0, 0.025, 0.0)
-					var e1 := p1 + r1 * (half_w - 0.18) + Vector3(0.0, 0.025, 0.0)
+					var i0 := _tuck_under(p0 + r0 * half_w, over)
+					var i1 := _tuck_under(p1 + r1 * half_w, over)
+					var o0 := _tuck_under(p0 + r0 * (half_w + shoulder_w), over) + sh_drop
+					var o1 := _tuck_under(p1 + r1 * (half_w + shoulder_w), over) + sh_drop
+					var e0 := _tuck_under(p0 + r0 * (half_w - 0.18), over) + Vector3(0.0, 0.025, 0.0)
+					var e1 := _tuck_under(p1 + r1 * (half_w - 0.18), over) + Vector3(0.0, 0.025, 0.0)
 					if side < 0.0:
 						_add_uv_quad(st_shoulder, o0, i0, o1, i1, 0.0, 0.3, g0, g1)
 						if is_main:
@@ -177,26 +187,19 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 			if is_main:
 				var crown_a := pa + Vector3(0.0, 0.035, 0.0)
 				var crown_b := pb + Vector3(0.0, 0.035, 0.0)
-				_add_uv_quad(st_main, a_l, crown_a, b_l, crown_b, 0.0, 0.5, v0, v1)
-				_add_uv_quad(st_main, crown_a, a_r, crown_b, b_r, 0.5, 1.0, v0, v1)
+				_add_deck(st_main, col_main, [a_l, crown_a, b_l, crown_b], [0.0, 0.5, v0, v1], over)
+				_add_deck(st_main, col_main, [crown_a, a_r, crown_b, b_r], [0.5, 1.0, v0, v1], over)
 				has_main = true
-				# Clockwise seen from above: Godot's solid side, so cars drive on the road and not under it
-				col_main.append(a_l); col_main.append(b_l); col_main.append(crown_a)
-				col_main.append(crown_a); col_main.append(b_l); col_main.append(crown_b)
-				col_main.append(crown_a); col_main.append(crown_b); col_main.append(a_r)
-				col_main.append(a_r); col_main.append(crown_b); col_main.append(b_r)
 
 				# Dashed golden-yellow center line
 				var lo := Vector3(0.0, 0.055, 0.0)
-				if i % 2 == 0:
+				if i % 2 == 0 and is_nan(_height_over(pa, over)) and is_nan(_height_over(pb, over)):
 					var lw := 0.09
 					_add_uv_quad(st_line, pa - ra * lw + lo, pa + ra * lw + lo, pb - rb * lw + lo, pb + rb * lw + lo, 0, 1, 0, 1)
 					has_line = true
 			else:
-				_add_uv_quad(st_minor, a_l, a_r, b_l, b_r, 0.0, 1.0, v0, v1)
+				_add_deck(st_minor, col_minor, [a_l, a_r, b_l, b_r], [0.0, 1.0, v0, v1], over)
 				has_minor = true
-				col_minor.append(a_l); col_minor.append(b_l); col_minor.append(a_r)
-				col_minor.append(a_r); col_minor.append(b_l); col_minor.append(b_r)
 
 			# Compacted gravel/macadam shoulders on both sides
 			var sa_l := a_l - ra * shoulder_w + sh_drop
@@ -206,8 +209,7 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 			# Shoulders are solid too, or a wheel off the asphalt drops down the embankment
 			var col_road := col_main if is_main else col_minor
 			for quad in [[sa_l, a_l, sb_l, b_l], [a_r, sa_r, b_r, sb_r]]:
-				col_road.append(quad[0]); col_road.append(quad[2]); col_road.append(quad[1])
-				col_road.append(quad[1]); col_road.append(quad[2]); col_road.append(quad[3])
+				_add_deck(null, col_road, quad, [0.0, 0.0, 0.0, 0.0], over)
 
 			# Terrain-aware adaptive edges (battered embankment / short breast wall / flush apron)
 			# Sample graded terrain just past each shoulder so roads hug the hillside seamlessly!
@@ -217,13 +219,17 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 			var gh_ar := _sample_ground(graded_grid, sa_r + ra * 1.6)
 			var gh_br := _sample_ground(graded_grid, sb_r + rb * 1.6)
 
-			var res_l := _emit_adaptive_side(st_wall, st_embank, st_shoulder, sa_l, sb_l, -ra, -rb, gh_al, gh_bl, wu1, v0, v1)
-			has_wall = has_wall or bool(res_l[0])
-			has_embank = has_embank or bool(res_l[1])
-
-			var res_r := _emit_adaptive_side(st_wall, st_embank, st_shoulder, sb_r, sa_r, rb, ra, gh_br, gh_ar, wu1, v1, v0)
-			has_wall = has_wall or bool(res_r[0])
-			has_embank = has_embank or bool(res_r[1])
+			# No bank or wall where the edge lies on another road
+			for part in _open_parts(sa_l, sb_l, this_id, drivable_segs):
+				var res_l := _emit_adaptive_side(st_wall, st_embank, st_shoulder, sa_l.lerp(sb_l, part.x), sa_l.lerp(sb_l, part.y), -ra.lerp(rb, part.x), -ra.lerp(rb, part.y),
+					lerpf(gh_al, gh_bl, part.x), lerpf(gh_al, gh_bl, part.y), wu1 * (part.y - part.x), lerpf(v0, v1, part.x), lerpf(v0, v1, part.y))
+				has_wall = has_wall or bool(res_l[0])
+				has_embank = has_embank or bool(res_l[1])
+			for part in _open_parts(sb_r, sa_r, this_id, drivable_segs):
+				var res_r := _emit_adaptive_side(st_wall, st_embank, st_shoulder, sb_r.lerp(sa_r, part.x), sb_r.lerp(sa_r, part.y), rb.lerp(ra, part.x), rb.lerp(ra, part.y),
+					lerpf(gh_br, gh_ar, part.x), lerpf(gh_br, gh_ar, part.y), wu1 * (part.y - part.x), lerpf(v1, v0, part.x), lerpf(v1, v0, part.y))
+				has_wall = has_wall or bool(res_r[0])
+				has_embank = has_embank or bool(res_r[1])
 
 			# Open Himalayan W-beam guardrails with discrete posts on main roads
 			if is_main:
@@ -290,9 +296,94 @@ static func build_chunk_roads(chunk_data: Dictionary, mats: MaterialLibrary, gra
 
 	_add_static_trimesh(root, "MainRoadCollision", col_main, 2, mats.phys_road_main)
 	_add_static_trimesh(root, "MinorRoadCollision", col_minor, 2, mats.phys_road_minor)
+	_add_static_trimesh(root, "PathCollision", col_path, PATH_LAYER, mats.phys_road_minor)
 	_add_static_trimesh(root, "GuardrailCollision", col_barrier, 4, mats.phys_barrier)
 
 	return root
+
+
+## Where two roads overlap, the one with the higher rank is drawn and the other goes under it.
+static func rank(road: Dictionary) -> float:
+	if not bool(road.get("drivable", false)):
+		return 0.0
+	var is_main := String(road.get("category", "secondary")) in ["main", "secondary"]
+	# The last part only decides between equal roads, the same way in every map piece
+	return (200.0 if is_main else 100.0) + float(road.get("width_m", 4.5)) + float(absi(hash(String(road.get("id", "")))) % 1000) * 0.0001
+
+
+## The higher-ranked roads that this stretch may lie on.
+static func _roads_over(a_l: Vector3, a_r: Vector3, b_l: Vector3, b_r: Vector3, road_id: String, own_rank: float, segs: Array) -> Array:
+	var lo := a_l.min(a_r).min(b_l).min(b_r)
+	var hi := a_l.max(a_r).max(b_l).max(b_r)
+	return segs.filter(func(seg: Dictionary) -> bool:
+		var w: float = seg["half_w"] + 4.5
+		return seg["rank"] > own_rank and seg["road_id"] != road_id and seg["max_x"] > lo.x - w and seg["min_x"] < hi.x + w and seg["max_z"] > lo.z - w and seg["min_z"] < hi.z + w)
+
+
+## The height of the road over this point, or NAN. A road on another level of the hill doesn't count.
+static func _height_over(p: Vector3, over: Array) -> float:
+	var best := NAN
+	for seg in over:
+		var t: float = ((p.x - seg["ax"]) * seg["dx"] + (p.z - seg["az"]) * seg["dz"]) / seg["lsq"]
+		if t < 0.0 or t > 1.0:
+			continue  # Past the end of that road there is nothing
+		if Vector2(p.x - seg["ax"] - seg["dx"] * t, p.z - seg["az"] - seg["dz"] * t).length() < seg["half_w"]:
+			var y := lerpf(seg["ay"], seg["by"], t) + ROAD_DECK_OFFSET_M
+			if absf(y - p.y) < 1.0 and (is_nan(best) or y > best):
+				best = y
+	return best
+
+
+## Moves a point of a smaller road to just below the bigger one it runs into. The change starts further
+## away the more the heights differ, so that cars roll over the join instead of hitting a step.
+static func _tuck_under(p: Vector3, over: Array) -> Vector3:
+	var most := 0.0
+	var y := p.y
+	for seg in over:
+		var along: float = ((p.x - seg["ax"]) * seg["dx"] + (p.z - seg["az"]) * seg["dz"]) / seg["lsq"]
+		var t := clampf(along, 0.0, 1.0)
+		var goal := lerpf(seg["ay"], seg["by"], t) + ROAD_DECK_OFFSET_M - 0.03
+		var step := absf(goal - p.y)
+		if step > 1.3:
+			continue  # Another level of the hill
+		var gap := Vector2(p.x - seg["ax"] - seg["dx"] * t, p.z - seg["az"] - seg["dz"] * t).length() - float(seg["half_w"]) - 0.9
+		var pull := 1.0 - smoothstep(0.0, clampf(step * 6.0, 0.3, 3.5), gap)  # The hill is cut low enough for this much
+		pull *= 1.0 - smoothstep(0.7, 1.3, step)
+		pull *= 1.0 - smoothstep(0.0, 2.0, absf(along - t) * sqrt(seg["lsq"]))  # Where that road ends, this one carries on
+		if pull > most:
+			most = pull
+			y = lerpf(p.y, goal, pull)
+	return Vector3(p.x, y, p.z)
+
+
+## One stretch of road surface, seen and solid (only solid without st). Corners: left and right at the start, left and right at the
+## end. Under a higher-ranked road it is cut into small parts that slip just below that road's surface.
+static func _add_deck(st: SurfaceTool, col: PackedVector3Array, c: Array, uv: Array, over: Array) -> void:
+	var along := 1
+	var across := 1
+	if c.any(func(p): return not _tuck_under(p, over).is_equal_approx(p)) or not is_nan(_height_over(((c[0] as Vector3) + c[3]) * 0.5, over)):
+		along = maxi(1, int(ceil((c[0] as Vector3).distance_to(c[2]) / 1.2)))
+		across = maxi(2, int(ceil((c[0] as Vector3).distance_to(c[1]) / 1.2)))
+	var points: Array[Vector3] = []
+	var under: Array[bool] = []
+	for j in range(along + 1):
+		for i in range(across + 1):
+			var f := float(i) / across
+			var p: Vector3 = (c[0] as Vector3).lerp(c[1], f).lerp((c[2] as Vector3).lerp(c[3], f), float(j) / along)
+			under.append(not is_nan(_height_over(p, over)))
+			points.append(_tuck_under(p, over))
+	for j in range(along):
+		for i in range(across):
+			var k := j * (across + 1) + i
+			var n := k + across + 1
+			if under[k] and under[k + 1] and under[n] and under[n + 1]:
+				continue
+			if st != null:
+				_add_uv_quad(st, points[k], points[k + 1], points[n], points[n + 1], lerpf(uv[0], uv[1], float(i) / across), lerpf(uv[0], uv[1], float(i + 1) / across),
+					lerpf(uv[2], uv[3], float(j) / along), lerpf(uv[2], uv[3], float(j + 1) / along))
+			# Clockwise seen from above: Godot's solid side, so cars drive on the road and not under it
+			for corner in [k, n, k + 1, k + 1, n, n + 1]:
+				col.append(points[corner])
 
 
 ## The rail leaves room for the steps to a hotel or shop.

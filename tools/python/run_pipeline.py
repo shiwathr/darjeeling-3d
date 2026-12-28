@@ -12,6 +12,7 @@ import fetch_osm
 import process_gis
 import add_route_geometry
 import level_junctions
+import level_paths
 
 
 def main() -> None:
@@ -25,6 +26,7 @@ def main() -> None:
         fetch_dem.fetch_dem(force=args.force)
     process_gis.main()
     level_junctions.main()
+    level_paths.main()
     add_route_geometry.main()
     print("=== DARJEELING 3D GIS PIPELINE COMPLETE ===")
 

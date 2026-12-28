@@ -2,6 +2,7 @@ extends Node
 ## Central Geographic World Database for DARJEELING 3D.
 ## Loads processed real OSM & DEM metadata independent of which chunks are streamed.
 
+var _road_segments: Dictionary = {}  # Per map piece, for get_surface_height
 var is_loaded: bool = false
 var manifest: Dictionary = {}
 var landmarks: Array = []
@@ -116,6 +117,27 @@ func get_ground_height(x: float, z: float) -> float:
 	var h01 := float(heights[j1 * res + i0])
 	var h11 := float(heights[j1 * res + i1])
 	return lerpf(lerpf(h00, h10, fu), lerpf(h01, h11, fu), fv)
+
+
+## The height you stand at: on the road or footpath if there is one, otherwise on the hill as it is
+## shaped around the roads. get_ground_height gives the hill before any road was cut into it.
+func get_surface_height(x: float, z: float) -> float:
+	var cc := get_chunk_coords(Vector3(x, 0.0, z))
+	if not _road_segments.has(cc):
+		if _road_segments.size() >= 16:
+			_road_segments.clear()
+		_road_segments[cc] = collect_road_segments_for_chunk(cc.x, cc.y)
+	var deck := -INF
+	for seg in _road_segments[cc]:
+		var half_w: float = seg["half_w"]
+		if x < seg["min_x"] - half_w or x > seg["max_x"] + half_w or z < seg["min_z"] - half_w or z > seg["max_z"] + half_w:
+			continue
+		var t := clampf(((x - seg["ax"]) * seg["dx"] + (z - seg["az"]) * seg["dz"]) / seg["lsq"], 0.0, 1.0)
+		if Vector2(x - seg["ax"] - seg["dx"] * t, z - seg["az"] - seg["dz"] * t).length() <= half_w:
+			deck = maxf(deck, lerpf(seg["ay"], seg["by"], t) + (0.34 if seg["drivable"] else 0.14))
+	if deck > -INF:
+		return deck
+	return TerrainBuilder.grade_height_for_roads(x, z, get_ground_height(x, z), _road_segments[cc]).x
 
 
 func get_nearest_road_point(world_pos: Vector3, drivable_only: bool = true) -> Dictionary:
@@ -237,6 +259,7 @@ func collect_road_segments_for_chunk(cx: int, cz: int, margin_m: float = 28.0) -
 						"shoulder_w": shoulder_w,
 						"drivable": drivable,
 						"is_main": is_main,
+						"rank": RoadBuilder.rank(r),
 					})
 	return segs
 

@@ -20,6 +20,7 @@ const TAP_SEC := 0.1  # A shorter touch on the joystick does nothing
 const STICK_TURN := 9.0  # Radians per second
 const STICK_TURN_FLYING := 3.2
 
+var _air_sec: float = 0.0
 var kind: int = Kind.MAN
 var move_speed: float = 5.8
 var jump_velocity: float = 6.2
@@ -71,7 +72,7 @@ var _projectiles: Array[Dictionary] = []
 
 func _ready() -> void:
 	collision_layer = 8
-	collision_mask = 7
+	collision_mask = 7 | RoadBuilder.PATH_LAYER
 	_col_shape = CollisionShape3D.new()
 	add_child(_col_shape)
 
@@ -223,9 +224,9 @@ func trigger_jump() -> bool:
 		AudioManager.play_character_sound(get_kind_label(), "flap")
 		emit_signal("action_triggered", get_kind_label(), "Wing Flap")
 		return true
-	var ground_y := WorldDatabase.get_ground_height(global_position.x, global_position.z)
-	if is_on_floor() or touch_climb or absf(global_position.y - ground_y) < 1.8:
+	if _air_sec < 0.15 or touch_climb:  # A moment of grace, for walking downhill
 		velocity.y = jump_velocity
+		_air_sec = 0.15  # One jump at a time
 		AudioManager.play_character_sound(get_kind_label(), "jump")
 		emit_signal("action_triggered", get_kind_label(), "Jump")
 		return true
@@ -469,10 +470,11 @@ func _physics_process(delta: float) -> void:
 		elif velocity.y < 0.0:
 			velocity.y = -0.1
 		move_and_slide()
-		var ground_y := WorldDatabase.get_ground_height(global_position.x, global_position.z)
-		if global_position.y < ground_y - 3.0:
-			global_position.y = ground_y + 0.6
-			velocity.y = 0.0
+		_air_sec = 0.0 if is_on_floor() else _air_sec + delta
+		if _air_sec > 0.4 and not _is_above_ground():
+			_return_to_surface()
+		if Engine.get_physics_frames() % 8 == 0:
+			_step_out_from_under_road()
 
 	if not is_flying and GameConfig.is_phone and GameConfig.simple_controls:
 		_hop_over(delta)
@@ -500,6 +502,28 @@ func _physics_process(delta: float) -> void:
 		_pulse_ring.scale = Vector3(sc, 1.0, sc)
 		if _pulse_timer <= 0.0:
 			_pulse_ring.visible = false
+
+
+func _is_above_ground() -> bool:
+	var from := global_position + Vector3.UP
+	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 80.0, 3)).is_empty()
+
+
+## Only for someone who really is below the ground. It must not go by the hill's original height:
+## roads are cut several metres into it, and people on such a road would be thrown into the air.
+func _return_to_surface() -> void:
+	global_position.y = WorldDatabase.get_surface_height(global_position.x, global_position.z) + 0.3
+	velocity = Vector3.ZERO
+	_air_sec = 0.0
+
+
+## The bank of a road is not solid, so someone can walk in under its edge from the downhill side.
+func _step_out_from_under_road() -> void:
+	var low := global_position + Vector3.UP * 0.4  # Looking down, because a road is only solid from above
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(low + Vector3.UP * 2.6, low, 2 | RoadBuilder.PATH_LAYER))
+	if not hit.is_empty():
+		global_position.y = (hit["position"] as Vector3).y + 0.05
+		velocity.y = 0.0
 
 
 ## Turns towards the joystick's direction and stops there. Returns how hard to turn and to walk.

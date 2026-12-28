@@ -71,7 +71,7 @@ static func build_chunk_graded(chunk_data: Dictionary, mats: MaterialLibrary, ro
 			var mask_val := 0.0
 
 			if not road_segs.is_empty():
-				var g := _grade_height_for_roads(px, pz, base_h, road_segs)
+				var g := grade_height_for_roads(px, pz, base_h, road_segs)
 				final_h = float(g[0])
 				mask_val = float(g[1])
 
@@ -198,7 +198,7 @@ static func _bilinear_sample_array(arr: Array, res: int, u_norm: float, v_norm: 
 	return lerpf(lerpf(h00, h10, fu), lerpf(h01, h11, fu), fv)
 
 
-static func _grade_height_for_roads(px: float, pz: float, base_h: float, road_segs: Array) -> Vector2:
+static func grade_height_for_roads(px: float, pz: float, base_h: float, road_segs: Array) -> Vector2:
 	## Returns Vector2(graded_height, roadside_mask_0_to_1).
 	## Flat cut-and-fill bench clears the entire road + shoulder + 3.8m buffer so coarse
 	## triangles can NEVER poke through uphill road edges, then blends smoothly into the hill.

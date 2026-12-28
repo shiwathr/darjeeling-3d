@@ -31,6 +31,10 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
+- People are no longer thrown into the air where a road is cut deep into the hill. Someone under the edge of a road steps up onto it.
+- Where roads and footpaths overlap, the bigger road is on top and the smaller one goes smoothly under it. Slabs, walls and banks no longer lie across roads.
+- Footpaths have the same height as the roads they touch, and people can stand on them.
+- One jump at a time.
 - The taxi's steering wheel and the driver's view are on the right, as in India, and its left and right indicators are no longer swapped.
 - A taxi left at the roadside has its wheels.
 - Plain houses no longer hide the Peace Pagoda, Ghoom station and the Municipality.
