@@ -232,13 +232,29 @@ static func _build_heritage_hall(parent: Node3D, mats: MaterialLibrary) -> void:
 	var pale_stone := (stone_mat.duplicate() as StandardMaterial3D) if stone_mat is StandardMaterial3D else StandardMaterial3D.new()
 	pale_stone.albedo_color = Color(1.06, 1.03, 0.98)
 
-	var slate_mat := (mats.roof_mats[1].duplicate() as StandardMaterial3D) if mats.roof_mats.size() > 1 else StandardMaterial3D.new()
-	slate_mat.albedo_color = Color(0.34, 0.33, 0.31)
-	slate_mat.roughness = 0.72
+	var slate_mat: Material
+	if mats.roof_mats.size() > 1 and mats.roof_mats[1] is ShaderMaterial:
+		var sm := mats.roof_mats[1].duplicate() as ShaderMaterial
+		sm.set_shader_parameter("tint_color", Color(0.34, 0.33, 0.31))
+		sm.set_shader_parameter("base_roughness", 0.72)
+		slate_mat = sm
+	else:
+		var std := StandardMaterial3D.new()
+		std.albedo_color = Color(0.34, 0.33, 0.31)
+		std.roughness = 0.72
+		slate_mat = std
 
-	var copper_mat := (mats.roof_mats[0].duplicate() as StandardMaterial3D) if not mats.roof_mats.is_empty() else StandardMaterial3D.new()
-	copper_mat.albedo_color = Color(0.58, 0.23, 0.16)
-	copper_mat.roughness = 0.54
+	var copper_mat: Material
+	if not mats.roof_mats.is_empty() and mats.roof_mats[0] is ShaderMaterial:
+		var cm := mats.roof_mats[0].duplicate() as ShaderMaterial
+		cm.set_shader_parameter("tint_color", Color(0.58, 0.23, 0.16))
+		cm.set_shader_parameter("base_roughness", 0.54)
+		copper_mat = cm
+	else:
+		var cstd := StandardMaterial3D.new()
+		cstd.albedo_color = Color(0.58, 0.23, 0.16)
+		cstd.roughness = 0.54
+		copper_mat = cstd
 
 	var iron_mat := mats.guardrail_post_mat
 	var trim_mat := mats.landmark_white_mat

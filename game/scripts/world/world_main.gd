@@ -16,6 +16,10 @@ var _cam_cycle_idx: int = 2  # 0=Free Camera, 1=First-Person, 2=Third-Person, 3=
 var _loc_timer: float = 0.0
 var _spawn_pos: Vector3 = Vector3.ZERO
 var _spawn_yaw: float = 0.0
+var _mats: MaterialLibrary
+var _roof_showcase: Dictionary = {}
+var _roof_wetness: float = 0.0
+var _roof_snow: float = 0.0
 
 
 func _ready() -> void:
@@ -24,6 +28,7 @@ func _ready() -> void:
 		WorldDatabase.load_database()
 
 	var mats := MaterialLibrary.new()
+	_mats = mats
 
 	streamer = WorldStreamer.new()
 	streamer.name = "WorldStreamer"
@@ -96,6 +101,21 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/main/main_menu.tscn")
 	)
 	hud.location_selected.connect(_on_location_selected)
+	hud.roof_lab_pressed.connect(_visit_roof_lab)
+
+	# Build Architectural Roof Physics Test Building (sloped corrugated metal, collision, gutters, downpipes, truss cutaway)
+	var sc_xz := Vector2(_spawn_pos.x + 14.0, _spawn_pos.z + 10.0)
+	var sc_y := WorldDatabase.get_surface_height(sc_xz.x, sc_xz.y)
+	_roof_showcase = RoofPhysics.create_showcase_building(
+		Vector3(sc_xz.x, sc_y, sc_xz.y),
+		10.0, 7.5, 4.2, 26.0,
+		RoofPhysics.RoofType.DOUBLE_PITCHED,
+		RoofPhysics.RoofMatType.CORRUGATED_METAL,
+		mats.roof_weather_shader,
+		mats.roof_albedo_tex,
+		mats.roof_normal_tex
+	)
+	add_child(_roof_showcase["root"])
 
 	interiors.prompt_changed.connect(func(msg: String):
 		if msg.is_empty():
@@ -132,6 +152,27 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var is_rain := GameConfig.weather_preset == GameConfig.WeatherPreset.RAIN
+	var rain_int := 1.0 if is_rain else 0.0
+	var wind_str := clampf(GameConfig.wind_kmh / 28.0, 0.1, 1.8)
+	_roof_wetness = move_toward(_roof_wetness, 0.95 if is_rain else 0.0, delta * (0.35 if is_rain else 0.08))
+	var elev_now := 2042.0 + explorer.global_position.y
+	var target_snow := 0.85 if (elev_now >= 2220.0 and not is_rain) else 0.0
+	_roof_snow = move_toward(_roof_snow, target_snow, delta * 0.12)
+
+	if _mats != null:
+		_mats.set_roof_weather(rain_int, _roof_wetness, _roof_snow, wind_str)
+	if not _roof_showcase.is_empty():
+		var rmat: Variant = _roof_showcase.get("roof_mat")
+		if rmat is ShaderMaterial:
+			var sm := rmat as ShaderMaterial
+			sm.set_shader_parameter("rain_intensity", rain_int)
+			sm.set_shader_parameter("wetness", _roof_wetness)
+			sm.set_shader_parameter("snow_amount", _roof_snow)
+			sm.set_shader_parameter("wind_strength", wind_str)
+		for dp in _roof_showcase.get("runoff_particles", []):
+			(dp as CPUParticles3D).emitting = is_rain or _roof_wetness > 0.25
+
 	_loc_timer += delta
 	if _loc_timer >= 0.4:
 		_loc_timer = 0.0
@@ -141,6 +182,40 @@ func _process(delta: float) -> void:
 		var elev_m := 2042.0 + p.y
 		hud.set_location_info(road_name, elev_m, GameConfig.get_temperature_c(elev_m))
 		hud.minimap.update_state(p, explorer.rotation.y)
+
+
+func _visit_roof_lab() -> void:
+	if _roof_showcase.is_empty():
+		return
+	var rnode: Node3D = _roof_showcase["root"]
+	var view_pos := rnode.global_position + Vector3(0.0, 2.5, 13.0)
+	streamer.force_load_around(view_pos, 1)
+	explorer.teleport_to(view_pos, 0.0)
+	var is_rain := GameConfig.weather_preset == GameConfig.WeatherPreset.RAIN
+	var runoff := RoofPhysics.compute_runoff_state(
+		float(_roof_showcase["area_m2"]),
+		float(_roof_showcase["pitch_deg"]),
+		int(_roof_showcase["mat_type"]),
+		48.0 if is_rain else 0.0,
+		4.5,
+		_roof_snow * 0.25
+	)
+	hud.show_poi_info({
+		"id": "poi_roof_lab",
+		"name": "Architectural Roof Lab",
+		"category": "%s · %.0f° Pitch" % [String(runoff["material_label"]), float(_roof_showcase["pitch_deg"])],
+		"elevation_m": int(round(2042.0 + rnode.global_position.y)),
+		"coords": "26° Sloped Corrugated Metal + Gutters + Downpipes",
+		"architecture": "Thickness %.0f mm · Visual Dead Load %.2f kN/m² (educational estimate)" % [float(runoff["thickness_m"]) * 1000.0, float(runoff["total_load_kn_m2"])],
+		"description": "Runoff: %.2f L/s (%.2f m/s) · Gutter fill: %.0f%%%s" % [
+			float(runoff["discharge_ls"]),
+			float(runoff["flow_vel_ms"]),
+			float(runoff["gutter_fill"]) * 100.0,
+			" [OVERFLOW]" if bool(runoff["is_overflowing"]) else "",
+		],
+		"world_pos": [view_pos.x, view_pos.y, view_pos.z],
+	})
+	hud.show_toast("Inspecting Architectural Roof Showcase (toggle Weather to Rain for runoff)")
 
 
 func _unhandled_input(event: InputEvent) -> void:

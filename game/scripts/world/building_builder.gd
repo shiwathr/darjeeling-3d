@@ -232,6 +232,7 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 				rt.set_uv(Vector2(ru, 0.0)); rt.add_vertex(v1)
 				rt.set_uv(Vector2(0.0, 0.0)); rt.add_vertex(v0)
 				rt.set_uv(Vector2(pu, pv)); rt.add_vertex(peak)
+				col_faces.append(v0); col_faces.append(v1); col_faces.append(peak)
 			# Colonial chimney on pitched roofs
 			if arch == ArchType.COLONIAL or (arch == ArchType.HIMALAYAN_TIMBER and b_seed % 2 == 0):
 				var ch_pos := Vector3(cx + (1.2 if b_seed % 2 == 0 else -1.2), y_top + 1.2, cz)
@@ -252,6 +253,7 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 				rt.set_uv(Vector2(p2.x / 4.0, p2.y / 4.0)); rt.add_vertex(v2)
 				rt.set_uv(Vector2(p1.x / 4.0, p1.y / 4.0)); rt.add_vertex(v1)
 				rt.set_uv(Vector2(p0.x / 4.0, p0.y / 4.0)); rt.add_vertex(v0)
+				col_faces.append(v0); col_faces.append(v1); col_faces.append(v2)
 			# Darjeeling rooftop black water tank on flat terrace roofs
 			if arch == ArchType.TERRACED_BLOCK or b_seed % 2 == 1:
 				var tk_pos := Vector3(cx, y_top + 0.75, cz)

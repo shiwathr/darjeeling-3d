@@ -96,6 +96,27 @@ func _run_all() -> void:
 	var gm := root.get_node_or_null("GraphicsManager")
 	_check("GraphicsManager has all 5 presets", gm != null and gm.PRESET_SPECS.size() == 5)
 
+	# 8. Architectural Roof Physics
+	var rp := load("res://scripts/world/roof_physics.gd")
+	_check("All 7 roof materials defined", rp.ROOF_MAT_SPECS.size() == 7)
+	for rt in range(7):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var faces := PackedVector3Array()
+		rp.add_roof_geometry(st, faces, Vector3.ZERO, 8.0, 6.0, 3.0, 26.0, rt, 0.5)
+		_check("RoofType %d (%s) generates geometry & collision" % [rt, rp.get_type_label(rt)], faces.size() >= 6)
+
+	var dry_r: Dictionary = rp.compute_runoff_state(90.0, 26.0, rp.RoofMatType.CORRUGATED_METAL, 0.0, 4.5, 0.0)
+	var heavy_r: Dictionary = rp.compute_runoff_state(90.0, 26.0, rp.RoofMatType.CORRUGATED_METAL, 220.0, 4.5, 0.0)
+	_check("Rainwater runoff & gutter overflow physics", float(dry_r["discharge_ls"]) == 0.0 and float(heavy_r["discharge_ls"]) > 4.5 and bool(heavy_r["is_overflowing"]))
+
+	var sc: Dictionary = world.get("_roof_showcase")
+	var sc_root: Node3D = sc.get("root")
+	_check("World spawns ArchitecturalRoofShowcase with collision, ribs, truss & downpipes",
+		sc_root != null and sc_root.get_node_or_null("RoofCollision") != null and sc_root.get_node_or_null("InstancedRoofRibs") != null and sc_root.get_node_or_null("StructuralTruss") != null and sc.get("runoff_particles", []).size() == 2)
+	world.call("_visit_roof_lab")
+	_check("Roof Lab button teleports and opens inspector", String(world.get("hud").get("_poi_title").text) == "Architectural Roof Lab")
+
 	world.queue_free()
 	await process_frame
 

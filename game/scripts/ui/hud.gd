@@ -11,6 +11,8 @@ signal weather_pressed
 signal main_menu_pressed
 signal location_selected(place: Dictionary)
 signal bookmark_toggled(place_id: String, place: Dictionary)
+signal roof_lab_pressed
+signal roof_truss_toggled
 
 var minimap: MinimapControl
 var _full_map: MinimapControl
@@ -136,6 +138,7 @@ func _build_top_nav() -> void:
 		if _gfx_panel != null:
 			_gfx_panel.call("open_panel")
 	))
+	h.add_child(_button("Roof Lab", 76, 34, func(): emit_signal("roof_lab_pressed")))
 	h.add_child(_button("Home", 64, 34, func(): emit_signal("main_menu_pressed")))
 
 

@@ -25,7 +25,10 @@ var shop_glass_mat: StandardMaterial3D
 var brick_mat: StandardMaterial3D
 var timber_mat: StandardMaterial3D
 var sign_board_mats: Array[StandardMaterial3D] = []
-var roof_mats: Array[StandardMaterial3D] = []
+var roof_mats: Array[Material] = []
+var roof_albedo_tex: Texture2D
+var roof_normal_tex: Texture2D
+var roof_weather_shader: Shader
 var facade_mats: Array[StandardMaterial3D] = []
 var landmark_post_mat: StandardMaterial3D
 var landmark_accent_mat: StandardMaterial3D
@@ -285,25 +288,34 @@ func _init() -> void:
 		m.roughness = 0.84
 		facade_mats.append(m)
 
-	# --- Corrugated GI Tin Pitched Roofs ---
+	# --- Corrugated GI Tin, Galvanised Iron, Slate & Terracotta Roofs (Weather-Reactive PBR) ---
+	roof_albedo_tex = t_roof_a
+	roof_normal_tex = t_roof_n
+	roof_weather_shader = load("res://shaders/roof_weather.gdshader") as Shader
 	var roofs := [
-		Color(0.18, 0.44, 0.28),  # Darjeeling heritage green tin
-		Color(0.62, 0.22, 0.17),  # Oxide red tin
-		Color(0.24, 0.36, 0.48),  # Slate blue tin
-		Color(0.54, 0.56, 0.58),  # Galvanized steel
+		{"col": Color(0.18, 0.44, 0.28), "rough": 0.44, "metal": 0.65},  # Darjeeling heritage green tin
+		{"col": Color(0.62, 0.22, 0.17), "rough": 0.48, "metal": 0.55},  # Oxide red tin
+		{"col": Color(0.24, 0.36, 0.48), "rough": 0.72, "metal": 0.10},  # Himalayan slate
+		{"col": Color(0.58, 0.61, 0.64), "rough": 0.38, "metal": 0.82},  # Galvanised iron
 	]
-	for c in roofs:
-		var m := StandardMaterial3D.new()
-		m.albedo_color = c
-		m.albedo_texture = t_roof_a
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		if t_roof_n != null:
-			m.normal_enabled = true
-			m.normal_texture = t_roof_n
-			m.normal_scale = 1.25
-		m.roughness = 0.62
-		m.metallic = 0.18
-		roof_mats.append(m)
+	for rspec in roofs:
+		if roof_weather_shader != null:
+			var sm := ShaderMaterial.new()
+			sm.shader = roof_weather_shader
+			sm.set_shader_parameter("albedo_tex", t_roof_a)
+			sm.set_shader_parameter("normal_tex", t_roof_n)
+			sm.set_shader_parameter("tint_color", rspec["col"])
+			sm.set_shader_parameter("base_roughness", float(rspec["rough"]))
+			sm.set_shader_parameter("base_metallic", float(rspec["metal"]))
+			sm.set_shader_parameter("uv_scale", 1.0)
+			roof_mats.append(sm)
+		else:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = rspec["col"]
+			m.albedo_texture = t_roof_a
+			m.roughness = float(rspec["rough"])
+			m.metallic = float(rspec["metal"])
+			roof_mats.append(m)
 
 	# --- Landmark Architectural Materials ---
 	landmark_post_mat = StandardMaterial3D.new()
@@ -385,3 +397,14 @@ func apply_weather(is_rain: bool, is_night: bool) -> void:
 		if fm.emission_texture != null:
 			fm.emission_enabled = is_night
 			fm.emission_energy_multiplier = 1.65 if is_night else 0.0
+	set_roof_weather(1.0 if is_rain else 0.0, 0.92 if is_rain else 0.0, 0.0, clampf(GameConfig.wind_kmh / 30.0, 0.1, 1.8))
+
+
+func set_roof_weather(rain_intensity: float, wetness: float, snow_amount: float, wind_strength: float) -> void:
+	for rm in roof_mats:
+		if rm is ShaderMaterial:
+			var sm := rm as ShaderMaterial
+			sm.set_shader_parameter("rain_intensity", rain_intensity)
+			sm.set_shader_parameter("wetness", wetness)
+			sm.set_shader_parameter("snow_amount", snow_amount)
+			sm.set_shader_parameter("wind_strength", wind_strength)
