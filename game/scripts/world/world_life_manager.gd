@@ -119,28 +119,67 @@ func _process(delta: float) -> void:
 			n.queue_free()
 			_people.remove_at(i)
 
-	# Move wandering dogs & cats
+	# Move wandering dogs & cats with unified AI (traffic avoidance + dog/cat interaction)
 	for i in range(_critters.size() - 1, -1, -1):
 		var c := _critters[i]
 		var n: Node3D = c["node"]
-		var goal: Vector3 = c["to"]
-		var to := goal - n.global_position
-		to.y = 0.0
-		var d := to.length()
-		if d < 1.8:
-			_pick_next_node(c)
-		else:
-			var dir := to / d
-			n.position += dir * float(c["speed"]) * delta
-			if (Engine.get_process_frames() + i) % 8 == 0:  # Looking it up costs too much for every frame
-				c["y"] = WorldDatabase.get_surface_height(n.position.x, n.position.z)
-			n.position.y = lerpf(n.position.y, float(c.get("y", n.position.y)), clampf(delta * 8.0, 0.0, 1.0))
-			n.rotation.y = atan2(dir.x, dir.z)
-		if n.global_position.distance_to(ppos) > 280.0:
-			n.queue_free()
-			_critters.remove_at(i)
+		var cpos := n.global_position
+		var stride := PhysicsManager.get_update_stride(cpos, ppos) if PhysicsManager != null else 1
+		if stride == 0:
+			if cpos.distance_to(ppos) > 280.0:
+				n.queue_free()
+				_critters.remove_at(i)
+			continue
+		if stride > 1 and (Engine.get_process_frames() + i) % stride != 0:
+			continue
 
-	# Circle ambient Himalayan eagles soaring above the valleys
+		var is_dog := bool(c.get("is_dog", true))
+		var spd := float(c["speed"])
+		var goal: Vector3 = c["to"]
+		var away := cpos - ppos
+		if away.length() < 7.5 and player_speed > 2.5:
+			# Evade approaching vehicle or sprinting player
+			var side := player_vel.cross(Vector3.UP).normalized()
+			var evade := (away.normalized() * 0.6 + side * signf(side.dot(away) + 0.001)).normalized()
+			n.position += evade * spd * 1.85 * delta
+			n.rotation.y = atan2(evade.x, evade.z)
+		else:
+			# Dog <-> Cat cross-species interaction
+			var react_dir := Vector3.ZERO
+			for other in _critters:
+				if other == c:
+					continue
+				var o_dog := bool(other.get("is_dog", true))
+				var d_vec: Vector3 = (other["node"] as Node3D).global_position - cpos
+				d_vec.y = 0.0
+				var dist := d_vec.length()
+				if is_dog and not o_dog and dist < 14.0 and dist > 1.6:
+					react_dir = d_vec / dist
+					spd *= 1.45
+					break
+				elif not is_dog and o_dog and dist < 10.0 and dist > 0.2:
+					react_dir = -(d_vec / dist)
+					spd *= 1.65
+					break
+			if react_dir != Vector3.ZERO:
+				n.position += react_dir * spd * delta
+				n.rotation.y = atan2(react_dir.x, react_dir.z)
+			else:
+				var to := goal - cpos
+				to.y = 0.0
+				var d := to.length()
+				if d < 1.8:
+					_pick_next_node(c)
+				else:
+					var dir := to / d
+					n.position += dir * spd * delta
+					n.rotation.y = atan2(dir.x, dir.z)
+
+		if (Engine.get_process_frames() + i) % 8 == 0:
+			c["y"] = WorldDatabase.get_surface_height(n.position.x, n.position.z)
+		n.position.y = lerpf(n.position.y, float(c.get("y", n.position.y)), clampf(delta * 8.0, 0.0, 1.0))
+
+	# Circle ambient Himalayan eagles soaring on Darjeeling thermal updrafts
 	for eg in _eagles:
 		var node: Node3D = eg["node"]
 		var ang := _anim_t * float(eg["rate"]) + float(eg["phase"])
@@ -148,13 +187,14 @@ func _process(delta: float) -> void:
 		var center: Vector3 = ppos + (eg["offset"] as Vector3)
 		var nx := center.x + cos(ang) * r
 		var nz := center.z + sin(ang) * r
-		var ny := WorldDatabase.get_ground_height(nx, nz) + float(eg["alt"]) + sin(ang * 2.0) * 6.0
+		var thermal_lift := PhysicsManager.get_thermal_updraft_at(Vector3(nx, 60.0, nz)) * 2.2 if PhysicsManager != null else 0.0
+		var ny := WorldDatabase.get_ground_height(nx, nz) + float(eg["alt"]) + thermal_lift + sin(ang * 2.0) * 5.0
 		var prev := node.position
 		node.position = Vector3(nx, ny, nz)
 		var vel := node.position - prev
 		if vel.length_squared() > 0.001:
 			node.look_at(node.position + vel, Vector3.UP)
-		var flap := sin(_anim_t * 4.5 + float(eg["phase"])) * 0.25
+		var flap := sin(_anim_t * 4.5 + float(eg["phase"])) * (0.12 if thermal_lift > 3.0 else 0.28)
 		var wl := node.get_node_or_null("WL") as Node3D
 		var wr := node.get_node_or_null("WR") as Node3D
 		if wl: wl.rotation.z = flap
@@ -199,6 +239,7 @@ func _try_spawn_walker(nodes: Dictionary, main_ids: Array, is_critter: bool) -> 
 			"prev_id": nid,
 			"curr_id": next_id,
 			"to": to_pos,
+			"is_dog": is_dog,
 			"speed": (randf_range(2.2, 3.6) if is_dog else randf_range(1.6, 2.8)) if is_critter else randf_range(1.2, 2.1),
 			"phase": randf() * TAU,
 		}

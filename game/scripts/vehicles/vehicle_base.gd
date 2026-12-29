@@ -48,6 +48,21 @@ var is_reversing: bool = false
 const GEAR_TORQUE_MULT := [1.0, 1.55, 1.22, 0.96, 0.78, 0.62]
 const GEAR_SPEED_THRESH := [0.0, 16.0, 32.0, 50.0, 72.0, 110.0]
 
+const VEHICLE_SPECS := {
+	"taxi": {"mass": 980.0, "engine": 3400.0, "brake": 72.0, "steer_deg": 38.0, "top_kmh": 95.0, "com_y": -0.24},
+	"jeep": {"mass": 1680.0, "engine": 5200.0, "brake": 96.0, "steer_deg": 36.0, "top_kmh": 105.0, "com_y": -0.18},
+	"bus": {"mass": 7800.0, "engine": 14500.0, "brake": 210.0, "steer_deg": 32.0, "top_kmh": 72.0, "com_y": -0.05},
+	"truck": {"mass": 9200.0, "engine": 16800.0, "brake": 240.0, "steer_deg": 30.0, "top_kmh": 68.0, "com_y": -0.04},
+	"motorcycle": {"mass": 210.0, "engine": 1450.0, "brake": 46.0, "steer_deg": 42.0, "top_kmh": 118.0, "com_y": -0.32},
+}
+
+var vehicle_class: String = "taxi"
+var structural_integrity: float = 1.0  # 1.0 = pristine, 0.0 = heavily damaged
+var longitudinal_transfer: float = 0.0
+var lateral_transfer: float = 0.0
+var is_rolled_over: bool = false
+var _prev_vel_vec: Vector3 = Vector3.ZERO
+
 var _visuals: Node3D
 var _wheels: Array[VehicleWheel3D] = []
 var _front_wheels: Array[VehicleWheel3D] = []
@@ -58,10 +73,10 @@ var _force_scale: float = 1.0
 
 
 func _ready() -> void:
-	mass = 980.0
-	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0.0, -0.24, 0.06)
+	apply_vehicle_spec("taxi")
 	body_entered.connect(_on_body_entered)
+	if PhysicsManager != null:
+		PhysicsManager.register_entity("player_vehicle", "vehicle", self, 2.2)
 
 	for child in get_children():
 		if child is VehicleWheel3D:
@@ -104,9 +119,24 @@ func _ready() -> void:
 	_apply_lights(false)
 
 
+func apply_vehicle_spec(kind_key: String) -> void:
+	var spec: Dictionary = VEHICLE_SPECS.get(kind_key, VEHICLE_SPECS["taxi"])
+	vehicle_class = kind_key if VEHICLE_SPECS.has(kind_key) else "taxi"
+	mass = float(spec["mass"])
+	max_engine_force = float(spec["engine"])
+	max_brake_force = float(spec["brake"])
+	handbrake_force = max_brake_force * 1.52
+	max_steer_deg = float(spec["steer_deg"])
+	max_speed_kmh = float(spec["top_kmh"])
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = Vector3(0.0, float(spec["com_y"]), 0.06)
+
+
 func _on_body_entered(_body: Node) -> void:
 	var impact := absf(linear_velocity.length() - _prev_speed_ms)
 	if impact > 1.8:
+		if impact > 4.5:
+			structural_integrity = clampf(structural_integrity - (impact - 4.0) * 0.025, 0.25, 1.0)
 		emit_signal("bumped", impact)
 		GameConfig.trigger_rumble(clampf(impact * 0.10, 0.2, 0.8), clampf(impact * 0.14, 0.3, 1.0), 0.14)
 
@@ -231,6 +261,21 @@ func _physics_process(delta: float) -> void:
 		_blink_state = not _blink_state
 
 	_update_surface_physics()
+
+	# Weight transfer (m/s^2 longitudinal & lateral acceleration) & rollover detection
+	var accel_vec := (linear_velocity - _prev_vel_vec) / maxf(delta, 0.001)
+	_prev_vel_vec = linear_velocity
+	var right_dir := global_transform.basis.x.normalized()
+	longitudinal_transfer = lerpf(longitudinal_transfer, clampf(accel_vec.dot(fwd_dir) / 9.81, -1.2, 1.2), clampf(delta * 8.0, 0.0, 1.0))
+	lateral_transfer = lerpf(lateral_transfer, clampf(accel_vec.dot(right_dir) / 9.81, -1.2, 1.2), clampf(delta * 8.0, 0.0, 1.0))
+	is_rolled_over = global_transform.basis.y.dot(Vector3.UP) < 0.25
+
+	if PhysicsManager != null:
+		var buoy := PhysicsManager.compute_buoyancy_force(global_position, 1.8, 1.4, linear_velocity)
+		if buoy != Vector3.ZERO:
+			apply_central_force(buoy)
+		PhysicsManager.update_entity_state("player_vehicle", global_position, linear_velocity, false)
+
 	_prev_speed_ms = linear_velocity.length()
 	_update_visuals(brake_in > 0.05 or hb_in, is_reversing)
 	AudioManager.set_engine_state(speed_kmh, maxf(throttle_in, brake_in * 0.4 if is_reversing else 0.0))

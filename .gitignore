@@ -39,3 +39,6 @@ builds/android/*.keystore
 
 # Photos downloaded by tools/python/generate_pbr_textures.py
 data/raw/textures/
+
+# Node dependencies
+node_modules/

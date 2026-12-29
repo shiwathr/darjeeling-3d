@@ -76,6 +76,9 @@ var _pulse_ring: MeshInstance3D
 var _pulse_timer: float = 0.0
 var _step_timer: float = 0.0
 var _projectiles: Array[Dictionary] = []
+var eagle_aero: EagleAerodynamics = EagleAerodynamics.new()
+var quad_phys: QuadrupedPhysics = QuadrupedPhysics.new()
+var _eagle_anim_player: AnimationPlayer = null
 
 
 func _ready() -> void:
@@ -188,6 +191,7 @@ func configure(new_kind: int) -> void:
 	_person = null
 	_wing_l = null
 	_wing_r = null
+	_eagle_anim_player = null
 	_tail_node = null
 	if _visual_root != null:
 		_visual_root.position = Vector3.ZERO
@@ -212,6 +216,7 @@ func configure(new_kind: int) -> void:
 			jump_velocity = 7.2
 			gravity_scale = 1.0
 			is_flying = false
+			quad_phys.configure(false)
 			skill_name = "Bark & Sense"
 			skill_max_cooldown = 3.0
 			cap.radius = 0.32; cap.height = 0.78
@@ -222,6 +227,7 @@ func configure(new_kind: int) -> void:
 			jump_velocity = 11.4
 			gravity_scale = 0.78
 			is_flying = false
+			quad_phys.configure(true)
 			skill_name = "High Pounce"
 			skill_max_cooldown = 1.8
 			cap.radius = 0.24; cap.height = 0.56
@@ -232,6 +238,7 @@ func configure(new_kind: int) -> void:
 			jump_velocity = 10.0
 			gravity_scale = 0.0
 			is_flying = true
+			eagle_aero.reset_flight(rotation.y, 14.0)
 			skill_name = "Thermal Boost"
 			skill_max_cooldown = 3.4
 			cap.radius = 0.38; cap.height = 0.65
@@ -242,12 +249,14 @@ func configure(new_kind: int) -> void:
 		_col_shape.shape = cap
 	skill_cooldown = 0.0
 	_skill_boost_timer = 0.0
+	if PhysicsManager != null:
+		PhysicsManager.register_entity("player_avatar", get_kind_label().to_lower(), self, cap.radius)
 
 
 func trigger_jump() -> bool:
 	is_sitting = false
 	if is_flying:
-		velocity.y = maxf(velocity.y, jump_velocity)
+		velocity = eagle_aero.trigger_takeoff(velocity)
 		AudioManager.play_character_sound(get_kind_label(), "flap")
 		emit_signal("action_triggered", get_kind_label(), "Wing Flap")
 		return true
@@ -459,7 +468,8 @@ func _physics_process(delta: float) -> void:
 		if absf(turn_in) > 0.05 or absf(fwd_in) > 0.05:
 			free_view = false
 		var turn_rate := 2.9 if kind != Kind.EAGLE else 2.2
-		rotation.y += turn_in * turn_rate * delta
+		if not is_flying:
+			rotation.y += turn_in * turn_rate * delta
 
 	var speed_mult := 1.0
 	if _skill_boost_timer > 0.0 and kind == Kind.EAGLE:
@@ -469,13 +479,8 @@ func _physics_process(delta: float) -> void:
 	if is_sitting:
 		speed_mult = 0.0
 
-	var wind_drift := Vector3(GameConfig.wind_kmh * 0.04, 0.0, 0.0) if (is_flying and not is_sitting) else Vector3.ZERO
 	var fwd_dir := global_transform.basis.z.normalized()
-	var target_vel := fwd_dir * (fwd_in * move_speed * speed_mult) + wind_drift
-
-	if _visual_root != null:
-		var target_vy := -0.34 if (is_sitting and not is_flying) else 0.0
-		_visual_root.position.y = lerpf(_visual_root.position.y, target_vy, clampf(delta * 10.0, 0.0, 1.0))
+	var target_vel := fwd_dir * (fwd_in * move_speed * speed_mult)
 
 	if is_flying:
 		var climb := touch_ascend
@@ -489,16 +494,31 @@ func _physics_process(delta: float) -> void:
 			climb = maxf(climb, 0.78)
 		if is_sitting:
 			climb = 0.0
-		velocity.x = lerpf(velocity.x, target_vel.x, clampf(delta * 4.5, 0.0, 1.0))
-		velocity.z = lerpf(velocity.z, target_vel.z, clampf(delta * 4.5, 0.0, 1.0))
-		velocity.y = lerpf(velocity.y, climb * 12.5, clampf(delta * 3.8, 0.0, 1.0))
+		var ground_y := WorldDatabase.get_ground_height(global_position.x, global_position.z)
+		var near_ground := global_position.y <= ground_y + 1.2
+		var wind_vec := PhysicsManager.get_wind_at(global_position) if PhysicsManager != null else Vector3(GameConfig.wind_kmh * 0.08, 0.0, 0.0)
+		var updraft := PhysicsManager.get_thermal_updraft_at(global_position) if PhysicsManager != null else 1.2
+		var air_rho := PhysicsManager.AIR_DENSITY if PhysicsManager != null else 1.002
+		eagle_aero.yaw_rad = rotation.y
+		var aero := eagle_aero.step_flight(
+			delta, global_position, velocity,
+			fwd_in, turn_in, climb, is_sprinting or _skill_boost_timer > 0.0,
+			is_sitting, near_ground, wind_vec, updraft, air_rho
+		)
+		velocity = aero["velocity"]
+		rotation.y = float(aero["yaw"])
 		if _visual_root != null:
-			_visual_root.rotation.z = lerpf(_visual_root.rotation.z, -turn_in * (0.10 if is_sitting else 0.42), clampf(delta * 5.0, 0.0, 1.0))
+			_visual_root.rotation.x = float(aero["pitch"])
+			_visual_root.rotation.z = float(aero["bank"])
+		if _eagle_anim_player != null:
+			var target_anim := String(aero["anim"])
+			if _eagle_anim_player.has_animation(target_anim) and _eagle_anim_player.current_animation != target_anim:
+				_eagle_anim_player.play(target_anim, 0.2)
 		move_and_slide()
-		var min_y := WorldDatabase.get_ground_height(global_position.x, global_position.z) + 2.4
+		var min_y := ground_y + (0.45 if is_sitting else 2.2)
 		if global_position.y < min_y:
 			global_position.y = min_y
-			velocity.y = maxf(velocity.y, 1.0)
+			velocity.y = maxf(velocity.y, 0.0 if is_sitting else 1.2)
 	else:
 		velocity.x = lerpf(velocity.x, target_vel.x, clampf(delta * 8.5, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, target_vel.z, clampf(delta * 8.5, 0.0, 1.0))
@@ -508,12 +528,29 @@ func _physics_process(delta: float) -> void:
 			velocity.y -= 15.8 * gravity_scale * delta
 		elif velocity.y < 0.0:
 			velocity.y = -0.1
+		if PhysicsManager != null:
+			var buoy := PhysicsManager.compute_buoyancy_force(global_position, 0.04, 0.6, velocity)
+			if buoy != Vector3.ZERO:
+				velocity += buoy * delta
 		move_and_slide()
 		_air_sec = 0.0 if is_on_floor() else _air_sec + delta
 		if _air_sec > 0.4 and not _is_above_ground():
 			_return_to_surface()
 		if Engine.get_physics_frames() % 8 == 0:
 			_step_out_from_under_road()
+
+		var q_res := quad_phys.step_quadruped(
+			delta, Vector2(velocity.x, velocity.z).length(), turn_in,
+			is_on_floor(), is_sprinting, is_climbing, is_sitting,
+			get_floor_normal(), global_transform.basis.z.normalized(), global_transform.basis.x.normalized()
+		)
+		if _visual_root != null:
+			_visual_root.position.y = lerpf(_visual_root.position.y, float(q_res["sit_drop_y"]), clampf(delta * 10.0, 0.0, 1.0))
+			_visual_root.rotation.x = float(q_res["pitch"])
+			_visual_root.rotation.z = float(q_res["roll"])
+
+	if PhysicsManager != null:
+		PhysicsManager.update_entity_state("player_avatar", global_position, velocity, false)
 
 	if not is_flying and GameConfig.is_phone and GameConfig.simple_controls:
 		_hop_over(delta)
@@ -705,6 +742,7 @@ func _build_eagle(root: Node3D) -> void:
 		var ap := hero.find_child("*", true, false)
 		for child in hero.find_children("*", "AnimationPlayer", true, false):
 			var player := child as AnimationPlayer
+			_eagle_anim_player = player
 			if player.has_animation("Glide"):
 				player.play("Glide")
 			break
