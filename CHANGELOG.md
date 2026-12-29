@@ -31,6 +31,7 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
+- Capital Hall stands beside the road, facing it. It no longer cuts into the house next door or sinks into the hill.
 - People are no longer thrown into the air where a road is cut deep into the hill. Someone under the edge of a road steps up onto it.
 - Where roads and footpaths overlap, the bigger road is on top and the smaller one goes smoothly under it. Slabs, walls and banks no longer lie across roads.
 - Footpaths have the same height as the roads they touch, and people can stand on them.

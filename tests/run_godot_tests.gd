@@ -1509,6 +1509,35 @@ func _add_part(top: Node3D, label: String, size: Vector3, at: Vector3, mat: Mate
 
 
 ## Real models take the place of the built-in shapes, and the taxi is a right-hand-drive car.
+## Capital Hall must not stand in a house or on a road, and its entrance must be level with the road.
+func _check_hall_site(hall: Node3D) -> void:
+	var db = root.get_node("WorldDatabase")
+	var marks = load("res://scripts/world/landmark_builder.gd")
+	var at: Vector3 = marks.HALL_AT
+	var turn := Basis(Vector3.UP, hall.rotation.y)
+	var plot := PackedVector2Array()
+	for corner in [Vector3(-12.6, 0, -8.6), Vector3(12.6, 0, -8.6), Vector3(12.6, 0, 9.6), Vector3(-12.6, 0, 9.6)]:
+		var p: Vector3 = at + turn * corner
+		plot.append(Vector2(p.x, p.z))
+	var cc: Vector2i = db.get_chunk_coords(at)
+	var segs: Array = db.collect_road_segments_for_chunk(cc.x, cc.y)
+	var hits := []
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			for b in db.load_chunk_data(cc.x + dx, cc.y + dz).get("buildings", []):
+				var walls: PackedVector2Array = load("res://scripts/world/building_builder.gd").footprint(b, segs)
+				if walls.size() > 2 and not marks.has_site_in(walls) and not Geometry2D.intersect_polygons(plot, walls).is_empty():
+					hits.append(b["id"])
+	for seg in segs:
+		for i in 4:
+			var near := Geometry2D.get_closest_points_between_segments(plot[i], plot[(i + 1) % 4], Vector2(seg["ax"], seg["az"]), Vector2(seg["bx"], seg["bz"]))
+			if near[0].distance_to(near[1]) < seg["half_w"]:
+				hits.append(seg["road_id"])
+	_assert(hits.is_empty(), "Capital Hall overlaps no house or road %s" % [hits])
+	var gate: Vector3 = at + turn * Vector3(0.4, 0.0, 12.5)
+	_assert(absf(db.get_surface_height(gate.x, gate.z) - at.y - 2.1) < 0.4, "The entrance of Capital Hall is level with the road")
+
+
 func _check_models() -> void:
 	var car: Node3D = load("res://scenes/vehicles/taxi_wagon.tscn").instantiate()
 	root.add_child(car)
@@ -1573,6 +1602,7 @@ func _check_models() -> void:
 	_assert(solids.size() == 6 and solids.all(func(b): return b.collision_layer == 4) and marks.get_node("LM_chowrasta").get_child_count() > 5, "A landmark model is solid, and the others stay as they are")
 	var cap_hall := marks.get_node("LM_darjeeling_municipality").get_node_or_null("CapitalHall")
 	_assert(cap_hall != null and cap_hall.find_children("*", "MeshInstance3D", true, false).size() >= 45 and cap_hall.find_children("*", "StaticBody3D", true, false).size() >= 10, "Capital Hall builds detailed clock tower, Gothic portico, and terrace with optimized footprint")
+	_check_hall_site(cap_hall)
 	marks.free()
 	var db = root.get_node("WorldDatabase")
 	var hidden: Array = db.load_chunk_data(-2, 4)["buildings"].filter(func(b): return b["id"] == "B_348905527")
