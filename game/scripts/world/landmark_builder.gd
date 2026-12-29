@@ -9,6 +9,13 @@ const MODEL_SEEN_M := 1500.0
 ## Landmarks with a building of their own. The plain house that the map has there is left out.
 const OWN_BUILDING := ["darjeeling_station", "ghoom", "peace_pagoda", "darjeeling_municipality"]
 
+## Capital Hall stands beside Gandhi Road and faces it, with its terrace as high as the road. The map has it
+## twice as a plain house too, and its marker is behind it, further down the hill.
+const HALL_AT := Vector3(278.3, 44.8, -311.0)
+const HALL_YAW_DEG := 80.0
+const HALL_PLAIN_HOUSE := Vector2(280.0, -322.0)
+const HALL_GATE := Vector2(290.2, -309.0)  # Where the road's rail is open
+
 static var _sites := PackedVector2Array()
 
 
@@ -37,6 +44,8 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 		var is_model := _use_model(marker, lid, mats)
 		if is_model or lid in OWN_BUILDING:
 			sites.append(Vector2(pos.x, pos.z))
+		if lid == "darjeeling_municipality":
+			sites.append(HALL_PLAIN_HOUSE)
 
 		match lid if not is_model else "model":
 			"model":
@@ -63,6 +72,8 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 		# Readable floating label above landmark
 		var lbl_y: float = 29.5 if lid == "darjeeling_municipality" else (17.5 if lid == "peace_pagoda" else 13.5)
 		var lbl := PlaceLabelsOverlay.make_name("%s\n%.0f m" % [nm, elev], Vector3(0.0, lbl_y, 0.0), 1, Color(1.0, 0.94, 0.78))
+		if lid == "darjeeling_municipality":
+			lbl.position += HALL_AT - pos
 		marker.add_child(lbl)
 
 		root.add_child(marker)
@@ -211,10 +222,10 @@ static func _build_himalayan_arch(parent: Node3D, mats: MaterialLibrary) -> void
 
 static func _build_heritage_hall(parent: Node3D, mats: MaterialLibrary) -> void:
 	# Capital Hall (Darjeeling Municipality Town Hall & Clock Tower)
-	# Sized cleanly (25m x 18m terrace) to fit the real parcel without overlapping Dr. Zakir Hussein Road.
 	var hall := Node3D.new()
 	hall.name = "CapitalHall"
-	hall.rotation.y = deg_to_rad(104.0)
+	hall.position = HALL_AT - parent.position
+	hall.rotation.y = deg_to_rad(HALL_YAW_DEG)
 	parent.add_child(hall)
 
 	var stone_mat := mats.retaining_wall_mat
@@ -250,8 +261,11 @@ static func _build_heritage_hall(parent: Node3D, mats: MaterialLibrary) -> void:
 	flower_mat.roughness = 0.85
 
 	# 1. Retaining stone terrace plinth (anchored deep into hillside, plaza floor at y = 2.0)
-	_box(hall, Vector3(25.0, 6.0, 18.0), Vector3(0.0, -1.0, 0.5), stone_mat, true, mats.phys_building)
+	_box(hall, Vector3(25.0, 17.0, 18.0), Vector3(0.0, -6.5, 0.5), stone_mat, true, mats.phys_building)
 	_box(hall, Vector3(25.2, 0.18, 18.2), Vector3(0.0, 2.05, 0.5), mats.pedestrian_mat, true, mats.phys_building, Vector3.ZERO, Vector2(6.0, 6.0))
+
+	# Paved way from the road to the entrance
+	_box(hall, Vector3(7.6, 0.5, 2.1), Vector3(0.4, 1.89, 10.3), mats.pedestrian_mat, true, mats.phys_building, Vector3.ZERO, Vector2(6.0, 6.0))
 
 	# Left retaining terrace wall with wrought-iron fence + right low stone parapet & vintage street lamp
 	_box(hall, Vector3(2.2, 2.4, 15.0), Vector3(-11.4, 3.2, 0.5), stone_mat, true, mats.phys_building)
@@ -278,8 +292,12 @@ static func _build_heritage_hall(parent: Node3D, mats: MaterialLibrary) -> void:
 
 	# 3. Left Gabled Wing & Crenellated Stone Bay Window
 	_box(hall, Vector3(6.8, 7.6, 4.2), Vector3(-6.6, 5.9, 4.6), stone_mat, true, mats.phys_building)
-	_prism_roof(hall, 4.4, 6.8, 3.5, Vector3(-6.6, 9.7, 4.6), stone_mat)
-	_box(hall, Vector3(0.35, 0.9, 0.15), Vector3(-6.6, 11.4, 6.72), glass_mat)
+	var wing := Node3D.new()  # Its gable faces the road
+	wing.position = Vector3(-6.6, 9.7, 4.4)
+	wing.rotation.y = PI * 0.5
+	hall.add_child(wing)
+	_prism_roof(wing, 5.0, 7.2, 3.5, Vector3.ZERO, slate_mat)
+	_box(hall, Vector3(0.35, 0.9, 0.15), Vector3(-6.6, 10.9, 6.92), glass_mat)
 	# Projecting crenellated bay window on 3 corbels
 	_box(hall, Vector3(3.8, 3.1, 1.35), Vector3(-6.6, 6.2, 7.2), stone_mat, true, mats.phys_building)
 	for cx in [-8.0, -6.6, -5.2]:
@@ -307,7 +325,7 @@ static func _build_heritage_hall(parent: Node3D, mats: MaterialLibrary) -> void:
 	_box(hall, Vector3(7.6, 0.26, 0.10), Vector3(0.4, 7.45, 6.62), trim_mat)
 
 	# 5. Gothic Double-Arch Stone Portico (front entrance porch)
-	_box(hall, Vector3(7.6, 0.45, 3.6), Vector3(0.4, 2.32, 6.7), stone_mat, true, mats.phys_building)
+	_box(hall, Vector3(7.6, 0.45, 3.6), Vector3(0.4, 1.94, 6.7), stone_mat, true, mats.phys_building)
 	for px in [-3.05, 0.4, 3.85]:
 		_box(hall, Vector3(0.78, 3.7, 3.4), Vector3(px, 4.2, 6.7), stone_mat, true, mats.phys_building)
 	_box(hall, Vector3(7.6, 1.15, 3.6), Vector3(0.4, 5.75, 6.7), stone_mat, true, mats.phys_building)
