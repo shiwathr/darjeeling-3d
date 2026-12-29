@@ -61,7 +61,8 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 				_build_sign_pillar(marker, mats)
 
 		# Readable floating label above landmark
-		var lbl := PlaceLabelsOverlay.make_name("%s\n%.0f m" % [nm, elev], Vector3(0.0, 17.5 if lid == "peace_pagoda" else 13.5, 0.0), 1, Color(1.0, 0.94, 0.78))
+		var lbl_y: float = 29.5 if lid == "darjeeling_municipality" else (17.5 if lid == "peace_pagoda" else 13.5)
+		var lbl := PlaceLabelsOverlay.make_name("%s\n%.0f m" % [nm, elev], Vector3(0.0, lbl_y, 0.0), 1, Color(1.0, 0.94, 0.78))
 		marker.add_child(lbl)
 
 		root.add_child(marker)
@@ -209,9 +210,177 @@ static func _build_himalayan_arch(parent: Node3D, mats: MaterialLibrary) -> void
 
 
 static func _build_heritage_hall(parent: Node3D, mats: MaterialLibrary) -> void:
-	_box(parent, Vector3(15.0, 6.0, 10.0), Vector3(0.0, -2.5, 0.0), mats.retaining_wall_mat, true, mats.phys_building)
-	_box(parent, Vector3(13.5, 7.2, 8.2), Vector3(0.0, 4.1, 0.0), mats.facade_mats[0], true, mats.phys_building, Vector3.ZERO, Vector2(13.8, 12.8))
-	_prism_roof(parent, 14.8, 9.6, 3.0, Vector3(0.0, 7.7, 0.0), mats.landmark_green_mat)
+	# Capital Hall (Darjeeling Municipality Town Hall & Clock Tower)
+	# Sized cleanly (25m x 18m terrace) to fit the real parcel without overlapping Dr. Zakir Hussein Road.
+	var hall := Node3D.new()
+	hall.name = "CapitalHall"
+	hall.rotation.y = deg_to_rad(104.0)
+	parent.add_child(hall)
+
+	var stone_mat := mats.retaining_wall_mat
+	var pale_stone := (stone_mat.duplicate() as StandardMaterial3D) if stone_mat is StandardMaterial3D else StandardMaterial3D.new()
+	pale_stone.albedo_color = Color(1.06, 1.03, 0.98)
+
+	var slate_mat := (mats.roof_mats[1].duplicate() as StandardMaterial3D) if mats.roof_mats.size() > 1 else StandardMaterial3D.new()
+	slate_mat.albedo_color = Color(0.34, 0.33, 0.31)
+	slate_mat.roughness = 0.72
+
+	var copper_mat := (mats.roof_mats[0].duplicate() as StandardMaterial3D) if not mats.roof_mats.is_empty() else StandardMaterial3D.new()
+	copper_mat.albedo_color = Color(0.58, 0.23, 0.16)
+	copper_mat.roughness = 0.54
+
+	var iron_mat := mats.guardrail_post_mat
+	var trim_mat := mats.landmark_white_mat
+	var glass_mat := mats.window_mat
+	var brass_mat := mats.landmark_gold_mat
+
+	var clock_mat := StandardMaterial3D.new()
+	clock_mat.albedo_color = Color(0.95, 0.91, 0.78)
+	clock_mat.roughness = 0.42
+	clock_mat.emission_enabled = true
+	clock_mat.emission = Color(0.45, 0.40, 0.24)
+	clock_mat.emission_energy_multiplier = 0.45
+
+	var planter_mat := StandardMaterial3D.new()
+	planter_mat.albedo_color = Color(0.64, 0.31, 0.18)
+	planter_mat.roughness = 0.78
+
+	var flower_mat := StandardMaterial3D.new()
+	flower_mat.albedo_color = Color(0.92, 0.46, 0.62)
+	flower_mat.roughness = 0.85
+
+	# 1. Retaining stone terrace plinth (anchored deep into hillside, plaza floor at y = 2.0)
+	_box(hall, Vector3(25.0, 6.0, 18.0), Vector3(0.0, -1.0, 0.5), stone_mat, true, mats.phys_building)
+	_box(hall, Vector3(25.2, 0.18, 18.2), Vector3(0.0, 2.05, 0.5), mats.pedestrian_mat, true, mats.phys_building, Vector3.ZERO, Vector2(6.0, 6.0))
+
+	# Left retaining terrace wall with wrought-iron fence + right low stone parapet & vintage street lamp
+	_box(hall, Vector3(2.2, 2.4, 15.0), Vector3(-11.4, 3.2, 0.5), stone_mat, true, mats.phys_building)
+	_box(hall, Vector3(0.08, 1.0, 14.4), Vector3(-10.5, 4.9, 0.5), iron_mat)
+	_box(hall, Vector3(3.6, 1.3, 0.55), Vector3(11.0, 2.7, 7.8), stone_mat, true, mats.phys_building)
+	_box(hall, Vector3(0.55, 1.3, 6.0), Vector3(12.2, 2.7, 5.0), stone_mat, true, mats.phys_building)
+	# Vintage street lamp on right parapet
+	_cyl(hall, 0.08, 0.14, 3.0, Vector3(11.2, 3.6, 7.6), iron_mat, 8)
+	_box(hall, Vector3(0.36, 0.44, 0.36), Vector3(11.2, 5.25, 7.6), mats.street_light_bulb_mat)
+	_cyl(hall, 0.03, 0.26, 0.22, Vector3(11.2, 5.58, 7.6), iron_mat, 4)
+
+	# Potted flower planters along the front stone plaza
+	for px in [-7.6, -4.6, 4.4, 8.6]:
+		_cyl(hall, 0.34, 0.24, 0.44, Vector3(px, 2.36, 7.5), planter_mat, 8)
+		_box(hall, Vector3(0.62, 0.44, 0.62), Vector3(px, 2.74, 7.5), mats.tree_foliage_mat)
+		if absf(px) < 8.0:
+			_box(hall, Vector3(0.46, 0.28, 0.46), Vector3(px, 2.94, 7.5), flower_mat)
+
+	# 2. Main Hall Block + Hipped Corrugated Slate Roof + Roof Cupola
+	_box(hall, Vector3(19.2, 7.6, 11.4), Vector3(-0.6, 5.9, -1.6), stone_mat, true, mats.phys_building)
+	_prism_roof(hall, 20.0, 12.6, 3.8, Vector3(-0.6, 9.7, -1.6), slate_mat)
+	_cyl(hall, 0.68, 0.68, 1.35, Vector3(-0.8, 13.8, -1.6), slate_mat, 10)
+	_cyl(hall, 0.12, 0.78, 0.45, Vector3(-0.8, 14.65, -1.6), iron_mat, 10)
+
+	# 3. Left Gabled Wing & Crenellated Stone Bay Window
+	_box(hall, Vector3(6.8, 7.6, 4.2), Vector3(-6.6, 5.9, 4.6), stone_mat, true, mats.phys_building)
+	_prism_roof(hall, 4.4, 6.8, 3.5, Vector3(-6.6, 9.7, 4.6), stone_mat)
+	_box(hall, Vector3(0.35, 0.9, 0.15), Vector3(-6.6, 11.4, 6.72), glass_mat)
+	# Projecting crenellated bay window on 3 corbels
+	_box(hall, Vector3(3.8, 3.1, 1.35), Vector3(-6.6, 6.2, 7.2), stone_mat, true, mats.phys_building)
+	for cx in [-8.0, -6.6, -5.2]:
+		_box(hall, Vector3(0.45, 0.6, 0.9), Vector3(cx, 4.4, 7.0), stone_mat)
+	for bx in [-8.1, -7.1, -6.1, -5.1]:
+		_box(hall, Vector3(0.65, 0.55, 0.45), Vector3(bx, 8.0, 7.65), stone_mat)
+	# Multi-pane sash windows on bay & ground floor
+	_box(hall, Vector3(3.1, 1.85, 0.14), Vector3(-6.6, 6.3, 7.88), glass_mat)
+	for mx in [-7.6, -6.6, -5.6]:
+		_box(hall, Vector3(0.12, 1.9, 0.18), Vector3(mx, 6.3, 7.90), trim_mat)
+	_box(hall, Vector3(3.2, 0.12, 0.18), Vector3(-6.6, 6.3, 7.90), trim_mat)
+	for gx in [-7.4, -5.8]:
+		_box(hall, Vector3(0.85, 1.35, 0.14), Vector3(gx, 3.45, 6.72), glass_mat)
+		_box(hall, Vector3(0.95, 0.10, 0.16), Vector3(gx, 3.45, 6.74), trim_mat)
+
+	# 4. Central Recessed Facade & Terracotta-Red Awning Roof with White Valence Trim
+	_box(hall, Vector3(7.4, 7.2, 2.6), Vector3(0.4, 5.7, 3.5), pale_stone, true, mats.phys_building)
+	_box(hall, Vector3(4.6, 2.5, 0.14), Vector3(0.4, 6.6, 4.82), glass_mat)
+	for wx in [-1.4, -0.2, 1.0, 2.2]:
+		_box(hall, Vector3(0.10, 2.55, 0.18), Vector3(wx, 6.6, 4.84), trim_mat)
+	for wy in [5.8, 6.6, 7.4]:
+		_box(hall, Vector3(4.65, 0.10, 0.18), Vector3(0.4, wy, 4.84), trim_mat)
+	# Sloped terracotta-red awning + white scalloped eave trim
+	_box(hall, Vector3(7.6, 0.22, 3.2), Vector3(0.4, 8.2, 5.15), copper_mat, false, null, Vector3(deg_to_rad(24.0), 0.0, 0.0))
+	_box(hall, Vector3(7.6, 0.26, 0.10), Vector3(0.4, 7.45, 6.62), trim_mat)
+
+	# 5. Gothic Double-Arch Stone Portico (front entrance porch)
+	_box(hall, Vector3(7.6, 0.45, 3.6), Vector3(0.4, 2.32, 6.7), stone_mat, true, mats.phys_building)
+	for px in [-3.05, 0.4, 3.85]:
+		_box(hall, Vector3(0.78, 3.7, 3.4), Vector3(px, 4.2, 6.7), stone_mat, true, mats.phys_building)
+	_box(hall, Vector3(7.6, 1.15, 3.6), Vector3(0.4, 5.75, 6.7), stone_mat, true, mats.phys_building)
+	# Pointed Gothic arch spandrels & warm interior doorway
+	for ax in [-1.32, 2.12]:
+		_box(hall, Vector3(1.55, 0.42, 0.55), Vector3(ax - 0.55, 4.75, 8.22), stone_mat, false, null, Vector3(0.0, 0.0, deg_to_rad(36.0)))
+		_box(hall, Vector3(1.55, 0.42, 0.55), Vector3(ax + 0.55, 4.75, 8.22), stone_mat, false, null, Vector3(0.0, 0.0, deg_to_rad(-36.0)))
+		_box(hall, Vector3(1.6, 2.4, 0.2), Vector3(ax, 3.4, 5.05), mats.landmark_timber_mat)
+		_box(hall, Vector3(0.4, 0.4, 0.4), Vector3(ax, 4.85, 6.2), mats.street_light_bulb_mat)
+	# Portico crenellated battlements
+	for bx in [-2.95, -1.6, -0.25, 1.1, 2.45, 3.8]:
+		_box(hall, Vector3(0.72, 0.62, 0.52), Vector3(bx, 6.62, 8.24), stone_mat)
+
+	# 6. Iconic Square Clock Tower (Right side, rising to 28.5 m spire)
+	_box(hall, Vector3(6.2, 3.6, 6.2), Vector3(6.6, 3.9, 4.8), stone_mat, true, mats.phys_building)
+	_box(hall, Vector3(5.6, 13.8, 5.6), Vector3(6.6, 11.4, 4.8), stone_mat, true, mats.phys_building)
+	# Lower twin sash windows + mid twin Gothic pointed windows + upper lancet slits
+	for gx in [5.95, 7.25]:
+		_box(hall, Vector3(0.85, 1.45, 0.14), Vector3(gx, 3.6, 7.92), glass_mat)
+		_box(hall, Vector3(0.95, 0.10, 0.16), Vector3(gx, 3.6, 7.94), trim_mat)
+		_box(hall, Vector3(0.92, 2.35, 0.16), Vector3(gx, 7.2, 7.62), glass_mat)
+		_box(hall, Vector3(1.02, 0.10, 0.18), Vector3(gx, 7.1, 7.64), trim_mat)
+		_box(hall, Vector3(0.32, 0.95, 0.14), Vector3(gx, 10.6, 7.62), iron_mat)
+	# Corbelled machicolation frieze & projecting belfry cornice
+	for mx in [4.3, 5.2, 6.1, 7.0, 7.9, 8.8]:
+		_box(hall, Vector3(0.42, 0.55, 0.35), Vector3(mx, 17.7, 7.65), stone_mat)
+	_box(hall, Vector3(6.4, 0.58, 6.4), Vector3(6.6, 18.4, 4.8), stone_mat, true, mats.phys_building)
+
+	# Clock Belfry Stage + 4 Corner Pinnacles + 4 Circular Clocks + Gabled Pediments
+	_box(hall, Vector3(5.3, 3.3, 5.3), Vector3(6.6, 20.3, 4.8), stone_mat, true, mats.phys_building)
+	for cx in [4.0, 9.2]:
+		for cz in [2.2, 7.4]:
+			_box(hall, Vector3(0.58, 2.5, 0.58), Vector3(cx, 20.8, cz), stone_mat)
+			_cyl(hall, 0.04, 0.38, 1.15, Vector3(cx, 22.6, cz), stone_mat, 4)
+
+	# Four clock faces (Front +Z, Back -Z, Right +X, Left -X)
+	var face_dirs := [
+		[Vector3(6.6, 20.6, 7.52), Vector3(PI * 0.5, 0.0, 0.0), Vector3(6.6, 21.8, 7.35), Vector3(0.0, 0.0, 0.0)],
+		[Vector3(6.6, 20.6, 2.08), Vector3(PI * 0.5, 0.0, 0.0), Vector3(6.6, 21.8, 2.25), Vector3(0.0, PI, 0.0)],
+		[Vector3(9.32, 20.6, 4.8), Vector3(0.0, 0.0, PI * 0.5), Vector3(9.15, 21.8, 4.8), Vector3(0.0, PI * 0.5, 0.0)],
+		[Vector3(3.88, 20.6, 4.8), Vector3(0.0, 0.0, PI * 0.5), Vector3(4.05, 21.8, 4.8), Vector3(0.0, -PI * 0.5, 0.0)],
+	]
+	for fd in face_dirs:
+		var dial := MeshInstance3D.new()
+		var dm := CylinderMesh.new()
+		dm.top_radius = 1.05; dm.bottom_radius = 1.05; dm.height = 0.14; dm.radial_segments = 18
+		dial.mesh = dm
+		dial.position = fd[0]
+		dial.rotation = fd[1]
+		dial.material_override = clock_mat
+		hall.add_child(dial)
+		var rim := MeshInstance3D.new()
+		var rm := CylinderMesh.new()
+		rm.top_radius = 1.14; rm.bottom_radius = 1.14; rm.height = 0.08; rm.radial_segments = 18
+		rim.mesh = rm
+		rim.position = fd[0]
+		rim.rotation = fd[1]
+		rim.material_override = iron_mat
+		hall.add_child(rim)
+		# Gabled pediment trim above each clock face
+		_box(hall, Vector3(2.8, 0.24, 0.45), fd[2], trim_mat, false, null, fd[3])
+
+	# Pyramidal terracotta-red spire roof + ornate wrought-iron cresting + tall brass flagpole
+	var spire := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 1.35; sm.bottom_radius = 3.55; sm.height = 2.9; sm.radial_segments = 4
+	spire.mesh = sm
+	spire.position = Vector3(6.6, 23.35, 4.8)
+	spire.rotation.y = PI * 0.25
+	spire.material_override = copper_mat
+	hall.add_child(spire)
+	_box(hall, Vector3(2.15, 0.65, 2.15), Vector3(6.6, 25.05, 4.8), iron_mat)
+	_cyl(hall, 0.04, 0.08, 3.6, Vector3(6.6, 26.85, 4.8), brass_mat, 8)
 
 
 static func _build_sign_pillar(parent: Node3D, mats: MaterialLibrary) -> void:

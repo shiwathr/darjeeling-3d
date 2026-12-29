@@ -1571,6 +1571,8 @@ func _check_models() -> void:
 	var marks: Node3D = load("res://scripts/world/landmark_builder.gd").build_all(root.get_node("WorldDatabase").landmarks, mats)
 	var solids := marks.get_node("LM_peace_pagoda").find_children("*", "StaticBody3D", true, false)
 	_assert(solids.size() == 6 and solids.all(func(b): return b.collision_layer == 4) and marks.get_node("LM_chowrasta").get_child_count() > 5, "A landmark model is solid, and the others stay as they are")
+	var cap_hall := marks.get_node("LM_darjeeling_municipality").get_node_or_null("CapitalHall")
+	_assert(cap_hall != null and cap_hall.find_children("*", "MeshInstance3D", true, false).size() >= 45 and cap_hall.find_children("*", "StaticBody3D", true, false).size() >= 10, "Capital Hall builds detailed clock tower, Gothic portico, and terrace with optimized footprint")
 	marks.free()
 	var db = root.get_node("WorldDatabase")
 	var hidden: Array = db.load_chunk_data(-2, 4)["buildings"].filter(func(b): return b["id"] == "B_348905527")
