@@ -61,6 +61,15 @@ const PHONE_RECTS := {
 	"eagle_dn": Rect2(-246, -290, 112, 72),
 }
 
+## Joystick and one button: on foot, RUN and JUMP stand around the large button.
+const SIMPLE_RECTS := {
+	"av_jump": Rect2(-160, -306, 108, 108),
+	"av_sprint": Rect2(-306, -146, 108, 108),
+}
+const RUN_HOLD_SEC := 0.35  # A shorter tap on RUN keeps running until the joystick is let go
+
+var _run_pressed_at: float = 0.0
+var _was_simple: bool = false
 var _vehicle: VehicleBase
 var _avatar: AvatarController
 var _editor: WorldEditor
@@ -166,6 +175,7 @@ var _follow_node: Node3D
 
 
 func _ready() -> void:
+	_was_simple = _simple()
 	layer = 5
 	_build_ui()
 
@@ -507,14 +517,33 @@ func _simple() -> bool:
 	return GameConfig.is_phone and GameConfig.simple_controls
 
 
+func _is_person() -> bool:
+	return not _is_car_mode and _avatar != null and _avatar.kind == AvatarController.Kind.MAN
+
+
+## RUN: hold it, or tap it once and keep running until the joystick is let go.
+func _press_run(pressed: bool) -> void:
+	if _avatar == null:
+		return
+	var now := float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
+	if pressed:
+		_run_pressed_at = now
+		_avatar.touch_sprint = not _avatar.touch_sprint
+	elif not _is_person() or now - _run_pressed_at > RUN_HOLD_SEC or _avatar.touch_stick == Vector2.ZERO:
+		_avatar.touch_sprint = false
+
+
 ## Decides what the one button does right now.
 func _update_main_btn() -> void:
 	var on := _simple() and GameConfig.show_touch_controls and _vehicle != null
+	if _simple() != _was_simple:
+		_was_simple = _simple()
+		_reapply_all_btn_layouts()
 	_main_btn.visible = on
 	if not on:
 		return
 	for id in _custom_btn_registry:
-		_custom_btn_registry[id]["btn"].visible = false
+		_custom_btn_registry[id]["btn"].visible = id in SIMPLE_RECTS and _is_person()
 	_custom_extra_root.visible = false
 	var kind := "horn"
 	if _prompt != "":
@@ -570,7 +599,7 @@ func set_simple_controls(on: bool) -> void:
 			c.visible = false
 	set_touch_visible(GameConfig.show_touch_controls)
 	_action_btn.visible = _prompt != "" and not on
-	_btn_more.text = "Show more buttons" if on else "Joystick and one button"
+	_btn_more.text = "Show more buttons" if on else "Fewer buttons"
 	_btn_move.visible = not on
 
 
@@ -625,6 +654,8 @@ func _build_map(root: Control) -> void:
 
 func _process(delta: float) -> void:
 	_update_main_btn()
+	if _avatar != null:
+		_btn_sprint.self_modulate = Color(1.5, 1.35, 0.9) if _avatar.touch_sprint else Color.WHITE
 	_dim.visible = _pause_panel.visible or _result_panel.visible or _remap_panel.visible or _bgm_panel.visible or (GameConfig.is_phone and _chests_panel.visible)
 	TouchStick.locked = _dim.visible or _customize_mode or _map_window.visible
 	if _toast_timer > 0.0:
@@ -645,9 +676,17 @@ func _process(delta: float) -> void:
 	if not _is_car_mode and _avatar != null:
 		var hspd := Vector2(_avatar.velocity.x, _avatar.velocity.z).length() * 3.6
 		_speed_lbl.text = "%d" % int(round(hspd))
-		_gear_lbl.text = "WALK" if _avatar.is_ordinary else _avatar.get_kind_label().to_upper()
+		_gear_lbl.text = _pace_label() if _avatar.kind == AvatarController.Kind.MAN else _avatar.get_kind_label().to_upper()
 		var cd_pct := 100.0 if _avatar.skill_cooldown <= 0.0 else (1.0 - _avatar.skill_cooldown / maxf(0.1, _avatar.skill_max_cooldown)) * 100.0
 		_rpm_bar.value = cd_pct
+
+
+func _pace_label() -> String:
+	match _avatar.human.state:
+		HumanMovement.State.RUN: return "RUN"
+		HumanMovement.State.SPRINT: return "SPRINT"
+		HumanMovement.State.JUMP, HumanMovement.State.FALL: return "JUMP"
+	return "WALK"
 
 
 func _on_telemetry(speed_kmh: float, gear_txt: String, rpm_norm: float) -> void:
@@ -1159,8 +1198,10 @@ func _build_ui() -> void:
 	walk_stick.moved.connect(func(v: Vector2):
 		if _avatar:
 			_avatar.touch_stick = v
-			if _simple():
+			if _simple() and not _is_person():
 				_avatar.touch_sprint = v.length() > 0.95  # All the way out runs
+			elif v == Vector2.ZERO:
+				_avatar.touch_sprint = false
 	)
 	_ctrl_badge_lbl = walk_stick.get_node("Caption")
 
@@ -1338,7 +1379,7 @@ func _build_ui() -> void:
 	pv.add_child(_btn_resume); pv.add_child(_btn_restart_trip); pv.add_child(btn_save); pv.add_child(btn_bgm); pv.add_child(btn_cust); pv.add_child(btn_remap); pv.add_child(btn_touch); pv.add_child(btn_menu)
 
 	var pad_legend := Label.new()
-	pad_legend.text = "WASD: move  ·  Shift: run  ·  Space: jump\nE: climb  ·  Z: sit  ·  J: fire"
+	pad_legend.text = "WASD: move  ·  Shift: sprint  ·  Space: jump  ·  Caps Lock: walk\nHold the right mouse button: look around and sidestep\nE: get in, climb  ·  Z: sit  ·  J: fire"
 	pad_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pad_legend.add_theme_font_size_override("font_size", 13)
 	pad_legend.modulate = Color(0.76, 0.84, 0.86)
@@ -1422,7 +1463,8 @@ func _menu_button(text: String, on_press: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.pressed.connect(on_press)
+	if on_press.is_valid():
+		b.pressed.connect(on_press)
 	return b
 
 
@@ -1465,15 +1507,21 @@ func _build_phone_menu() -> void:
 		set_customize_mode(true)
 	)
 	_btn_move.visible = not GameConfig.simple_controls
-	_btn_more = _menu_button("Show more buttons" if GameConfig.simple_controls else "Joystick and one button", func():
+	_btn_more = _menu_button("Show more buttons" if GameConfig.simple_controls else "Fewer buttons", func():
 		set_simple_controls(not GameConfig.simple_controls)
 		resume_pressed.emit()
+	)
+	var cam_speed := _menu_button(GameConfig.get_camera_speed_label(), Callable())
+	cam_speed.pressed.connect(func():
+		GameConfig.cycle_camera_speed()
+		cam_speed.text = GameConfig.get_camera_speed_label()
+		SaveManager.save_settings()
 	)
 	var map := _menu_button("Map", func():
 		resume_pressed.emit()
 		open_map()
 	)
-	for b in [map, tool.call("Back on the road", reset_pressed), music, tool.call("Save", save_pressed), tool.call("Lights", headlights_pressed), _btn_more, _btn_move]:
+	for b in [map, tool.call("Back on the road", reset_pressed), music, tool.call("Save", save_pressed), tool.call("Lights", headlights_pressed), cam_speed, _btn_more, _btn_move]:
 		grid.add_child(b)
 	for b in explore:
 		grid.add_child(b)
@@ -1724,10 +1772,11 @@ func _reapply_all_btn_layouts() -> void:
 func _apply_single_btn_layout(btn_id: String) -> void:
 	var e: Dictionary = _custom_btn_registry[btn_id]
 	var b: Button = e["btn"]
-	var br: Rect2 = e["base_rect"]
-	var sc := float(e["scale"])
-	var cx := br.position.x + br.size.x * 0.5 + float(e["dx"])
-	var cy := br.position.y + br.size.y * 0.5 + float(e["dy"])
+	var simple := _simple() and btn_id in SIMPLE_RECTS
+	var br: Rect2 = SIMPLE_RECTS[btn_id] if simple else e["base_rect"]
+	var sc := 1.0 if simple else float(e["scale"])
+	var cx := br.position.x + br.size.x * 0.5 + (0.0 if simple else float(e["dx"]))
+	var cy := br.position.y + br.size.y * 0.5 + (0.0 if simple else float(e["dy"]))
 	var hw := br.size.x * 0.5 * sc
 	var hh := br.size.y * 0.5 * sc
 	b.offset_left = cx - hw
@@ -1737,6 +1786,9 @@ func _apply_single_btn_layout(btn_id: String) -> void:
 	b.visible = bool(e["visible"]) or _customize_mode
 	b.modulate.a = float(e["opacity"]) if bool(e["visible"]) else 0.30
 	_style_pad_btn(b, e["bg"], _customize_mode, btn_id == _selected_btn_id)
+	if simple:
+		for state in ["normal", "hover", "pressed"]:
+			b.get_theme_stylebox(state).set_corner_radius_all(54)
 
 
 func _dispatch_custom_action(action_id: String, pressed: bool) -> void:
@@ -1763,7 +1815,7 @@ func _dispatch_custom_action(action_id: String, pressed: bool) -> void:
 				_vehicle.touch_handbrake = _hb_active
 				show_toast("Handbrake on" if _hb_active else "Handbrake off")
 		"avatar_sprint":
-			if _avatar: _avatar.touch_sprint = pressed
+			_press_run(pressed)
 		"avatar_jump":
 			if pressed and _avatar: _avatar.touch_jump_pressed = true
 		"avatar_climb":

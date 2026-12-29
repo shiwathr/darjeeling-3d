@@ -19,8 +19,16 @@
    - `EnvironmentController` time & weather transitions.
    - `SaveManager` JSON persistence round-trip.
 
+3. **Person on Foot (`godot4 --headless --fixed-fps 60 --path game -s ../tests/run_character_tests.gd`)**
+   - Walking, running, sprinting, stepping back, sidestepping, turning and jumping, on level ground, slopes, stairs, kerbs and real hillsides.
+   - Animation of each state, and models with and without their own clips.
+   - Camera limits, speed, distance to walls, and the change between person and car.
+   - Joystick, camera drag, `JUMP` and `RUN` with several fingers at once.
+   - Getting into and out of cars, beside walls and on slopes.
+
 ## Manual Platform Checklist (Pre-Release)
 - [ ] Windows PC 60 FPS soak test on High preset.
 - [ ] Mid-range Android 30+ FPS test on Medium/Low presets (ETC2/ASTC textures, touch ergonomics).
 - [ ] Visual driving test along Hill Cart Road → Darjeeling Railway Station → Chowrasta approach → Batasia Loop → Ghoom.
+- [ ] On a real phone: walk and look around with two thumbs, hold and tap RUN, jump, take the stairs, get in and out of the car.
 - [ ] Verify retaining walls and building plinths on steep slopes under heavy fog and rain.

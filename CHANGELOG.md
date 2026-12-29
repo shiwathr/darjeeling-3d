@@ -5,6 +5,11 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- A new way to move on foot: walking, running, sprinting, stepping back, sidestepping, jumping, falling and landing, with smooth starts, stops and turns. People climb kerbs and stairs up to 40 cm.
+- The figure has knees and elbows and moves differently in each of these.
+- JUMP and RUN buttons on foot. The camera also looks up and down, with its speed and direction in the menu.
+- Getting into a car: the driver walks to the door and sits down. Getting out finds a free place beside the car. Works in Explore mode too.
+- `tests/run_character_tests.gd` tests movement, camera, touch and cars.
 - Real 3D models: a `.glb` file with the right name in `game/assets/models/` replaces the built-in car, landmark or plant. The names and rules are in the README there, and `tools/godot/check_models.gd` checks the files.
 - 20 real hotels, cafes and shops can be entered. Each has a door with its name, steps from the road and a letter on the map (H, C, S).
 - Hotels: pay for a room at reception, sleep, choose when to wake up, and the game is saved. Cafes: order and eat to run faster for a while. Shops: jackets, running shoes and snacks.
@@ -31,6 +36,9 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - A loading screen with the percentage and time left, visible however the phone is held, and another while the town loads.
 
 ### Fixed
+- People no longer run on the spot at some places far from the middle of the map.
+- The camera stays outside buildings when following a person.
+- A car's wheels no longer vanish when the driver gets out while they are still turning.
 - Capital Hall stands beside the road, facing it. It no longer cuts into the house next door or sinks into the hill.
 - People are no longer thrown into the air where a road is cut deep into the hill. Someone under the edge of a road steps up onto it.
 - Where roads and footpaths overlap, the bigger road is on top and the smaller one goes smoothly under it. Slabs, walls and banks no longer lie across roads.

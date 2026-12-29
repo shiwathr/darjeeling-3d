@@ -276,7 +276,7 @@ func _play_mission(world, index: int) -> bool:
 			world.hud._result_btns[1 if "--pick=1" in OS.get_cmdline_user_args() else 0].pressed.emit()
 			continue
 		if s._talking or s._use_left >= 0.0:
-			av.touch_move = Vector2.ZERO
+			av.touch_stick = Vector2.ZERO
 			v.touch_throttle = 0.0
 			v.touch_brake = 1.0 if v.speed_kmh > 3.0 else 0.0  # Holding the brake would reverse the car
 			talk_sec += dt
@@ -294,7 +294,7 @@ func _play_mission(world, index: int) -> bool:
 				v.touch_brake = 1.0 if v.speed_kmh > 3.0 else 0.0
 				s.press_action()
 			elif s._step_action() != "":
-				av.touch_move = Vector2.ZERO
+				av.touch_stick = Vector2.ZERO
 				s.press_action()
 			elif s.guide.route.size() > 1 and s.guide.flat_distance(av.global_position) > 30.0:
 				var g = s.guide
@@ -345,7 +345,6 @@ func _play_mission(world, index: int) -> bool:
 ## Walk towards a goal, and go around whatever is in the way, such as the car just parked.
 func _walk_to(av, goal: Vector3) -> void:
 	var to: Vector3 = goal - av.global_position
-	av.touch_move.y = 1.0
 	_walk_frames += 1
 	if _walk_frames % 45 == 0:
 		if av.global_position.distance_to(_walk_spot) < 1.0:
@@ -354,4 +353,6 @@ func _walk_to(av, goal: Vector3) -> void:
 		elif _walk_frames >= 0:
 			_walk_turn = 0.0
 		_walk_spot = av.global_position
-	av.rotation.y = atan2(to.x, to.z) + _walk_turn
+	# The joystick goes by where the camera looks, as for a real player
+	var turn: float = av.human.view_yaw - (atan2(to.x, to.z) + _walk_turn)
+	av.touch_stick = Vector2(sin(turn), cos(turn))

@@ -309,13 +309,14 @@ func _ready() -> void:
 
 
 var _story_prompt: String = ""
+var _car_prompt: String = ""
 var _outside := Node3D.new()  # Stands at the door while the player is inside, so the town goes on around it
 var _labels_were_on: bool = false
 
 
 ## A door or a thing in a room comes before the story's own button.
 func _show_prompt() -> void:
-	hud.set_action(interiors.prompt if interiors.prompt != "" or interiors.is_inside() else _story_prompt)
+	hud.set_action(interiors.prompt if interiors.prompt != "" or interiors.is_inside() else (_story_prompt if _is_story() else _car_prompt))
 
 
 func _press_action() -> void:
@@ -323,6 +324,35 @@ func _press_action() -> void:
 		interiors.press_action()
 	elif _is_story():
 		story.press_action()
+	else:
+		_use_car()
+
+
+## Outside the story: the same button gets in and out of the player's own car.
+func _use_car() -> void:
+	if avatar_mgr.entry.is_busy() or _find_car_prompt() == "":
+		return
+	if avatar_mgr.current_type == AvatarManager.AvatarType.CAR:
+		avatar_mgr.exit_vehicle(true)
+	else:
+		avatar_mgr.entry.get_in(vehicle, avatar_mgr.enter_vehicle)
+
+
+func _find_car_prompt() -> String:
+	if avatar_mgr.entry.is_busy() or missions.is_trip_active() or interiors.is_inside():
+		return ""
+	if avatar_mgr.current_type == AvatarManager.AvatarType.CAR:
+		return "GET OUT\n[E]" if avatar_mgr.entry.can_get_out() and vehicle.linear_velocity.length() * 3.6 < StoryManager.GET_OUT_BELOW_KMH else ""
+	if avatar_mgr.current_type != AvatarManager.AvatarType.MAN:
+		return ""
+	return "GET IN\nYour car [E]" if avatar_mgr.avatar.global_position.distance_to(vehicle.global_position) < avatar_mgr.entry.reach_m else ""
+
+
+func _update_car_prompt() -> void:
+	var prompt := _find_car_prompt()
+	if prompt != _car_prompt:
+		_car_prompt = prompt
+		_show_prompt()
 
 
 func _cycle_camera() -> void:
@@ -580,8 +610,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_K:
 		_toggle_chests_panel()
 	elif not _is_story():
-		if interiors.prompt != "" and (event.is_action_pressed("avatar_climb") or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A)):
-			interiors.press_action()
+		if (interiors.prompt != "" or _car_prompt != "") and (event.is_action_pressed("avatar_climb") or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A)):
+			_press_action()
 			return
 		if event.is_action_pressed("bird_eye"):
 			_toggle_bird_eye()
@@ -731,6 +761,8 @@ func _process(delta: float) -> void:
 	var active := _town_node()
 	if active == null:
 		return
+	if not _is_story():
+		_update_car_prompt()
 	_loc_timer += delta
 	if _loc_timer >= 0.45:
 		_loc_timer = 0.0
@@ -758,6 +790,7 @@ func _reset_to_nearest_road() -> void:
 		vehicle.reset_to_pose(rp + Vector3(0.0, 1.4, 0.0), yaw)
 		missions.on_vehicle_reset()
 	else:
+		avatar_mgr.entry.settle(false)
 		active.global_position = rp + Vector3(0.0, 12.0 if avatar_mgr.current_type == AvatarManager.AvatarType.EAGLE else 1.1, 0.0)
 	hud.show_toast("Reset to %s" % (String(nr["road_name"]) if bool(nr.get("found", false)) else "start"))
 

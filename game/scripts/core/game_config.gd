@@ -51,6 +51,10 @@ var simple_controls: bool = true
 var traffic_enabled: bool = true
 var traffic_density: int = 6
 var steering_sensitivity: float = 1.0
+## How fast dragging turns the camera
+var camera_sensitivity: float = 1.0
+var camera_invert_y: bool = false
+const CAMERA_SPEEDS := {0.6: "Slow", 1.0: "Normal", 1.5: "Fast", 2.2: "Very fast"}
 var master_volume: float = 0.75
 var voiceover_enabled: bool = true
 var active_challenge_index: int = 0
@@ -246,6 +250,16 @@ func get_weather_label() -> String:
 		WeatherPreset.RAIN:
 			return "Rain"
 	return "Misty Fog"
+
+
+## The next step of the camera speed setting.
+func cycle_camera_speed() -> void:
+	var steps := CAMERA_SPEEDS.keys()
+	camera_sensitivity = steps[(steps.find(camera_sensitivity) + 1) % steps.size()]
+
+
+func get_camera_speed_label() -> String:
+	return "Camera speed: %s" % CAMERA_SPEEDS.get(camera_sensitivity, "Normal")
 
 
 func emit_settings_changed() -> void:

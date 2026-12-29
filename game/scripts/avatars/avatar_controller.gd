@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## Controllable non-vehicle avatar for DARJEELING 3D:
 ## Supports Man (Explorer), Dog (Bhutia Hill Dog), Cat (Rooftop Agile), and Eagle (Golden Eagle).
 ## Each avatar features a distinct animated procedural 3D model, movement physics, and unique Skill.
+## The Man is moved by HumanMovement and posed by CharacterModel. This script collects the input and handles the animals.
 
 signal skill_triggered(avatar_label: String, skill_label: String)
 signal action_triggered(avatar_label: String, action_label: String)
@@ -45,6 +46,13 @@ var is_sitting: bool = false
 ## Story mode: an ordinary person who walks, runs and jumps, without special skills
 var is_ordinary: bool = false
 var energy_sec: float = 0.0
+var human: HumanMovement
+## Held to keep facing where the camera looks: other directions are then steps back or sideways
+var touch_face: bool = false
+var walk_only: bool = false  # Keyboard: Caps Lock changes between walking and running
+## While getting in or out of a car: the figure sits, this far from where the body stands
+var seat: HumanAnimator.Seat = HumanAnimator.Seat.NONE
+var visual_shift: Vector3 = Vector3.ZERO
 var _person: CharacterModel
 var _person_id: String = "aarav"
 var _person_look: Dictionary = {"jacket": "24487a"}
@@ -80,6 +88,13 @@ func _ready() -> void:
 	_visual_root.name = "AvatarVisual"
 	add_child(_visual_root)
 
+	human = HumanMovement.new()
+	human.name = "HumanMovement"
+	add_child(human)
+	human.setup(self)
+	human.landed.connect(_on_landed)
+	human.state_changed.connect(func(s: int): if s == HumanMovement.State.JUMP and human.climb_speed <= 0.0: AudioManager.play_character_sound("Man", "jump"))
+
 	# Expanding pulse ring used by Dog "Bark & Sense" skill
 	_pulse_ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
@@ -101,7 +116,12 @@ func _ready() -> void:
 
 func enter_story_mode() -> void:
 	is_ordinary = true
-	collision_mask |= 8 | PathCar.LAYER
+	_set_mask()
+
+
+## People don't walk through cars and other people. The animals slip past.
+func _set_mask() -> void:
+	collision_mask = 7 | RoadBuilder.PATH_LAYER | (8 | PathCar.LAYER if kind == Kind.MAN or is_ordinary else 0)
 
 
 ## Which of the story's leads the player is. Shown the next time they are on foot.
@@ -121,7 +141,6 @@ func dress() -> void:
 	var look := _person_look if is_ordinary else EXPLORER_LOOK
 	_person = CharacterModel.create(person_id(), Color(String(SaveManager.data["jackets"].get(person_id(), look["jacket"]))), look)
 	_visual_root.add_child(_person)
-	move_speed = 6.0 * (1.15 if bool(SaveManager.data["running_shoes"]) else 1.0)
 
 
 ## Food gives energy: running is faster for this long.
@@ -135,6 +154,7 @@ func stop_input() -> void:
 	touch_sprint = false
 	touch_jump_pressed = false
 	touch_climb = false
+	touch_face = false
 
 
 func get_kind_label() -> String:
@@ -153,7 +173,15 @@ func get_kind_label() -> String:
 func configure(new_kind: int) -> void:
 	free_view = false  # Start with the camera behind
 	kind = new_kind
+	_set_mask()
 	is_sitting = false
+	seat = HumanAnimator.Seat.NONE
+	visual_shift = Vector3.ZERO
+	if _pulse_ring != null:
+		_pulse_ring.visible = false
+	_pulse_timer = 0.0
+	if human != null:
+		human.reset()
 	touch_climb = false
 	touch_sprint = false
 	_limb_nodes.clear()
@@ -170,7 +198,6 @@ func configure(new_kind: int) -> void:
 	var cap := CapsuleShape3D.new()
 	match kind:
 		Kind.MAN:
-			move_speed = 6.0
 			jump_velocity = 6.4
 			gravity_scale = 1.0
 			is_flying = false
@@ -224,6 +251,13 @@ func trigger_jump() -> bool:
 		AudioManager.play_character_sound(get_kind_label(), "flap")
 		emit_signal("action_triggered", get_kind_label(), "Wing Flap")
 		return true
+	if kind == Kind.MAN:
+		var ready := human.can_jump()
+		if ready:
+			human.leap(human.jump_velocity)
+		else:
+			human.jump()  # Counts if the landing is close
+		return ready
 	if _air_sec < 0.15 or touch_climb:  # A moment of grace, for walking downhill
 		velocity.y = jump_velocity
 		_air_sec = 0.15  # One jump at a time
@@ -247,7 +281,7 @@ func punch() -> bool:
 	return true
 
 
-## With the joystick there is no jump button, so pushing against something low hops over it.
+## Animals: with the joystick, pushing against something low hops over it.
 func _hop_over(delta: float) -> void:
 	var fwd := global_transform.basis.z.normalized()
 	if touch_stick.length() < 0.6 or not is_on_wall() or not is_on_floor() or get_wall_normal().dot(fwd) > -0.6:
@@ -330,7 +364,7 @@ func trigger_skill() -> bool:
 		Kind.MAN:
 			_skill_boost_timer = 2.0
 			if is_on_floor():
-				velocity.y = jump_velocity * 1.18
+				human.leap(jump_velocity * 1.18)
 			AudioManager.play_character_sound("man", "skill")
 		Kind.DOG:
 			_pulse_timer = 1.2
@@ -398,6 +432,11 @@ func _physics_process(delta: float) -> void:
 	if absf(fwd_in) > 0.15 or stick != Vector2.ZERO or is_climbing or is_sprinting:
 		is_sitting = false
 
+	if human.ordered_velocity != Vector3.INF:  # On the way to a car door
+		touch_jump_pressed = false
+		touch_skill_pressed = false
+		_move_person(Vector2.ZERO, false, false, delta)
+		return
 	if touch_jump_pressed or (InputMap.has_action("avatar_jump") and Input.is_action_just_pressed("avatar_jump")):
 		touch_jump_pressed = false
 		trigger_jump()
@@ -408,6 +447,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			trigger_skill()
 
+	if kind == Kind.MAN:
+		_move_person(Vector2(-turn_in, fwd_in) + stick, is_sprinting, is_climbing, delta)
+		return
 	if stick != Vector2.ZERO:
 		var steer := _steer_with_stick(stick, delta)
 		turn_in = steer.x
@@ -420,13 +462,10 @@ func _physics_process(delta: float) -> void:
 		rotation.y += turn_in * turn_rate * delta
 
 	var speed_mult := 1.0
-	if _skill_boost_timer > 0.0 and (kind == Kind.MAN or kind == Kind.EAGLE):
+	if _skill_boost_timer > 0.0 and kind == Kind.EAGLE:
 		speed_mult = 1.85
 	elif is_sprinting:
 		speed_mult = 1.65 if is_flying else 1.75
-	if energy_sec > 0.0 and kind == Kind.MAN:
-		energy_sec -= delta
-		speed_mult *= 1.2
 	if is_sitting:
 		speed_mult = 0.0
 
@@ -504,6 +543,76 @@ func _physics_process(delta: float) -> void:
 			_pulse_ring.visible = false
 
 
+## push: x = right, y = forward, as seen from the camera.
+func _move_person(push: Vector2, sprinting: bool, climbing: bool, delta: float) -> void:
+	if InputMap.has_action("avatar_walk") and Input.is_action_just_pressed("avatar_walk"):
+		walk_only = not walk_only
+	if is_sitting:
+		push = Vector2.ZERO
+	free_view = true
+	var cam := get_viewport().get_camera_3d()
+	var rig := cam.get_parent() as CameraRig if cam != null else null
+	var first_person := rig != null and rig.current_mode == CameraRig.Mode.COCKPIT
+	if rig != null and rig.current_mode in [CameraRig.Mode.CHASE, CameraRig.Mode.COCKPIT]:
+		human.view_yaw = rig.get_heading()
+	elif cam != null:
+		human.view_yaw = atan2(-cam.global_transform.basis.z.x, -cam.global_transform.basis.z.z)
+	if first_person and human.ordered_velocity == Vector3.INF:
+		rotation.y = human.view_yaw
+	human.face_view = first_person or touch_face or (rig != null and rig.is_looking_with_mouse()) \
+		or (InputMap.has_action("avatar_face") and Input.is_action_pressed("avatar_face"))
+
+	human.speed_factor = 1.15 if bool(SaveManager.data["running_shoes"]) else 1.0
+	if _skill_boost_timer > 0.0:
+		human.speed_factor *= 1.85
+	if energy_sec > 0.0:
+		energy_sec -= delta
+		human.speed_factor *= 1.2
+	human.climb_speed = 5.4 if climbing else 0.0
+	human.step(push.limit_length(1.0), walk_only and touch_stick == Vector2.ZERO, sprinting, delta)
+
+	_air_sec = human.air_sec
+	if _air_sec > 0.4 and not _is_above_ground():
+		_return_to_surface()
+	if Engine.get_physics_frames() % 8 == 0:
+		_step_out_from_under_road()
+	_person_sounds(climbing, delta)
+	pose_person(delta)
+
+
+func _person_sounds(climbing: bool, delta: float) -> void:
+	var speed := Vector2(velocity.x, velocity.z).length()
+	_step_timer -= delta
+	if climbing:
+		if _step_timer <= 0.0:
+			_step_timer = 0.34
+			AudioManager.play_character_sound("Man", "climb")
+	elif not human.is_grounded() or speed < 0.8:
+		_step_timer = 0.08
+	elif _step_timer <= 0.0:
+		_step_timer = (0.5 + 0.17 * speed) / speed  # One step of the walk or run that is shown
+		AudioManager.play_character_sound("Man", "footstep")
+
+
+## Shows the pose that fits the movement. Also called while a car door sequence moves the figure.
+func pose_person(delta: float) -> void:
+	if _person == null:
+		return
+	_visual_root.position = visual_shift + Vector3(0.0, human.step_offset, 0.0)
+	var turned := global_transform.basis.inverse()
+	var normal := turned * get_floor_normal() if is_on_floor() else Vector3.UP
+	var sits := seat if seat != HumanAnimator.Seat.NONE else (HumanAnimator.Seat.GROUND if is_sitting else HumanAnimator.Seat.NONE)
+	_person.animate_motion(human.state, turned * velocity, rotation.y, human.is_grounded(), sits, normal, delta)
+
+
+func _on_landed(speed_ms: float) -> void:
+	AudioManager.play_character_sound("Man", "footstep")
+	if _person != null:
+		_person.land(clampf((speed_ms - 1.5) / 8.0, 0.15, 1.0))
+	if speed_ms > human.hard_landing_ms:
+		GameConfig.trigger_rumble(0.3, 0.4, 0.12)
+
+
 func _is_above_ground() -> bool:
 	var from := global_position + Vector3.UP
 	return not get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 80.0, 3)).is_empty()
@@ -515,6 +624,7 @@ func _return_to_surface() -> void:
 	global_position.y = WorldDatabase.get_surface_height(global_position.x, global_position.z) + 0.3
 	velocity = Vector3.ZERO
 	_air_sec = 0.0
+	human.reset()
 
 
 ## The bank of a road is not solid, so someone can walk in under its edge from the downhill side.
@@ -546,9 +656,6 @@ func _steer_with_stick(stick: Vector2, delta: float) -> Vector2:
 
 
 func _animate(delta: float, horiz_speed: float) -> void:
-	if _person != null:
-		_person.animate(horiz_speed, delta)
-		return
 	if is_flying:
 		_anim_phase += delta * (9.5 if _skill_boost_timer > 0.0 else 6.2)
 		var flap := sin(_anim_phase) * 0.55

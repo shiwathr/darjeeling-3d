@@ -20,6 +20,8 @@ var data: Dictionary = {
 	"graphics_chosen": false,
 	"show_stats": false,
 	"simple_controls": true,
+	"camera_sensitivity": 1.0,
+	"camera_invert_y": false,
 	"spent_inr": 0,
 	"taxi_trips": {},
 	"story_finished": [],
@@ -58,6 +60,8 @@ func load_game() -> Dictionary:
 		if data.has("graphics_preset") and (bool(data["graphics_chosen"]) or not GameConfig.is_phone):
 			GameConfig.graphics_preset = clampi(int(data["graphics_preset"]), 0, 2) as GameConfig.GraphicsPreset
 		GameConfig.simple_controls = bool(data["simple_controls"])
+		GameConfig.camera_sensitivity = clampf(float(data["camera_sensitivity"]), 0.3, 3.0)
+		GameConfig.camera_invert_y = bool(data["camera_invert_y"])
 		if OS.has_feature("mobile"):
 			GameConfig.show_touch_controls = true
 		elif bool(data.get("controller_pref_v2", false)) and data.has("show_touch_controls"):
@@ -193,6 +197,8 @@ func _write() -> bool:
 	data["graphics_preset"] = int(GameConfig.graphics_preset)
 	data["paint_index"] = GameConfig.selected_paint_index
 	data["simple_controls"] = GameConfig.simple_controls
+	data["camera_sensitivity"] = GameConfig.camera_sensitivity
+	data["camera_invert_y"] = GameConfig.camera_invert_y
 	data["show_touch_controls"] = GameConfig.show_touch_controls
 	data["voiceover_enabled"] = GameConfig.voiceover_enabled
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)

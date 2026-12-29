@@ -343,6 +343,11 @@ func set_parked(parked: bool) -> void:
 	touch_brake = 0.0
 	touch_steer = 0.0
 	touch_reverse = false
+	engine_force = 0.0
+	# With no force at all on them, the engine can work out an impossible turn for the wheels of a car
+	# stopped while they still roll, and they then stay invisible. This is far too little to move it.
+	for w in _wheels:
+		w.engine_force = 0.001 if parked else 0.0
 	if parked:
 		speed_kmh = 0.0
 		AudioManager.set_engine_state(0.0, 0.0)
