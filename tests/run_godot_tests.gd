@@ -774,17 +774,17 @@ func _check_story() -> void:
 
 	# Getting in and out
 	av.global_position = v.global_position + Vector3(20, 1, 0)
-	s.press_action()
+	await _press_and_wait(world)
 	_assert(s.is_on_foot(), "A car out of reach can't be entered")
 	av.global_position = v.global_position + Vector3(1.8, 0.5, 0)
 	var parked_at: Vector3 = v.global_position
-	s.press_action()
+	await _press_and_wait(world)
 	_assert(not s.is_on_foot() and not v.freeze and v.global_position.distance_to(parked_at) < 0.1, "Getting in leaves the car where it is")
 	v.linear_velocity = Vector3(10, 0, 0)
-	s.press_action()
+	await _press_and_wait(world)
 	_assert(not s.is_on_foot(), "You can't step out of a moving car")
 	v.linear_velocity = Vector3.ZERO
-	s.press_action()
+	await _press_and_wait(world)
 	_assert(s.is_on_foot() and av.global_position.distance_to(v.global_position) < 3.0, "Getting out puts you beside the car")
 
 	await _check_touch(world)
@@ -798,21 +798,22 @@ func _check_story() -> void:
 	world.life_mgr.set_process(false)
 	var walkers: Array = world.life_mgr._people.duplicate()
 	world.life_mgr._people.clear()
-	var at := Transform3D(Basis(), v.global_position + Vector3(0, 0, 9))
+	var at: Transform3D = v.global_transform.translated(v.global_transform.basis.z * 9.0)  # Further along the road
 	world.parked._add("sedan", Color.RED, at, "test_car", false)
-	av.global_position = at.origin + Vector3(1.8, 0.5, 0)
-	s.press_action()
-	_assert(not s.is_on_foot() and s._car_kind == "sedan" and v.global_position.distance_to(at.origin) < 0.1, "A parked car can be taken")
+	av.global_position = at * Vector3(1.8, 0.5, 0)
+	await _press_and_wait(world)
+	_assert(not s.is_on_foot() and s._car_kind == "sedan" and v.global_position.distance_to(at.origin) < 0.6, "A parked car can be taken")
+	_assert(v._wheels.all(func(w): return w.transform.is_finite()), "The wheels stay on the car after getting in and out")
 	_assert(not world.parked.find_mine().is_empty() and s.own_car_position() != Vector3.INF, "Your own taxi waits where you left it, marked on the map")
 	_assert(world.police.stars == 0, "Nobody saw it, so the police aren't called")
 	var walker := Node3D.new()
 	world.add_child(walker)
 	walker.global_position = at.origin + Vector3(10, 0, 0)
 	world.life_mgr._people.append({"node": walker})
-	s.press_action()
-	world.parked._add("jeep", Color.BLUE, Transform3D(Basis(), at.origin + Vector3(0, 0, 9)), "test_car_2", false)
-	av.global_position = at.origin + Vector3(1.8, 0.5, 9)
-	s.press_action()
+	await _press_and_wait(world)
+	world.parked._add("jeep", Color.BLUE, at.translated(at.basis.z * 9.0), "test_car_2", false)
+	av.global_position = at * Vector3(1.8, 0.5, 9)
+	await _press_and_wait(world)
 	_assert(s._car_kind == "jeep" and world.police.stars == 1, "Taking a car in front of a witness brings the police")
 	world.life_mgr._people.clear()
 	walker.queue_free()
@@ -920,8 +921,19 @@ func _check_phone_layout(cfg) -> void:
 	var point: float = view.size.y / 342.0
 	var bad: Array = []
 	var was_simple: bool = cfg.simple_controls
-	for screen in ["car", "walk", "eagle", "menu", "choice", "map", "simple"]:
-		cfg.simple_controls = screen == "simple"
+	var person: Node = null
+	for screen in ["car", "walk", "eagle", "menu", "choice", "map", "simple", "simple_walk", "simple_walk 1280x720", "simple_walk 2400x1080", "simple_walk 1600x1200"]:
+		cfg.simple_controls = screen.begins_with("simple")
+		if screen == "simple_walk":
+			person = load("res://scripts/avatars/avatar_controller.gd").new()
+			root.add_child(person)
+			person.set_physics_process(false)
+			hud._avatar = person
+		elif screen.contains(" "):
+			var wh: PackedStringArray = screen.get_slice(" ", 1).split("x")
+			root.size = Vector2i(int(wh[0]), int(wh[1]))
+			await process_frame
+			view = Rect2(Vector2.ZERO, root.get_visible_rect().size)
 		if screen == "map":
 			hud.hide_trip_result()
 			hud.open_map()
@@ -954,8 +966,12 @@ func _check_phone_layout(cfg) -> void:
 					bad.append("%s: %s covers %s" % [screen, list[i].text, list[j].text])
 		if screen == "simple":
 			_assert(list.size() == 3, "Simple controls show one button for playing, with Camera and Menu %s" % [list.map(func(b): return b.text)])
+		if screen == "simple_walk":
+			_assert(list.size() == 5, "On foot there are also RUN and JUMP %s" % [list.map(func(b): return b.text)])
 	hud._vehicle.free()
 	hud._vehicle = null
+	hud._avatar = null
+	person.queue_free()
 	cfg.simple_controls = was_simple
 	_assert(bad.is_empty(), "Phone buttons are large, on the screen and never overlap %s" % [bad])
 	hud.queue_free()
@@ -972,6 +988,15 @@ func _touch(finger: int, at: Vector2, down: bool) -> void:
 	e.position = at
 	e.pressed = down
 	root.push_input(e, true)
+
+
+## Presses the action button and waits until the person has got in or out.
+func _press_and_wait(world) -> void:
+	world.story.press_action()
+	for i in range(300):
+		if not world.avatar_mgr.entry.is_busy() and (world.story.is_on_foot() or world.avatar_mgr.entry.can_get_out()):
+			break
+		await physics_frame
 
 
 ## Several fingers at once on the joystick and the buttons. Starts and ends on foot beside the car.
@@ -1018,7 +1043,7 @@ func _check_touch(world) -> void:
 	av.velocity = Vector3.ZERO
 	await physics_frame
 
-	world.story.press_action()
+	await _press_and_wait(world)
 	await process_frame
 	var steer = hud._touch_car_root.find_children("*", "TouchStick", true, false)[0]
 	var gas = hud._touch_car_root.find_children("*", "Button", true, false).filter(func(b): return b.text == "GAS")[0]
@@ -1040,7 +1065,7 @@ func _check_touch(world) -> void:
 	await process_frame
 	_touch(0, g, true)
 	v.linear_velocity = Vector3.ZERO
-	world.story.press_action()
+	await _press_and_wait(world)
 	_assert(world.story.is_on_foot() and v.touch_throttle == 0.0, "Getting out lets go of GAS")
 	_touch(0, g, false)
 

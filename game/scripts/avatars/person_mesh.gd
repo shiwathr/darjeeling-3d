@@ -5,20 +5,26 @@ extends RefCounted
 
 const HIP := Vector3(0.095, 0.86, 0.0)
 const SHOULDER := Vector3(0.205, 1.36, 0.0)
+const KNEE_Y := -0.42  # Below the hip
+const ELBOW_Y := -0.26  # Below the shoulder
 
 static var _cache: Dictionary = {}
 
 
-## "body", "leg" or "arm" with its joint at the origin, or "walker": all in one, whose shader moves the limbs.
+## "body", or "thigh", "shin", "upper_arm" and "forearm" with the joint at the origin ("_left" for the arm on the -x side),
+## or "walker": all in one, whose shader moves the limbs.
 static func get_mesh(part: String, look: Dictionary) -> ArrayMesh:
 	var key := part + str(look)
 	if not _cache.has(key):
 		var st := RoundMesh.start()
 		match part:
 			"body": _body(st, look)
-			"leg": _leg(st, look, Vector3.ZERO)
-			"arm": _arm(st, look, Vector3.ZERO, 1.0)
-			"arm_left": _arm(st, look, Vector3.ZERO, -1.0)
+			"thigh": _thigh(st, look)
+			"shin": _shin(st, look)
+			"upper_arm": _upper_arm(st, look, 1.0)
+			"upper_arm_left": _upper_arm(st, look, -1.0)
+			"forearm": _forearm(st, look, 1.0)
+			"forearm_left": _forearm(st, look, -1.0)
 			"walker":
 				st.set_uv(Vector2.ZERO)
 				_body(st, look)
@@ -76,6 +82,37 @@ static func _leg(st: SurfaceTool, look: Dictionary, hip: Vector3) -> void:
 	RoundMesh.tube(st, [hip, hip + Vector3(0, -0.18, 0.004), hip + Vector3(0, -0.42, 0.006), hip + Vector3(0, -0.60, -0.004), hip + Vector3(0, -0.79, 0)],
 		[Vector2(0.080, 0.092), Vector2(0.078, 0.088), Vector2(0.060, 0.066), Vector2(0.057, 0.062), Vector2(0.050, 0.055)], trousers, 8)
 	RoundMesh.ball(st, hip + Vector3(0, -0.815, 0.045), Vector3(0.046, 0.045, 0.118), Color(0.13, 0.11, 0.10), 8)
+
+
+static func _thigh(st: SurfaceTool, look: Dictionary) -> void:
+	var trousers := _color(look, "trousers", "2e3138")
+	RoundMesh.ball(st, Vector3.ZERO, Vector3(0.080, 0.080, 0.090), trousers, 8)
+	RoundMesh.tube(st, [Vector3.ZERO, Vector3(0, -0.18, 0.004), Vector3(0, KNEE_Y, 0.004)],
+		[Vector2(0.080, 0.092), Vector2(0.078, 0.088), Vector2(0.060, 0.066)], trousers, 8)
+
+
+static func _shin(st: SurfaceTool, look: Dictionary) -> void:
+	var trousers := _color(look, "trousers", "2e3138")
+	RoundMesh.ball(st, Vector3(0, 0, 0.004), Vector3(0.061, 0.064, 0.068), trousers, 8)
+	RoundMesh.tube(st, [Vector3(0, 0, 0.004), Vector3(0, -0.18, -0.006), Vector3(0, -0.37, 0)],
+		[Vector2(0.060, 0.066), Vector2(0.057, 0.062), Vector2(0.050, 0.055)], trousers, 8)
+	RoundMesh.ball(st, Vector3(0, -0.395, 0.045), Vector3(0.046, 0.045, 0.118), Color(0.13, 0.11, 0.10), 8)
+
+
+static func _upper_arm(st: SurfaceTool, look: Dictionary, side: float) -> void:
+	var out := Vector3(side, 0, 0)
+	var jacket := _color(look, "jacket", "24487a")
+	RoundMesh.ball(st, Vector3(0, -0.038, 0) - out * 0.014, Vector3(0.057, 0.058, 0.062), jacket, 8)
+	RoundMesh.tube(st, [Vector3(0, -0.045, 0) - out * 0.010, Vector3(0, ELBOW_Y, -0.006) + out * 0.016], [Vector2(0.056, 0.060), Vector2(0.047, 0.050)], jacket, 8)
+
+
+## Its elbow is at the origin.
+static func _forearm(st: SurfaceTool, look: Dictionary, side: float) -> void:
+	var out := Vector3(side, 0, 0)
+	var jacket := _color(look, "jacket", "24487a")
+	RoundMesh.ball(st, Vector3.ZERO, Vector3(0.047, 0.050, 0.050), jacket, 8)
+	RoundMesh.tube(st, [Vector3.ZERO, Vector3(0, -0.22, 0.012) + out * 0.010], [Vector2(0.047, 0.050), Vector2(0.038, 0.040)], jacket, 8)
+	RoundMesh.ball(st, Vector3(0, -0.275, 0.018) + out * 0.012, Vector3(0.022, 0.058, 0.034), _color(look, "skin", "b98a66"), 6)
 
 
 static func _arm(st: SurfaceTool, look: Dictionary, shoulder: Vector3, side: float) -> void:

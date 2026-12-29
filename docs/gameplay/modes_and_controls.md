@@ -37,10 +37,13 @@ The first mission of each lead (Aarav, Maya and Karan) is open from the start. T
 The story is data: characters, dialogue, places, choices and rewards are in `game/data/story_missions.json`. Longer chases and races are kept in the drafts for later acts, in `tests/data/story_drafts.json`. For character models see `game/assets/characters/README.md`.
 
 ## Controls
+- **On foot, PC**: `WASD`/Arrows move as seen from the camera, `Shift` sprint, `Space` jump, `Caps Lock` switches between walking and running, hold `O` to keep facing ahead and sidestep, mouse drag looks around, `E` gets in and out of a car or talks.
+- **On foot, phone**: push the joystick a little to walk and fully to run. Hold `RUN` to sprint, or tap it to keep sprinting until you stop. `JUMP` jumps. Drag anywhere on the free part of the screen to look around, up and down too, while the other thumb walks. Pinch to zoom. The big button shows what is possible: `GET IN`, `TALK`, `GO IN`, `PUNCH`.
+- **Camera speed** and up/down inversion are in the menu.
 - **PC**: `WASD`/Arrows drive, `Space` handbrake, `C` camera switch, `F` headlights, `Q`/`E` indicators, `H` horn, `R` reset onto nearest road, `N` cycle time of day, `M` cycle weather (Clear / Misty Fog / Heavy Fog / Rain), `T` next taxi trip, `Esc` pause, Mouse Wheel chase camera distance.
 - **Game Controller (Xbox / PlayStation / Bluetooth)**:
   - `RT` / `R2`: Analog Accelerate · `LT` / `L2`: Analog Brake / Reverse
-  - `Left Stick`: Analog Steering, or walking when on foot · `Right Stick Y`: Chase Camera Zoom
+  - `Left Stick`: Analog Steering, or walking when on foot · `Right Stick`: Look around (zoom in Bird's-Eye View)
   - `B` / `Circle`: Handbrake · `Y` / `Triangle`: Switch Camera · `X` / `Square`: Reset to Road
   - `LB` / `RB` (`L1` / `R1`): Left / Right Indicators · `L3` / `D-Pad Down`: Horn
   - `D-Pad Up`: Headlights · `D-Pad Left`: Weather · `D-Pad Right`: Time of Day
@@ -49,7 +52,7 @@ The story is data: characters, dialogue, places, choices and rewards are in `gam
   - **1-finger drag**: orbit camera (Chase/Cinematic) or pan map (Bird's-Eye View).
   - **2-finger pinch**: smooth zoom in/out.
   - **Tap in Build Mode**: place a new building on terrain or select an authored building to edit.
-  - A **joystick** on the left steers the car or walks: push up to walk, sideways to turn, down to step back. The buttons on the right change between car (`GAS`, `BRK`, `REV`, `P-BRK`) and on foot (`RUN`, `JUMP`), and can be held while steering.
+  - A **joystick** on the left steers the car or walks: see "On foot, phone". The buttons on the right change between car (`GAS`, `BRK`, `REV`, `P-BRK`) and on foot (`RUN`, `JUMP`), and can be held while steering.
 
 ## Avatars & Unique Skills (`V` to cycle, `X` for Skill)
 | Avatar | Physics & Role | Unique Skill (`X` / `SKILL`) |
@@ -60,6 +63,18 @@ The story is data: characters, dialogue, places, choices and rewards are in `gam
 | **Cat (Hill Town Cat)** | Low-gravity rooftop & retaining-wall parkour | **High Pounce** — super jump onto ledges/roofs |
 | **Eagle (Golden Eagle)** | Free 3D soaring flight over Darjeeling ridges | **Thermal Boost** — rapid lift & glide surge |
 
+## How a person moves (for developers)
+| Part | Does |
+|---|---|
+| `avatars/avatar_controller.gd` | Reads keys, joystick and gamepad into one direction. Still moves the animals itself |
+| `avatars/human_movement.gd` | Speed, turning, jumping, falling, steps and slopes. Signals `state_changed` and `landed` |
+| `avatars/character_model.gd` | Shows a `.glb` model and picks its clip, or the stand-in figure |
+| `avatars/human_animator.gd` | Poses the stand-in figure's joints |
+| `avatars/vehicle_entry.gd` | `ON_FOOT`, `ENTERING_VEHICLE`, `DRIVING`, `EXITING_VEHICLE`, `PAUSED`: the walk to the door, sitting down, and a safe place to get out |
+| `cameras/camera_rig.gd` | The camera for people, animals and cars |
+
+Speeds, jump, step height (0.4 m) and steepest slope (50°) are exported properties at the top of `human_movement.gd`. Missions use `AvatarManager.exit_vehicle()`, which is instant. The buttons use `exit_vehicle(true)`, which shows the driver getting out.
+
 ## Digital Twin Tools
 - **`G`**: Toggle **Bird's-Eye View** (aerial overview of Darjeeling Town).
 - **`L`**: Toggle **3D Place Names** (OSM landmarks + major road names, auto-scaled in Bird's-Eye view).
@@ -67,6 +82,6 @@ The story is data: characters, dialogue, places, choices and rewards are in `gam
 
 ## Camera Modes
 1. **First-person Cockpit**: Right-hand drive (India) interior with dashboard, gauge hood, rotating steering wheel, A-pillars, and windscreen (or avatar FPV).
-2. **Third-person Chase**: Smooth velocity-aligned follow camera with drag orbit, pinch zoom, and raycast collision avoidance.
+2. **Third-person Chase**: Smooth velocity-aligned follow camera with drag orbit and tilt with limits, pinch zoom, and a ball-shaped collision check that keeps it out of buildings and hills.
 3. **Cinematic**: Smooth orbiting hero view around the active avatar/vehicle.
 4. **Bird's-Eye**: High-altitude aerial overview for exploring geography, viewing place names, and placing/editing buildings.

@@ -336,6 +336,22 @@ func _build_settings_panel() -> void:
 	traffic_chk.button_pressed = GameConfig.traffic_enabled
 	traffic_chk.toggled.connect(func(v_on: bool): GameConfig.traffic_enabled = v_on)
 	sv.add_child(traffic_chk)
+	var cam_btn := Button.new()
+	cam_btn.text = GameConfig.get_camera_speed_label()
+	cam_btn.pressed.connect(func():
+		GameConfig.cycle_camera_speed()
+		cam_btn.text = GameConfig.get_camera_speed_label()
+		SaveManager.save_settings()
+	)
+	sv.add_child(cam_btn)
+	var invert_chk := CheckButton.new()
+	invert_chk.text = "Turn camera up and down the other way"
+	invert_chk.button_pressed = GameConfig.camera_invert_y
+	invert_chk.toggled.connect(func(v_on: bool):
+		GameConfig.camera_invert_y = v_on
+		SaveManager.save_settings()
+	)
+	sv.add_child(invert_chk)
 	var stats_chk := CheckButton.new()
 	stats_chk.text = "Show speed test numbers"
 	stats_chk.button_pressed = bool(SaveManager.data["show_stats"])

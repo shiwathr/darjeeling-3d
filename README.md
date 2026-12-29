@@ -31,6 +31,8 @@ pytest tests/geography -v
 - Run headless verification tests:
 ```bash
 godot4 --headless --path game -s ../tests/run_godot_tests.gd
+# Walking, jumping, camera, touch, and getting in and out of cars
+godot4 --headless --fixed-fps 60 --path game -s ../tests/run_character_tests.gd
 # Drives every taxi trip with the real car physics; takes several minutes
 godot4 --headless --fixed-fps 60 --path game -s ../tests/taxi_autopilot.gd
 # Plays every story mission
@@ -54,6 +56,10 @@ godot4 --headless --fixed-fps 60 --path game -s ../tests/taxi_autopilot.gd -- --
 | `N` / `M` | Cycle Time of Day / Weather (Fog & Rain) |
 | `T` | Next Taxi Trip |
 | `Esc` | Pause Menu |
+| On foot: `WASD` / Arrows | Move, as seen from the camera |
+| On foot: `Shift` / `Space` | Sprint / Jump |
+| On foot: `Caps Lock` / hold `O` | Walk or run / Face ahead and sidestep |
+| `E` | Get in or out, talk, go inside |
 
 ### Android
 Adaptive on-screen touch controls are automatically enabled on mobile devices (and can be toggled in **Settings** for desktop testing).

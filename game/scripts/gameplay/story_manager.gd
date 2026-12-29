@@ -544,15 +544,24 @@ func press_action() -> void:
 	if _step_action() != "":
 		_do_step_action()
 		return
+	if _world.avatar_mgr.entry.is_busy():
+		return
 	if not is_on_foot():
+		if not _world.avatar_mgr.entry.can_get_out():
+			return
 		if _speed_kmh() < GET_OUT_BELOW_KMH:
-			_world.avatar_mgr.exit_vehicle()
+			_world.avatar_mgr.exit_vehicle(true)
 		else:
 			_world.hud.show_toast("Stop the car first")
 		return
 	var car := _car_in_reach()
 	if car.is_empty():
 		return
+	_world.avatar_mgr.entry.get_in(car.get("node", _world.vehicle), _sit_down_in.bind(car))
+
+
+## The player sits in this car now, and gets its controls.
+func _sit_down_in(car: Dictionary) -> void:
 	if not car.has("node"):
 		_world.avatar_mgr.enter_vehicle()
 		return
@@ -653,7 +662,7 @@ func choose(option_i: int) -> void:
 
 
 func _update_prompt() -> void:
-	if _choosing or _use_left >= 0.0:
+	if _choosing or _use_left >= 0.0 or _world.avatar_mgr.entry.is_busy():
 		_set_prompt("")
 		return
 	if _talking:
@@ -664,7 +673,7 @@ func _update_prompt() -> void:
 		_set_prompt(action)
 		return
 	if not is_on_foot():
-		_set_prompt("GET OUT\n[E]" if _speed_kmh() < GET_OUT_BELOW_KMH else "")
+		_set_prompt("GET OUT\n[E]" if _speed_kmh() < GET_OUT_BELOW_KMH and _world.avatar_mgr.entry.can_get_out() else "")
 		return
 	var car := _car_in_reach()
 	if car.is_empty():

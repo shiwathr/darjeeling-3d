@@ -2,6 +2,8 @@ class_name AvatarManager
 extends Node3D
 ## Manages live switching between Car (Himalayan Taxi), Man, Dog, Cat, and Eagle avatars.
 
+const ROLL_OUT_SEC := 2.0
+
 signal avatar_changed(kind: int, label: String, skill_label: String, active_node: Node3D)
 
 enum AvatarType {
@@ -15,6 +17,8 @@ enum AvatarType {
 var current_type: int = AvatarType.CAR
 var vehicle: VehicleBase
 var avatar: AvatarController
+var _rolls_out: float = 0.0  # The empty car comes to a stop on its wheels before it is parked
+var entry: VehicleEntry  # Walks to the car and says whether the player is on foot, driving or in between
 
 
 func setup(taxi_vehicle: VehicleBase) -> void:
@@ -24,8 +28,19 @@ func setup(taxi_vehicle: VehicleBase) -> void:
 	avatar.visible = false
 	avatar.set_physics_process(false)
 	add_child(avatar)
+	entry = VehicleEntry.new()
+	entry.name = "VehicleEntry"
+	add_child(entry)
+	entry.setup(self)
 	current_type = AvatarType.CAR
 	emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), vehicle)
+
+
+func _physics_process(delta: float) -> void:
+	if _rolls_out > 0.0:
+		_rolls_out -= delta
+		if _rolls_out <= 0.0 and current_type != AvatarType.CAR:
+			vehicle.set_parked(true)
 
 
 func get_active_node() -> Node3D:
@@ -78,56 +93,53 @@ func switch_to(new_type: int) -> int:
 			target_pos = (road_hit["pos"] as Vector3) + Vector3(0.0, 1.4, 0.0)
 			target_yaw = float(road_hit["yaw_deg"])
 		vehicle.reset_to_pose(target_pos, target_yaw)
+		entry.settle(true)
 		AudioManager.set_in_vehicle(true)
 		emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), vehicle)
 	else:
 		vehicle.set_physics_process(false)
 		vehicle.linear_velocity = Vector3.ZERO
 		vehicle.angular_velocity = Vector3.ZERO
-		vehicle.collision_layer = 0
+		vehicle.engine_force = 0.0
+		vehicle.brake = 40.0
+		_rolls_out = ROLL_OUT_SEC
+		vehicle.collision_layer = 8 if current_type == AvatarType.MAN else 0  # A person walks round the car. Animals and the eagle ignore it
 		avatar.configure(current_type)
 		var spawn_y := maxf(cur_pos.y + 0.5, WorldDatabase.get_ground_height(cur_pos.x, cur_pos.z) + (18.0 if current_type == AvatarType.EAGLE else 0.9))
 		avatar.global_position = Vector3(cur_pos.x + 2.0, spawn_y, cur_pos.z)
 		avatar.rotation = Vector3(0.0, cur_yaw, 0.0)
+		if cur_node == vehicle and current_type == AvatarType.MAN:
+			avatar.global_position = entry.exit_spot(vehicle)
 		avatar.velocity = Vector3.ZERO
 		avatar.visible = true
-		avatar.set_physics_process(true)
+		entry.settle(false)
 		AudioManager.set_in_vehicle(false)
 		emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), avatar)
 
 	return current_type
 
 
-## Story mode: step out beside the car, which stays parked where it is.
-func exit_vehicle() -> void:
+## Step out beside the car, which stays parked where it is. Missions use it as it is, at once;
+## with "show" the person is seen climbing out.
+func exit_vehicle(show: bool = false) -> void:
 	current_type = AvatarType.MAN
 	vehicle.set_parked(true)
 	avatar.configure(current_type)
-	avatar.enter_story_mode()
-	var basis := vehicle.global_transform.basis
-	# The driver sits on the right. Use the other door when something is in the way.
-	var spot := _door_spot(-basis.x)
-	if spot == Vector3.INF:
-		spot = _door_spot(basis.x)
-	if spot == Vector3.INF:
-		spot = vehicle.global_position + Vector3(0.0, 2.2, 0.0)
-	avatar.global_position = spot
-	avatar.rotation = Vector3(0.0, atan2(basis.z.x, basis.z.z), 0.0)
+	if GameConfig.current_mode == GameConfig.GameMode.STORY:
+		avatar.enter_story_mode()
+	var forward := vehicle.global_transform.basis.z
+	avatar.global_position = entry.exit_spot(vehicle)
+	avatar.rotation = Vector3(0.0, atan2(forward.x, forward.z), 0.0)
 	avatar.velocity = Vector3.ZERO
 	avatar.visible = true
-	avatar.set_physics_process(true)
+	entry.settle(false)
+	if show:
+		entry.slide_out(vehicle)
 	AudioManager.set_in_vehicle(false)
 	emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), avatar)
 
 
-func _door_spot(side: Vector3) -> Vector3:
-	var from := vehicle.global_position + Vector3(0.0, 1.0, 0.0)
-	var space := vehicle.get_world_3d().direct_space_state
-	var ray := PhysicsRayQueryParameters3D.create(from, from + side * 2.0, 4 | PathCar.LAYER)
-	return from + side * 1.55 if space.intersect_ray(ray).is_empty() else Vector3.INF
-
-
-## Story mode: get into the car without moving it.
+## Get into the car without moving it, at once. VehicleEntry.get_in walks to the door first.
 func enter_vehicle() -> void:
 	current_type = AvatarType.CAR
 	avatar.visible = false
@@ -135,6 +147,8 @@ func enter_vehicle() -> void:
 	avatar.stop_input()
 	avatar.global_position = vehicle.global_position + Vector3(0.0, -50.0, 0.0)
 	vehicle.set_parked(false)
+	vehicle.collision_layer = 8
+	entry.settle(true)
 	AudioManager.set_in_vehicle(true)
 	emit_signal("avatar_changed", current_type, get_label(), get_skill_label(), vehicle)
 
