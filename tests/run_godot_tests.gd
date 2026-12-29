@@ -1637,4 +1637,15 @@ func _check_models() -> void:
 	for id in ["vehicles/jeep", "vehicles/taxi", "landmarks/peace_pagoda", "nature/pine"]:
 		ModelLibrary.put(id, null)
 	_assert(not ModelLibrary.has("vehicles/jeep") and load("res://scripts/world/tree_mesh.gd").looks("cedar").size() == 1, "Without files the game uses its own shapes")
+	var bldg_glbs := ["buildings/colonial_chimney", "buildings/colonial_chimney_lod1", "buildings/wooden_balcony", "buildings/wooden_balcony_lod1", "buildings/shop_awning", "buildings/shop_awning_lod1", "buildings/roof_water_tank"]
+	_assert(bldg_glbs.all(func(g): return ModelLibrary.has(g)), "Architectural PBR GLB modules & LOD1 variants present")
+	var chunk0: Dictionary = db.load_chunk_data(0, 0)
+	var b_node: Node3D = load("res://scripts/world/building_builder.gd").build_chunk_buildings(chunk0, mats, db.collect_road_segments_for_chunk(0, 0))
+	var timber_mi := b_node.get_node_or_null("LOD0_Timber") as MeshInstance3D
+	var far_mi := b_node.get_node_or_null("LOD2_FarSilhouette") as MeshInstance3D
+	_assert(timber_mi != null and is_equal_approx(timber_mi.visibility_range_end, 190.0) and far_mi != null and far_mi.visibility_range_begin >= 500.0,
+		"BuildingBuilder generates LOD0 timber balconies/shopfronts (190m) and LOD2 far silhouettes (540m+)")
+	_assert(mats.brick_mat != null and mats.timber_mat != null and mats.shop_glass_mat != null,
+		"MaterialLibrary provides colonial brick, aged timber, and shopfront PBR materials")
+	b_node.free()
 	await process_frame

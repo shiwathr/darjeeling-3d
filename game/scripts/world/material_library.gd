@@ -21,6 +21,10 @@ var tree_foliage_mat: StandardMaterial3D
 var tree_foliage_dark_mat: StandardMaterial3D
 var leaves_mat: ShaderMaterial
 var window_mat: StandardMaterial3D
+var shop_glass_mat: StandardMaterial3D
+var brick_mat: StandardMaterial3D
+var timber_mat: StandardMaterial3D
+var sign_board_mats: Array[StandardMaterial3D] = []
 var roof_mats: Array[StandardMaterial3D] = []
 var facade_mats: Array[StandardMaterial3D] = []
 var landmark_post_mat: StandardMaterial3D
@@ -162,12 +166,57 @@ func _init() -> void:
 	retaining_wall_mat = StandardMaterial3D.new()
 	retaining_wall_mat.albedo_color = Color(0.88, 0.86, 0.82)
 	retaining_wall_mat.albedo_texture = t_stone_a
+	retaining_wall_mat.vertex_color_use_as_albedo = true
 	retaining_wall_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if t_stone_n != null:
 		retaining_wall_mat.normal_enabled = true
 		retaining_wall_mat.normal_texture = t_stone_n
 		retaining_wall_mat.normal_scale = 0.9
 	retaining_wall_mat.roughness = 0.93
+
+	# --- Colonial Heritage Brick & Aged Himalayan Timber ---
+	brick_mat = StandardMaterial3D.new()
+	brick_mat.albedo_color = Color(0.95, 0.90, 0.86)
+	brick_mat.albedo_texture = _load_tex("res://assets/textures/brick_wall_albedo.jpg")
+	brick_mat.vertex_color_use_as_albedo = true
+	brick_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var t_brick_n := _load_tex("res://assets/textures/brick_wall_normal.jpg")
+	if t_brick_n != null:
+		brick_mat.normal_enabled = true
+		brick_mat.normal_texture = t_brick_n
+		brick_mat.normal_scale = 0.95
+	brick_mat.roughness = 0.88
+
+	timber_mat = StandardMaterial3D.new()
+	timber_mat.albedo_color = Color(0.92, 0.88, 0.84)
+	timber_mat.albedo_texture = _load_tex("res://assets/textures/timber_albedo.jpg")
+	timber_mat.vertex_color_use_as_albedo = true
+	timber_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var t_timber_n := _load_tex("res://assets/textures/timber_normal.jpg")
+	if t_timber_n != null:
+		timber_mat.normal_enabled = true
+		timber_mat.normal_texture = t_timber_n
+		timber_mat.normal_scale = 0.85
+	timber_mat.roughness = 0.84
+
+	shop_glass_mat = StandardMaterial3D.new()
+	shop_glass_mat.albedo_color = Color(0.24, 0.30, 0.34)
+	shop_glass_mat.roughness = 0.10
+	shop_glass_mat.metallic = 0.32
+	shop_glass_mat.emission_enabled = true
+	shop_glass_mat.emission = Color(1.0, 0.82, 0.48)
+	shop_glass_mat.emission_energy_multiplier = 0.22
+
+	for sc in [
+		Color(0.84, 0.22, 0.18),  # Bazaar crimson
+		Color(0.14, 0.44, 0.28),  # Darjeeling tea green
+		Color(0.88, 0.68, 0.22),  # Ochre gold
+		Color(0.18, 0.36, 0.62),  # Hill blue
+	]:
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = sc
+		sm.roughness = 0.52
+		sign_board_mats.append(sm)
 
 	guardrail_mat = StandardMaterial3D.new()
 	guardrail_mat.albedo_color = Color(0.60, 0.62, 0.63)
@@ -208,7 +257,7 @@ func _init() -> void:
 	window_mat.roughness = 0.16
 	window_mat.metallic = 0.28
 
-	# --- Darjeeling Multi-Story Painted Facades (with Window PBR + Night Emission!) ---
+	# --- Darjeeling Multi-Story Painted Facades (with Window PBR + Night Emission + Weathering!) ---
 	var facades := [
 		Color(0.90, 0.84, 0.72),  # Cream
 		Color(0.78, 0.55, 0.45),  # Terracotta plaster
@@ -221,6 +270,7 @@ func _init() -> void:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
 		m.albedo_texture = t_fac_a
+		m.vertex_color_use_as_albedo = true
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		if t_fac_n != null:
 			m.normal_enabled = true
@@ -327,6 +377,7 @@ func apply_weather(is_rain: bool, is_night: bool) -> void:
 		terrain_mat.set_shader_parameter("wet", 0.0)
 
 	street_light_bulb_mat.emission_energy_multiplier = 4.2 if is_night else 0.15
+	shop_glass_mat.emission_energy_multiplier = 1.45 if is_night else 0.18
 	window_mat.emission_enabled = is_night
 	window_mat.emission = Color(0.98, 0.78, 0.45)
 	window_mat.emission_energy_multiplier = 0.65 if is_night else 0.0
