@@ -124,62 +124,29 @@ func _process(delta: float) -> void:
 		var c := _critters[i]
 		var n: Node3D = c["node"]
 		var cpos := n.global_position
-		var stride := PhysicsManager.get_update_stride(cpos, ppos) if PhysicsManager != null else 1
-		if stride == 0:
-			if cpos.distance_to(ppos) > 280.0:
-				n.queue_free()
-				_critters.remove_at(i)
-			continue
-		if stride > 1 and (Engine.get_process_frames() + i) % stride != 0:
+		if cpos.distance_to(ppos) > 280.0:
+			n.queue_free()
+			_critters.remove_at(i)
 			continue
 
 		var is_dog := bool(c.get("is_dog", true))
 		var spd := float(c["speed"])
 		var goal: Vector3 = c["to"]
-		var away := cpos - ppos
-		if away.length() < 7.5 and player_speed > 2.5:
-			# Evade approaching vehicle or sprinting player
-			var side := player_vel.cross(Vector3.UP).normalized()
-			var evade := (away.normalized() * 0.6 + side * signf(side.dot(away) + 0.001)).normalized()
-			n.position += evade * spd * 1.85 * delta
-			n.rotation.y = atan2(evade.x, evade.z)
+		var to := goal - cpos
+		to.y = 0.0
+		var d := to.length()
+		if d < 1.8:
+			_pick_next_node(c)
 		else:
-			# Dog <-> Cat cross-species interaction
-			var react_dir := Vector3.ZERO
-			for other in _critters:
-				if other == c:
-					continue
-				var o_dog := bool(other.get("is_dog", true))
-				var d_vec: Vector3 = (other["node"] as Node3D).global_position - cpos
-				d_vec.y = 0.0
-				var dist := d_vec.length()
-				if is_dog and not o_dog and dist < 14.0 and dist > 1.6:
-					react_dir = d_vec / dist
-					spd *= 1.45
-					break
-				elif not is_dog and o_dog and dist < 10.0 and dist > 0.2:
-					react_dir = -(d_vec / dist)
-					spd *= 1.65
-					break
-			if react_dir != Vector3.ZERO:
-				n.position += react_dir * spd * delta
-				n.rotation.y = atan2(react_dir.x, react_dir.z)
-			else:
-				var to := goal - cpos
-				to.y = 0.0
-				var d := to.length()
-				if d < 1.8:
-					_pick_next_node(c)
-				else:
-					var dir := to / d
-					n.position += dir * spd * delta
-					n.rotation.y = atan2(dir.x, dir.z)
+			var dir := to / d
+			n.position += dir * spd * delta
+			n.rotation.y = atan2(dir.x, dir.z)
 
 		if (Engine.get_process_frames() + i) % 8 == 0:
 			c["y"] = WorldDatabase.get_surface_height(n.position.x, n.position.z)
 		n.position.y = lerpf(n.position.y, float(c.get("y", n.position.y)), clampf(delta * 8.0, 0.0, 1.0))
 
-	# Circle ambient Himalayan eagles soaring on Darjeeling thermal updrafts
+	# Circle ambient Himalayan eagles soaring above the valleys
 	for eg in _eagles:
 		var node: Node3D = eg["node"]
 		var ang := _anim_t * float(eg["rate"]) + float(eg["phase"])
@@ -187,14 +154,13 @@ func _process(delta: float) -> void:
 		var center: Vector3 = ppos + (eg["offset"] as Vector3)
 		var nx := center.x + cos(ang) * r
 		var nz := center.z + sin(ang) * r
-		var thermal_lift := PhysicsManager.get_thermal_updraft_at(Vector3(nx, 60.0, nz)) * 2.2 if PhysicsManager != null else 0.0
-		var ny := WorldDatabase.get_ground_height(nx, nz) + float(eg["alt"]) + thermal_lift + sin(ang * 2.0) * 5.0
+		var ny := WorldDatabase.get_ground_height(nx, nz) + float(eg["alt"]) + sin(ang * 2.0) * 5.0
 		var prev := node.position
 		node.position = Vector3(nx, ny, nz)
 		var vel := node.position - prev
 		if vel.length_squared() > 0.001:
 			node.look_at(node.position + vel, Vector3.UP)
-		var flap := sin(_anim_t * 4.5 + float(eg["phase"])) * (0.12 if thermal_lift > 3.0 else 0.28)
+		var flap := sin(_anim_t * 4.5 + float(eg["phase"])) * 0.25
 		var wl := node.get_node_or_null("WL") as Node3D
 		var wr := node.get_node_or_null("WR") as Node3D
 		if wl: wl.rotation.z = flap
@@ -271,9 +237,21 @@ func _pick_next_node(rec: Dictionary) -> void:
 	_set_walk(rec, edge)
 
 
+static func _offset_path(pts: PackedVector3Array, offset_m: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in range(pts.size()):
+		var prev := pts[maxi(0, i - 1)]
+		var nxt := pts[mini(pts.size() - 1, i + 1)]
+		var dir := nxt - prev
+		dir.y = 0.0
+		var side := Vector3(-dir.z, 0.0, dir.x).normalized() if dir.length_squared() > 0.001 else Vector3.RIGHT
+		out.append(pts[i] + side * offset_m)
+	return out
+
+
 func _set_walk(rec: Dictionary, edge: Dictionary) -> void:
 	if rec.has("side"):
-		rec["path"] = TrafficManager.offset_path(edge["pts"], float(rec["side"]) * WALK_OFFSET_M)
+		rec["path"] = _offset_path(edge["pts"], float(rec["side"]) * WALK_OFFSET_M)
 		rec["path_i"] = 0
 
 
@@ -314,17 +292,40 @@ func _make_person_mesh() -> Node3D:
 
 func _make_critter_mesh(is_dog: bool) -> Node3D:
 	var root := Node3D.new()
-	_add_part(root, "dog_whole" if is_dog else "cat_whole", COATS[randi() % COATS.size()], Vector3.ZERO)
+	var coat: Color = COATS[randi() % COATS.size()]
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.28, 0.36, 0.56) if is_dog else Vector3(0.18, 0.24, 0.38)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = coat
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = Vector3(0.0, bm.size.y * 0.5, 0.0)
+	root.add_child(mi)
 	return root
 
 
 func _spawn_ambient_eagles() -> void:
 	var coat := Color(0.22, 0.15, 0.10)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = coat
 	for i in range(4):
 		var root := Node3D.new()
-		_add_part(root, "eagle", coat, Vector3(0, -0.32, 0))
-		_add_part(root, "wing_left", coat, Vector3(0.10, 0.04, 0.10)).name = "WL"
-		_add_part(root, "wing_right", coat, Vector3(-0.10, 0.04, 0.10)).name = "WR"
+		var body := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.22, 0.18, 0.65)
+		bm.material = mat
+		body.mesh = bm
+		root.add_child(body)
+		for side in [-1.0, 1.0]:
+			var w := MeshInstance3D.new()
+			var wm := BoxMesh.new()
+			wm.size = Vector3(0.95, 0.04, 0.28)
+			wm.material = mat
+			w.mesh = wm
+			w.position = Vector3(side * 0.52, 0.04, 0.05)
+			w.name = "WL" if side > 0 else "WR"
+			root.add_child(w)
 		add_child(root)
 		_eagles.append({
 			"node": root,
@@ -334,11 +335,3 @@ func _spawn_ambient_eagles() -> void:
 			"rate": randf_range(0.18, 0.32),
 			"phase": float(i) * 1.57,
 		})
-
-
-func _add_part(parent: Node3D, part: String, coat: Color, at: Vector3) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = AnimalMesh.get_mesh(part, coat)
-	mi.position = at
-	parent.add_child(mi)
-	return mi

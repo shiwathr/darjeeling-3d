@@ -32,6 +32,7 @@ var data: Dictionary = {
 	"hotel_room": "",  # Where a paid room is waiting
 	"jackets": {},  # Bought jacket colour for each person
 	"running_shoes": false,
+	"bookmarks": [],
 }
 
 
@@ -41,6 +42,33 @@ func _ready() -> void:
 
 func has_saved_drive() -> bool:
 	return bool(data.get("has_save", false))
+
+
+func get_bookmarks() -> Array:
+	if not data.has("bookmarks") or typeof(data["bookmarks"]) != TYPE_ARRAY:
+		data["bookmarks"] = []
+	return data["bookmarks"]
+
+
+func is_bookmarked(place_id: String) -> bool:
+	for b in get_bookmarks():
+		if String(b.get("id", "")) == place_id:
+			return true
+	return false
+
+
+func toggle_bookmark(place_id: String, info: Dictionary) -> bool:
+	var bms := get_bookmarks()
+	for i in range(bms.size()):
+		if String(bms[i].get("id", "")) == place_id:
+			bms.remove_at(i)
+			_write()
+			return false
+	var entry := info.duplicate(true)
+	entry["id"] = place_id
+	bms.append(entry)
+	_write()
+	return true
 
 
 func load_game() -> Dictionary:
@@ -55,10 +83,6 @@ func load_game() -> Dictionary:
 	if typeof(parsed) == TYPE_DICTIONARY:
 		for k in parsed.keys():
 			data[k] = parsed[k]
-		# Liveries became purchases later: anyone already using one keeps it
-		if not data.has("owned_paints"):
-			data["owned_paints"] = [0, int(data.get("paint_index", 0))]
-		GameConfig.selected_paint_index = int(data.get("paint_index", 0))
 		if data.has("graphics_preset") and (bool(data["graphics_chosen"]) or not GameConfig.is_phone):
 			GameConfig.graphics_preset = clampi(int(data["graphics_preset"]), 0, 4) as GameConfig.GraphicsPreset
 		if typeof(data.get("graphics_overrides", {})) != TYPE_DICTIONARY:
@@ -199,7 +223,6 @@ func save_settings() -> void:
 
 func _write() -> bool:
 	data["graphics_preset"] = int(GameConfig.graphics_preset)
-	data["paint_index"] = GameConfig.selected_paint_index
 	data["simple_controls"] = GameConfig.simple_controls
 	data["camera_sensitivity"] = GameConfig.camera_sensitivity
 	data["camera_invert_y"] = GameConfig.camera_invert_y

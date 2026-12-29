@@ -167,7 +167,7 @@ func _pivot_of(is_car: bool) -> Vector3:
 
 
 func _is_person() -> bool:
-	return target is AvatarController and (target as AvatarController).kind == AvatarController.Kind.MAN
+	return target is ExplorerController and not (target as ExplorerController).is_free_cam
 
 
 func _foot_distance() -> float:
@@ -468,7 +468,11 @@ func _view_on_foot(delta: float) -> void:
 
 
 func _hide_target() -> void:
-	var visual := target.get_node_or_null("AvatarVisual") as Node3D if target != null else null
+	if target == null:
+		return
+	var visual := target.get_node_or_null("ExplorerVisual") as Node3D
+	if visual == null:
+		visual = target.get_node_or_null("AvatarVisual") as Node3D
 	if visual != null:
 		visual.visible = false
 		_hides_target = true
@@ -477,7 +481,11 @@ func _hide_target() -> void:
 func _show_target() -> void:
 	if _hides_target and is_instance_valid(target):
 		_hides_target = false
-		target.get_node("AvatarVisual").visible = true
+		var visual := target.get_node_or_null("ExplorerVisual") as Node3D
+		if visual == null:
+			visual = target.get_node_or_null("AvatarVisual") as Node3D
+		if visual != null:
+			visual.visible = true
 
 
 ## How far the camera can go from a point before it touches the ground, a road or a building.

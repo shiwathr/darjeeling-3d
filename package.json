@@ -1,0 +1,23 @@
+{
+  "name": "darjeeling-3d",
+  "version": "1.0.0",
+  "description": "**Realistic Open-World Driving Simulator — V1.0**",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shiwathr/darjeeling-3d.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/shiwathr/darjeeling-3d/issues"
+  },
+  "homepage": "https://github.com/shiwathr/darjeeling-3d#readme"
+}
