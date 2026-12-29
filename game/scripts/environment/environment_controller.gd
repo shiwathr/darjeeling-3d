@@ -49,20 +49,23 @@ func _ready() -> void:
 	_sky_mat.shader = load("res://shaders/hill_sky.gdshader")
 	_sky_mat.set_shader_parameter("clouds", load("res://assets/textures/clouds.png"))
 	_sky_mat.set_shader_parameter("snow_range", load("res://assets/textures/snow_range.png"))
-	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.radiance_size = Sky.RADIANCE_SIZE_64 if OS.has_feature("web") else int(GraphicsManager.get_spec().get("radiance_size", Sky.RADIANCE_SIZE_64))
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	sky.sky_material = _sky_mat
 	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	_env.ambient_light_energy = 0.48
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	_env.tonemap_exposure = 1.0
+	_env.tonemap_exposure = 1.02
 	_env.tonemap_white = 2.6
 	_env.adjustment_enabled = true
-	_env.adjustment_contrast = 1.06
-	_env.adjustment_saturation = 1.08
+	_env.adjustment_contrast = 1.08
+	_env.adjustment_saturation = 1.10
 	_env.fog_enabled = true
 	_env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	_env.fog_aerial_perspective = 0.42
+	GraphicsManager.apply_env_quality(_env, sky)
 
 	world_env = WorldEnvironment.new()
 	world_env.environment = _env
@@ -70,12 +73,20 @@ func _ready() -> void:
 
 	sun = DirectionalLight3D.new()
 	sun.name = "SunLight"
-	sun.shadow_enabled = bool(GraphicsManager.get_spec()["shadows_enabled"])
-	sun.directional_shadow_max_distance = float(GraphicsManager.get_spec()["shadow_distance"])
-	sun.shadow_bias = 0.04
+	var spec := GraphicsManager.get_spec()
+	sun.shadow_enabled = bool(spec["shadows_enabled"])
+	sun.directional_shadow_max_distance = float(spec["shadow_distance"])
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(spec.get("shadow_splits", 4)) >= 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = 0.08
+	sun.directional_shadow_split_2 = 0.24
+	sun.directional_shadow_split_3 = 0.56
+	sun.directional_shadow_blend_splits = int(spec.get("shadow_splits", 4)) >= 4
+	sun.directional_shadow_pancake_size = 24.0
+	sun.shadow_bias = 0.035
 	sun.light_cull_mask &= ~RoomBuilder.LAYER
-	sun.shadow_normal_bias = 1.15
+	sun.shadow_normal_bias = 1.10
 	add_child(sun)
+	GraphicsManager.preset_applied.connect(func(_p: int): GraphicsManager.apply_env_quality(_env, _env.sky))
 
 	# Lightweight rain emitter following player camera (CPU particles work cleanly on Mobile/Android)
 	_rain_particles = CPUParticles3D.new()

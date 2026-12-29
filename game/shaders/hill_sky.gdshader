@@ -30,15 +30,21 @@ void sky() {
 		col += vec3(smoothstep(0.9975, 1.0, r) * smoothstep(0.45, 0.1, length(in_cell)) * stars * smoothstep(0.02, 0.3, d.y));
 	}
 	float to_sun = LIGHT0_ENABLED ? max(dot(d, LIGHT0_DIRECTION), 0.0) : 0.0;
-	col += sun_color * sun_glow * (pow(to_sun, 8.0) * 0.10 + pow(to_sun, 90.0) * 0.22);
+	// Atmospheric Mie + Rayleigh sun halo
+	float mie = pow(to_sun, 6.0) * 0.14 + pow(to_sun, 32.0) * 0.16 + pow(to_sun, 120.0) * 0.28;
+	col += sun_color * sun_glow * mie;
 	if (!AT_CUBEMAP_PASS) {
-		col += sun_color * sun_glow * smoothstep(0.99955, 0.9998, to_sun) * 4.0;
+		col += sun_color * sun_glow * smoothstep(0.99955, 0.99982, to_sun) * 4.5;
 	}
 	if (d.y > 0.015) {
-		vec2 uv = d.xz / (d.y + 0.16) * 0.21;
+		vec2 wind_base = vec2(TIME * 0.0011, TIME * 0.00035);
+		vec2 uv = d.xz / (d.y + 0.16) * 0.21 + wind_base;
 		vec2 c = textureLod(clouds, uv, up > 0.12 ? 0.0 : 1.5).rg;
-		float cover = c.r * cloud_amount * smoothstep(0.015, 0.22, d.y);
-		vec3 lit = mix(cloud_shade, cloud_color, c.g) + sun_color * sun_glow * pow(to_sun, 12.0) * 0.25;
+		vec2 uv_hi = d.xz / (d.y + 0.26) * 0.44 - wind_base * 0.55;
+		vec2 c_hi = textureLod(clouds, uv_hi, 1.0).rg;
+		float cover = clamp(c.r * cloud_amount * smoothstep(0.015, 0.22, d.y) + c_hi.r * cloud_amount * 0.24 * smoothstep(0.04, 0.30, d.y), 0.0, 0.95);
+		float silver = pow(to_sun, 10.0) * (1.0 - c.r * 0.45) * 0.42;
+		vec3 lit = mix(cloud_shade, cloud_color, clamp(c.g * 0.85 + c_hi.g * 0.15, 0.0, 1.0)) + sun_color * sun_glow * silver;
 		col = mix(col, lit, cover);
 	}
 	// The range spans 120 degrees, and the picture ends at a slope of 0.17: drawn half as high again as in life, as they feel

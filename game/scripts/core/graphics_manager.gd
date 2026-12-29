@@ -14,9 +14,16 @@ const PRESET_SPECS := {
 		"chunk_radius": 2,
 		"shadows_enabled": false,
 		"shadow_distance": 45.0,
+		"shadow_splits": 2,
 		"vegetation_density": 0.45,
 		"camera_far": 700.0,
 		"msaa": Viewport.MSAA_DISABLED,
+		"fxaa": false,
+		"debanding": false,
+		"ssao": false,
+		"ssr": false,
+		"glow": false,
+		"radiance_size": Sky.RADIANCE_SIZE_32,
 		"fog_enabled": true,
 	},
 	GameConfig.GraphicsPreset.MEDIUM: {
@@ -29,9 +36,16 @@ const PRESET_SPECS := {
 		"chunk_radius": 3,
 		"shadows_enabled": true,
 		"shadow_distance": 110.0,
+		"shadow_splits": 4,
 		"vegetation_density": 0.78,
 		"camera_far": 1250.0,
 		"msaa": Viewport.MSAA_2X,
+		"fxaa": true,
+		"debanding": true,
+		"ssao": true,
+		"ssr": false,
+		"glow": true,
+		"radiance_size": Sky.RADIANCE_SIZE_64,
 		"fog_enabled": true,
 	},
 	GameConfig.GraphicsPreset.HIGH: {
@@ -44,9 +58,16 @@ const PRESET_SPECS := {
 		"chunk_radius": 4,
 		"shadows_enabled": true,
 		"shadow_distance": 180.0,
+		"shadow_splits": 4,
 		"vegetation_density": 1.0,
 		"camera_far": 1800.0,
 		"msaa": Viewport.MSAA_4X,
+		"fxaa": true,
+		"debanding": true,
+		"ssao": true,
+		"ssr": true,
+		"glow": true,
+		"radiance_size": Sky.RADIANCE_SIZE_128,
 		"fog_enabled": true,
 	},
 }
@@ -114,7 +135,7 @@ func get_spec(preset: int = -1) -> Dictionary:
 	return PRESET_SPECS.get(p, PRESET_SPECS[GameConfig.GraphicsPreset.MEDIUM])
 
 
-func apply_preset(preset: GameConfig.GraphicsPreset, sun: DirectionalLight3D = null, cam: Camera3D = null) -> void:
+func apply_preset(preset: GameConfig.GraphicsPreset, sun: DirectionalLight3D = null, cam: Camera3D = null, env: Environment = null) -> void:
 	GameConfig.graphics_preset = preset
 	var spec := get_spec(int(preset))
 	GameConfig.traffic_density = int(spec["traffic"])
@@ -130,9 +151,40 @@ func apply_preset(preset: GameConfig.GraphicsPreset, sun: DirectionalLight3D = n
 			vp.msaa_3d = Viewport.MSAA_DISABLED
 		else:
 			vp.msaa_3d = spec["msaa"]
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if bool(spec.get("fxaa", false)) else Viewport.SCREEN_SPACE_AA_DISABLED
+		vp.use_debanding = bool(spec.get("debanding", false))
 	if sun != null:
 		sun.shadow_enabled = bool(spec["shadows_enabled"])
 		sun.directional_shadow_max_distance = float(spec["shadow_distance"])
+		var splits: int = int(spec.get("shadow_splits", 4))
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if splits >= 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_blend_splits = splits >= 4
+	if env != null:
+		apply_env_quality(env, env.sky)
+	emit_signal("preset_applied", int(preset))
 	if cam != null:
 		cam.far = float(spec["camera_far"])
-	emit_signal("preset_applied", int(preset))
+
+
+func apply_env_quality(env: Environment, sky: Sky = null) -> void:
+	if env == null:
+		return
+	var spec := get_spec()
+	var is_web := OS.has_feature("web")
+	env.glow_enabled = bool(spec.get("glow", false)) and not is_web
+	env.glow_intensity = 0.36
+	env.glow_bloom = 0.10
+	env.glow_hdr_threshold = 1.08
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.ssao_enabled = bool(spec.get("ssao", false)) and not is_web
+	env.ssao_radius = 1.35
+	env.ssao_intensity = 1.25
+	env.ssao_power = 1.55
+	env.ssao_horizon = 0.08
+	env.ssr_enabled = bool(spec.get("ssr", false)) and not is_web
+	env.ssr_max_steps = 48
+	env.ssr_fade_in = 0.15
+	env.ssr_fade_out = 2.0
+	env.ssr_depth_tolerance = 0.25
+	if sky != null:
+		sky.radiance_size = Sky.RADIANCE_SIZE_64 if is_web else int(spec.get("radiance_size", Sky.RADIANCE_SIZE_64))

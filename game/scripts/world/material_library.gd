@@ -300,18 +300,30 @@ func _init() -> void:
 
 func apply_weather(is_rain: bool, is_night: bool) -> void:
 	if is_rain:
-		asphalt_main_mat.roughness = 0.20
-		asphalt_main_mat.metallic = 0.26
-		asphalt_minor_mat.roughness = 0.32
-		asphalt_minor_mat.metallic = 0.16
-		pedestrian_mat.roughness = 0.38
+		asphalt_main_mat.roughness = 0.18
+		asphalt_main_mat.metallic = 0.28
+		asphalt_main_mat.clearcoat_enabled = true
+		asphalt_main_mat.clearcoat = 0.68
+		asphalt_main_mat.clearcoat_roughness = 0.14
+		asphalt_minor_mat.roughness = 0.28
+		asphalt_minor_mat.metallic = 0.18
+		asphalt_minor_mat.clearcoat_enabled = true
+		asphalt_minor_mat.clearcoat = 0.45
+		asphalt_minor_mat.clearcoat_roughness = 0.20
+		pedestrian_mat.roughness = 0.34
+		pedestrian_mat.clearcoat_enabled = true
+		pedestrian_mat.clearcoat = 0.40
+		pedestrian_mat.clearcoat_roughness = 0.22
 		terrain_mat.set_shader_parameter("wet", 1.0)
 	else:
 		asphalt_main_mat.roughness = 0.82
 		asphalt_main_mat.metallic = 0.04
+		asphalt_main_mat.clearcoat_enabled = false
 		asphalt_minor_mat.roughness = 0.90
 		asphalt_minor_mat.metallic = 0.02
+		asphalt_minor_mat.clearcoat_enabled = false
 		pedestrian_mat.roughness = 0.90
+		pedestrian_mat.clearcoat_enabled = false
 		terrain_mat.set_shader_parameter("wet", 0.0)
 
 	street_light_bulb_mat.emission_energy_multiplier = 4.2 if is_night else 0.15
