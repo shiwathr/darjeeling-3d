@@ -14,6 +14,7 @@ var editor: WorldEditor
 var avatar_mgr: AvatarManager
 var missions: MissionManager
 var chest_hunt: ChestHuntManager
+var zombies: ZombieManager
 var camera_rig: CameraRig
 var hud: GameHUD
 var parked: ParkedCars
@@ -72,6 +73,10 @@ func _ready() -> void:
 	chest_hunt = ChestHuntManager.new()
 	chest_hunt.name = "ChestHuntManager"
 	add_child(chest_hunt)
+
+	zombies = ZombieManager.new()
+	zombies.name = "ZombieManager"
+	add_child(zombies)
 
 	if _is_story():
 		parked = ParkedCars.new()
@@ -183,6 +188,7 @@ func _ready() -> void:
 		env_ctrl.set_target(active_node)
 		life_mgr.set_target(active_node)
 		chest_hunt.set_active_player(active_node, lbl)
+		zombies.set_player_node(active_node)
 		traffic.set_target(active_node)
 		if _is_story():
 			parked.set_target(active_node)
@@ -201,7 +207,10 @@ func _ready() -> void:
 		hud.show_toast("%s used %s!" % [lbl, skill_lbl])
 	)
 	avatar_mgr.avatar.action_triggered.connect(func(lbl: String, act_lbl: String):
-		hud.show_toast("%s: %s" % [lbl, act_lbl])
+		if zombies != null and zombies.active:
+			zombies.trigger_attack(avatar_mgr.get_active_node())
+		else:
+			hud.show_toast("%s: %s" % [lbl, act_lbl])
 	)
 	avatar_mgr.avatar.bark_pulse.connect(func(_pos: Vector3):
 		place_labels.set_labels_visible(true)
@@ -238,7 +247,8 @@ func _ready() -> void:
 	)
 	hud.skill_pressed.connect(func(): avatar_mgr.trigger_active_skill())
 	hud.punch_pressed.connect(_punch)
-	hud.car_fire_pressed.connect(_trigger_car_flare)
+	hud.car_fire_pressed.connect(func(): _on_fire_pressed(true))
+	hud.weapon_pressed.connect(_cycle_zombie_weapon)
 	hud.custom_action_triggered.connect(func(aid: String, pressed: bool):
 		if pressed and aid == "avatar_cycle":
 			interiors.leave(true)
@@ -281,12 +291,15 @@ func _ready() -> void:
 	)
 
 	missions.setup(vehicle)
+	_connect_zombies()
 	if _is_story():
 		parked.set_target(vehicle)
 		police.set_target(vehicle)
 		hud.set_story_layout()
 		place_labels.set_labels_visible(false)
 		story.setup(self)
+	elif GameConfig.current_mode == GameConfig.GameMode.ZOMBIE_DEFENSE:
+		_start_zombie_defense(1)
 	elif GameConfig.current_mode == GameConfig.GameMode.FREE_DRIVE:
 		avatar_mgr.switch_to(AvatarManager.AvatarType.EAGLE)
 		camera_rig.set_target(avatar_mgr.get_active_node(), true)
@@ -585,10 +598,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if avatar_mgr.current_type != AvatarManager.AvatarType.CAR:
 				avatar_mgr.avatar.toggle_sit()
 		elif event.is_action_pressed("avatar_fire"):
-			if avatar_mgr.current_type == AvatarManager.AvatarType.CAR:
-				_trigger_car_flare()
-			else:
-				avatar_mgr.avatar.trigger_fire()
+			_on_fire_pressed(avatar_mgr.current_type == AvatarManager.AvatarType.CAR)
+		elif event.is_action_pressed("cycle_weapon"):
+			_cycle_zombie_weapon()
 
 	if event.is_action_pressed("pause"):
 		if hud.is_map_open():
@@ -614,6 +626,71 @@ func _unhandled_input(event: InputEvent) -> void:
 		_start_taxi()
 	elif event.is_action_pressed("toggle_bgm"):
 		hud.toggle_bgm_panel()
+
+
+func _connect_zombies() -> void:
+	zombies.status_updated.connect(func(wave: int, alive: int, kills: int, zone_name: String, zone_hp: float, wpn_lbl: String):
+		hud.set_zombie_mode(true, wpn_lbl)
+		hud.set_mission_info(
+			"Wave %d · Protect %s" % [wave, zone_name],
+			"Zombies left: %d · Kills: %d · Zone HP: %.0f%% · Weapon: %s [1]" % [alive, kills, zone_hp, wpn_lbl],
+			clampf(zone_hp / 100.0, 0.0, 1.0)
+		)
+	)
+	zombies.wave_cleared.connect(func(wave: int, kills: int, zone_name: String):
+		hud.show_zombie_result(true, wave, kills, zone_name)
+	)
+	zombies.defense_failed.connect(func(wave: int, kills: int, zone_name: String):
+		hud.show_zombie_result(false, wave, kills, zone_name)
+	)
+	zombies.zombie_killed.connect(func(_total: int, method: String):
+		if method == "car":
+			GameConfig.trigger_rumble(0.35, 0.45, 0.14)
+	)
+	hud.next_mission_pressed.connect(func():
+		if GameConfig.current_mode == GameConfig.GameMode.ZOMBIE_DEFENSE:
+			hud.hide_trip_result()
+			_start_zombie_defense(zombies.wave + 1)
+	)
+	hud.restart_mission_pressed.connect(func():
+		if GameConfig.current_mode == GameConfig.GameMode.ZOMBIE_DEFENSE:
+			hud.hide_trip_result()
+			_start_zombie_defense(1)
+	)
+	hud.free_roam_pressed.connect(func():
+		if GameConfig.current_mode == GameConfig.GameMode.ZOMBIE_DEFENSE:
+			hud.hide_trip_result()
+			zombies.stop_defense()
+			hud.set_zombie_mode(false)
+			hud.minimap.set_zombie_radar([], Vector2.ZERO, false)
+			GameConfig.current_mode = GameConfig.GameMode.FREE_DRIVE
+			hud.show_toast("Free Roam in Darjeeling")
+	)
+
+
+func _start_zombie_defense(wave: int) -> void:
+	hud.set_zombie_mode(true, zombies.get_weapon_label())
+	zombies.start_defense(avatar_mgr.get_active_node(), wave)
+	hud.show_toast("Wave %d: Find & eliminate zombies! Ram with Car or shoot/slash [Space/1]" % wave)
+
+
+func _cycle_zombie_weapon() -> void:
+	if zombies == null or not zombies.active:
+		return
+	zombies.cycle_weapon()
+	var wpn := zombies.get_weapon_label()
+	hud.set_zombie_mode(true, wpn)
+	hud.show_toast("Weapon: %s" % wpn)
+
+
+func _on_fire_pressed(is_car: bool) -> void:
+	if zombies != null and zombies.active:
+		zombies.trigger_attack(avatar_mgr.get_active_node())
+		return
+	if is_car:
+		_trigger_car_flare()
+	elif avatar_mgr != null and avatar_mgr.avatar != null:
+		avatar_mgr.avatar.trigger_fire()
 
 
 func _trigger_car_flare() -> void:
@@ -649,6 +726,8 @@ func _process(delta: float) -> void:
 		hud.minimap.police_positions = police.jeep_positions()
 		hud.minimap.own_car_pos = story.own_car_position()
 		hud.set_switch_visible(story.state == StoryManager.State.FREE)
+	elif zombies != null and zombies.active:
+		hud.minimap.set_zombie_radar(zombies.get_zombie_markers(), zombies.get_zone_marker(), true)
 	var active := _town_node()
 	if active == null:
 		return

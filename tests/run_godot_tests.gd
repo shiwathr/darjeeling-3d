@@ -1265,6 +1265,108 @@ func _check_opening_missions(story_data, save, cfg) -> void:
 	await process_frame
 	await process_frame
 
+	# Zombie Defense mode tests
+	print("\n[Suite 6] Zombie Defense Mode (Car, Gun, Sword, Blast & Zone Protection)")
+	var gc = root.get_node_or_null("GameConfig")
+	gc.current_mode = gc.GameMode.ZOMBIE_DEFENSE
+	var z_world = (load("res://scenes/world/world.tscn") as PackedScene).instantiate()
+	root.add_child(z_world)
+	for i in range(6):
+		await physics_frame
+	var zm = z_world.zombies
+	_assert(zm != null and zm.active and zm.wave == 1 and zm.get_alive_count() >= 5,
+		"Zombie Defense starts Wave 1 with %d zombies guarding %s" % [zm.get_alive_count() if zm else 0, zm.zone_name if zm else ""])
+	_assert(z_world.hud._wpn_btn != null and z_world.hud._wpn_btn.visible, "HUD shows weapon button in Zombie Defense")
+	_assert(z_world.hud._mission_title.text.contains("Wave 1") and z_world.hud.minimap.zombie_zone_active,
+		"HUD objective & minimap radar display Zombie Defense zone and targets")
+
+	var w0: String = zm.get_weapon_label()
+	z_world._cycle_zombie_weapon()
+	var w1: String = zm.get_weapon_label()
+	z_world._cycle_zombie_weapon()
+	var w2: String = zm.get_weapon_label()
+	z_world._cycle_zombie_weapon()
+	var w3: String = zm.get_weapon_label()
+	_assert(w0 == "Gun" and w1 == "Sword" and w2 == "Blast" and w3 == "Gun",
+		"Weapon cycling rotates Gun -> Sword -> Blast -> Gun")
+
+	# Spawn zombies immediately for deterministic combat testing
+	while zm._zombies.size() < 4 and zm._to_spawn > 0:
+		zm._spawn_zombie()
+		zm._to_spawn -= 1
+
+	var kills_before: int = zm.kills
+	var p_node: Node3D = z_world.avatar_mgr.get_active_node()
+	var fwd: Vector3 = p_node.global_transform.basis.z.normalized()
+	if zm._zombies.size() >= 3:
+		# Gun kill from Car hood cannon
+		var z0: Dictionary = zm._zombies[0]
+		(z0["node"] as Node3D).global_position = p_node.global_position + fwd * 2.2
+		z0["hp"] = 30.0
+		zm._attack_cd = 0.0
+		zm.trigger_attack(p_node)
+		for _f in range(3):
+			zm._process(0.03)
+			await process_frame
+
+		# Switch to Man on foot for Sword & Blast
+		z_world.avatar_mgr.switch_to(1)
+		p_node = z_world.avatar_mgr.get_active_node()
+		fwd = p_node.global_transform.basis.z.normalized()
+		zm.cycle_weapon()  # Sword
+		if zm._zombies.size() >= 2:
+			var z1: Dictionary = zm._zombies[0]
+			(z1["node"] as Node3D).global_position = p_node.global_position + fwd * 2.5
+			z1["hp"] = 40.0
+			zm._attack_cd = 0.0
+			zm.trigger_attack(p_node)
+		zm.cycle_weapon()  # Blast
+		if zm._zombies.size() >= 1:
+			var z2: Dictionary = zm._zombies[0]
+			(z2["node"] as Node3D).global_position = p_node.global_position + fwd * 4.0
+			z2["hp"] = 50.0
+			zm._attack_cd = 0.0
+			zm.trigger_attack(p_node)
+	_assert(zm.kills >= kills_before + 3, "Gun, Sword, and Blast eliminate zombies (%d -> %d kills)" % [kills_before, zm.kills])
+
+	# Test Car ramming kill
+	z_world.avatar_mgr.switch_to(0)
+	if zm._zombies.size() >= 1:
+		var zr: Dictionary = zm._zombies[0]
+		(zr["node"] as Node3D).global_position = z_world.vehicle.global_position
+		zr["hp"] = 60.0
+		z_world.vehicle.linear_velocity = Vector3(0.0, 0.0, 12.0)
+		var ram_before: int = zm.kills
+		await process_frame
+		_assert(zm.kills > ram_before, "Car ramming at >=10 km/h eliminates zombies")
+
+	# Clear remaining zombies to verify Wave Cleared dialog
+	zm._to_spawn = 0
+	while zm._zombies.size() > 0:
+		zm._damage_zombie(0, 999.0, "Blast", Vector3.ZERO)
+	await process_frame
+	_assert(z_world.hud._result_panel.visible and z_world.hud._result_title.text.contains("Cleared"),
+		"Clearing all zombies displays Wave Cleared dialog")
+	z_world.hud.hide_trip_result()
+
+	# Test zone overrun triggers Defense Failed dialog
+	zm.start_defense(z_world.avatar_mgr.get_active_node(), 2)
+	if zm._to_spawn > 0:
+		zm._spawn_zombie()
+		zm._to_spawn -= 1
+	if zm._zombies.size() >= 1:
+		(zm._zombies[0]["node"] as Node3D).global_position = zm.zone_pos
+		zm.zone_health = 0.01
+		await process_frame
+		await process_frame
+	_assert(z_world.hud._result_panel.visible and z_world.hud._result_title.text.contains("Overrun"),
+		"Zombies depleting zone integrity triggers Zone Overrun dialog")
+
+	z_world.queue_free()
+	gc.current_mode = gc.GameMode.FREE_DRIVE
+	await process_frame
+	await process_frame
+
 
 ## No tree or bush may grow in a road or a house.
 func _check_plants(world: Node) -> void:

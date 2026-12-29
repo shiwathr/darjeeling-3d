@@ -7,7 +7,7 @@ extends Node
 ## 3) Voice Over: Web Speech API on hosted Web builds + soft speaker-pitched cadence on native.
 
 const RATE := 22050
-const SOUND_SEC := {"door": 0.45, "coin": 0.5, "bell": 2.6, "shutter": 0.16, "punch": 0.18, "birds": 2.4, "eagle_distant": 0.75}
+const SOUND_SEC := {"door": 0.45, "coin": 0.5, "bell": 2.6, "shutter": 0.16, "punch": 0.18, "birds": 2.4, "eagle_distant": 0.75, "gunshot": 0.22, "sword": 0.24, "blast": 0.52, "zombie_hit": 0.20, "zombie_groan": 0.58}
 const BEDS := {"wind": 1.0 / 0.17, "rain": 2.0, "crickets": 1.6}  # Loop lengths in seconds
 
 var _sounds: Dictionary = {}
@@ -232,7 +232,7 @@ static func _make_character_sound(k: String, a: String) -> PackedByteArray:
 	return bytes
 
 
-## Plays a short generated atmospheric sound: "bell", "shutter", "punch", "birds", or "eagle_distant".
+## Plays a short generated atmospheric/combat sound.
 func play_sound(id: String, vol_db: float = -2.0) -> void:
 	if not _audio_active:
 		return
@@ -268,6 +268,19 @@ static func _make_sound(id: String) -> PackedByteArray:
 			"eagle_distant":
 				var ue := clampf(t / seconds, 0.0, 1.0)
 				s = sin(t * TAU * (2150.0 - ue * 620.0)) * sin(ue * PI) * exp(-ue * 1.4) * 0.22
+			"gunshot":
+				s = rng.randf_range(-1.0, 1.0) * exp(-t * 28.0) * 0.75 + sin(t * TAU * (220.0 * exp(-t * 18.0) + 70.0)) * exp(-t * 20.0) * 0.45
+			"sword":
+				var us := clampf(t / seconds, 0.0, 1.0)
+				s = (rng.randf_range(-1.0, 1.0) * 0.38 + sin(t * TAU * (920.0 - us * 420.0)) * 0.28) * sin(us * PI)
+			"blast":
+				s = (sin(t * TAU * (98.0 * exp(-t * 4.5) + 38.0)) * 0.68 + rng.randf_range(-1.0, 1.0) * 0.45) * exp(-t * 5.2)
+			"zombie_hit":
+				s = (sin(t * TAU * 145.0) * 0.45 + rng.randf_range(-1.0, 1.0) * 0.35) * exp(-t * 16.0)
+			"zombie_groan":
+				var ug := clampf(t / seconds, 0.0, 1.0)
+				var fg := 98.0 - ug * 26.0 + sin(t * TAU * 14.0) * 6.0
+				s = (sin(t * TAU * fg) * 0.55 + sin(t * TAU * fg * 2.0) * 0.25 + rng.randf_range(-1.0, 1.0) * 0.12) * sin(ug * PI) * 0.45
 		bytes.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 15000.0))
 	return bytes
 

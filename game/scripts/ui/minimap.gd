@@ -12,6 +12,9 @@ var destination_xz: Vector2 = Vector2.ZERO
 var has_destination: bool = false
 var police_positions: Array = []
 var own_car_pos: Vector3 = Vector3.INF
+var zombie_points: Array = []
+var zombie_zone_xz: Vector2 = Vector2.ZERO
+var zombie_zone_active: bool = false
 
 ## The large map that opens over the whole screen. It is dragged and zoomed instead of following the player.
 var full: bool = false
@@ -36,6 +39,13 @@ func set_route(points: PackedVector2Array, dest: Vector2, active: bool) -> void:
 	route_points = points
 	destination_xz = dest
 	has_destination = active
+	queue_redraw()
+
+
+func set_zombie_radar(pts: Array, zone_pt: Vector2, act: bool) -> void:
+	zombie_points = pts
+	zombie_zone_xz = zone_pt
+	zombie_zone_active = act
 	queue_redraw()
 
 
@@ -240,6 +250,16 @@ func _draw() -> void:
 		draw_rect(Rect2(_world_to_map(own_car_pos.x, own_car_pos.z, center, scale) - Vector2(4, 4), Vector2(8, 8)), Color(0.35, 0.65, 1.0))
 	for at in police_positions:
 		draw_circle(_world_to_map(at.x, at.z, center, scale), 4.5, Color(1.0, 0.2, 0.2))
+	if zombie_zone_active:
+		var zp := _world_to_map(zombie_zone_xz.x, zombie_zone_xz.y, center, scale)
+		draw_arc(zp, clampf(11.5 * scale, 7.0, 26.0), 0.0, TAU, 28, Color(0.24, 0.90, 1.0, 0.85), 2.0)
+		var zc := Vector2(clampf(zp.x, 8.0, size.x - 8.0), clampf(zp.y, 8.0, size.y - 8.0))
+		draw_circle(zc, 4.0, Color(0.24, 0.90, 1.0, 0.95))
+	for zt in zombie_points:
+		var zmp := _world_to_map(float(zt.x), float(zt.y), center, scale)
+		zmp.x = clampf(zmp.x, 6.0, size.x - 6.0)
+		zmp.y = clampf(zmp.y, 6.0, size.y - 6.0)
+		draw_circle(zmp, 4.0, Color(0.98, 0.20, 0.22, 0.95))
 
 	# 5. Player direction arrow
 	var dir := Vector2(sin(player_yaw_rad), cos(player_yaw_rad)).normalized()

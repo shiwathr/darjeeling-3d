@@ -80,6 +80,7 @@ func _build_menu() -> void:
 		["All trips", func(): _show_panel("trips")], ["All missions", func(): _show_panel("story")], ["Explore", func(): _launch(GameConfig.GameMode.FREE_DRIVE, false)],
 		["Garage", func(): _show_panel("garage")], ["♪ Music", func(): _show_panel("bgm")], ["Hill climb", func(): _launch(GameConfig.GameMode.CHALLENGE, false)],
 		["Leaderboard", _open_board], ["Settings", func(): _show_panel("settings")], ["Parking", func(): _launch(GameConfig.GameMode.PARKING, false)],
+		["Zombie Defense", func(): _launch(GameConfig.GameMode.ZOMBIE_DEFENSE, false)],
 	]
 	if SaveManager.has_saved_drive():
 		items.append(["Continue", func(): _launch(GameConfig.GameMode.FREE_DRIVE, true)])

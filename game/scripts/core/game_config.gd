@@ -10,6 +10,7 @@ enum GameMode {
 	CHALLENGE,
 	PARKING,
 	STORY,
+	ZOMBIE_DEFENSE,
 }
 
 enum GraphicsPreset {

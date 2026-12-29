@@ -39,6 +39,7 @@ signal free_roam_pressed
 signal next_mission_pressed
 signal restart_mission_pressed
 signal custom_action_triggered(action_id: String, pressed: bool)
+signal weapon_pressed
 
 ## Phone places for the buttons, measured from the bottom right corner. The most used ones sit under the thumb.
 const PHONE_RECTS := {
@@ -114,6 +115,7 @@ var _ind_r_btn: Button
 var _pad_lbl: Label
 var _btn_resume: Button
 var _skill_btn: Button
+var _wpn_btn: Button
 var _taxi_btn: Button
 var _btn_restart_trip: Button
 var _dim: ColorRect  # Covers the controls while a window is open
@@ -372,6 +374,27 @@ func show_trip_result(index: int, result: Dictionary) -> void:
 func show_story_result(title: String, text: String, actions: Array) -> void:
 	_result_title.text = title
 	_result_lbl.text = text
+	_show_result(actions)
+
+
+func set_zombie_mode(on: bool, wpn_lbl: String = "GUN [1]") -> void:
+	if _wpn_btn != null:
+		_wpn_btn.visible = on
+		_wpn_btn.text = "Weapon: %s [1]" % wpn_lbl
+	if _mission_title != null and _mission_detail != null and not on:
+		_mission_title.text = "Explore Darjeeling"
+		_mission_detail.text = "Free drive or pick a mode"
+
+
+func show_zombie_result(cleared: bool, wave: int, kills: int, zone_name: String) -> void:
+	_result_title.text = "Wave %d Cleared!" % wave if cleared else "Zone Overrun!"
+	_result_lbl.text = "%s\nZombies eliminated: %d\nArea: %s" % [
+		"Darjeeling sector secured!" if cleared else "Zombies breached the protected perimeter.",
+		kills,
+		zone_name,
+	]
+	var actions := [["Next Wave %d" % (wave + 1), next_mission_pressed]] if cleared else [["Retry Defense", restart_mission_pressed]]
+	actions.append_array([["Free Roam", free_roam_pressed], ["Main Menu", main_menu_pressed]])
 	_show_result(actions)
 
 
@@ -800,11 +823,23 @@ func _build_ui() -> void:
 	_avatar_btns[0].modulate = Color(1.0, 0.88, 0.36)
 	av_v.add_child(av_row)
 
+	var skill_row := HBoxContainer.new()
+	skill_row.add_theme_constant_override("separation", 6)
 	_skill_btn = Button.new()
 	_skill_btn.text = "Skill: Turbo Horn [X]"
+	_skill_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_skill_btn.custom_minimum_size = Vector2(0, 26)
 	_skill_btn.pressed.connect(func(): emit_signal("skill_pressed"))
-	av_v.add_child(_skill_btn)
+	skill_row.add_child(_skill_btn)
+
+	_wpn_btn = Button.new()
+	_wpn_btn.text = "Weapon: GUN [1]"
+	_wpn_btn.custom_minimum_size = Vector2(148, 26)
+	_wpn_btn.modulate = Color(1.0, 0.72, 0.42)
+	_wpn_btn.visible = false
+	_wpn_btn.pressed.connect(func(): emit_signal("weapon_pressed"))
+	skill_row.add_child(_wpn_btn)
+	av_v.add_child(skill_row)
 
 	# --- BOTTOM RIGHT: Speedometer & Gear / Avatar Gauge ---
 	var gauge := PanelContainer.new()
@@ -1773,6 +1808,8 @@ func _dispatch_custom_action(action_id: String, pressed: bool) -> void:
 			if pressed: emit_signal("taxi_pressed")
 		"toggle_bgm":
 			if pressed: toggle_bgm_panel()
+		"cycle_weapon":
+			if pressed: emit_signal("weapon_pressed")
 		"pause":
 			if pressed: emit_signal("resume_pressed")
 		_:
