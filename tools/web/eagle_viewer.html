@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>DARJEELING 3D — EAGLE_001 Three.js Viewer</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #10161e; color: #f2f4f8; font-family: system-ui, sans-serif; }
+    #ui { position: fixed; top: 14px; left: 14px; background: rgba(12,18,26,0.86); padding: 12px 14px; border-radius: 10px; border: 1px solid #d4af37; max-width: 320px; }
+    button { margin: 3px; padding: 5px 9px; border-radius: 6px; border: 1px solid #556; background: #1c2836; color: #fff; cursor: pointer; }
+    button.active { background: #d4af37; color: #111; font-weight: 600; }
+    #status { font-size: 12px; color: #9ec5df; margin-top: 6px; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="ui">
+    <div><strong>HIMALAYAN EAGLE (EAGLE_001)</strong></div>
+    <div id="anims" style="margin-top:6px;"></div>
+    <div id="lods" style="margin-top:6px;">
+      <button onclick="loadLod(0)" class="active" id="lod0">LOD0 Hero</button>
+      <button onclick="loadLod(1)" id="lod1">LOD1 Med</button>
+      <button onclick="loadLod(2)" id="lod2">LOD2 Low</button>
+    </div>
+    <div id="status">Loading EAGLE_001.glb...</div>
+  </div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x8aa8c2);
+    scene.fog = new THREE.FogExp2(0x8aa8c2, 0.035);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.05, 100);
+    camera.position.set(1.6, 0.9, 1.8);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.35, 0);
+    controls.update();
+
+    const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
+    sun.position.set(3, 5, 3);
+    sun.castShadow = true;
+    scene.add(sun);
+    scene.add(new THREE.HemisphereLight(0xaad0f5, 0x3b3328, 1.1));
+
+    const rock = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 0.16, 12), new THREE.MeshStandardMaterial({ color: 0x4f4c46, roughness: 0.92 }));
+    rock.position.y = -0.08;
+    rock.receiveShadow = true;
+    scene.add(rock);
+
+    const loader = new GLTFLoader();
+    let model = null, mixer = null, currentAction = null, clips = [];
+
+    window.loadLod = function(lod) {
+      ['lod0', 'lod1', 'lod2'].forEach((id, i) => document.getElementById(id).classList.toggle('active', i === lod));
+      const suffix = lod === 0 ? '' : `_lod${lod}`;
+      const url = `../../game/assets/models/characters/EAGLE_001${suffix}.glb`;
+      document.getElementById('status').textContent = `Loading ${url}...`;
+      loader.load(url, (gltf) => {
+        if (model) scene.remove(model);
+        model = gltf.scene;
+        model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        scene.add(model);
+        mixer = new THREE.AnimationMixer(model);
+        clips = gltf.animations || [];
+        const animDiv = document.getElementById('anims');
+        animDiv.innerHTML = '';
+        clips.forEach((clip, idx) => {
+          const btn = document.createElement('button');
+          btn.textContent = clip.name;
+          btn.onclick = () => playClip(idx, btn);
+          animDiv.appendChild(btn);
+        });
+        if (clips.length > 0) playClip(1 < clips.length ? 1 : 0, animDiv.children[1 < clips.length ? 1 : 0]);
+        document.getElementById('status').textContent = `Loaded LOD${lod} (${clips.length} animations)`;
+      });
+    };
+
+    function playClip(idx, btn) {
+      if (!mixer || !clips[idx]) return;
+      document.querySelectorAll('#anims button').forEach((b) => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const next = mixer.clipAction(clips[idx]);
+      if (currentAction && currentAction !== next) currentAction.fadeOut(0.2);
+      next.reset().fadeIn(0.2).play();
+      currentAction = next;
+    }
+
+    loadLod(0);
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      if (mixer) mixer.update(clock.getDelta());
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>

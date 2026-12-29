@@ -317,15 +317,28 @@ func _refresh_board() -> void:
 
 func _build_settings_panel() -> void:
 	var sv := _make_panel("settings", "SETTINGS")
+	var gfx_panel = load("res://scripts/ui/graphics_settings_panel.gd").new()
+	add_child(gfx_panel)
+
+	var gfx_row := HBoxContainer.new()
+	gfx_row.add_theme_constant_override("separation", 8)
 	_gfx_btn = Button.new()
+	_gfx_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_gfx_btn.text = "Graphics: %s" % String(GraphicsManager.get_spec()["label"])
 	_gfx_btn.pressed.connect(func():
-		GameConfig.graphics_preset = ((int(GameConfig.graphics_preset) + 1) % 3) as GameConfig.GraphicsPreset
+		var nxt := ((int(GameConfig.graphics_preset) + 1) % 5) as GameConfig.GraphicsPreset
+		GraphicsManager.select_preset(nxt)
 		_gfx_btn.text = "Graphics: %s" % String(GraphicsManager.get_spec()["label"])
-		SaveManager.data["graphics_chosen"] = true
-		SaveManager.save_settings()
 	)
-	sv.add_child(_gfx_btn)
+	var adv_btn := Button.new()
+	adv_btn.text = "Advanced Graphics..."
+	adv_btn.pressed.connect(func(): gfx_panel.open_panel())
+	gfx_panel.settings_updated.connect(func():
+		_gfx_btn.text = "Graphics: %s" % String(GraphicsManager.get_spec()["label"])
+	)
+	gfx_row.add_child(_gfx_btn)
+	gfx_row.add_child(adv_btn)
+	sv.add_child(gfx_row)
 	_touch_chk = CheckButton.new()
 	_touch_chk.text = "On-screen buttons"
 	_touch_chk.button_pressed = GameConfig.show_touch_controls

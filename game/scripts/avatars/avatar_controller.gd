@@ -698,6 +698,17 @@ func _build_cat(root: Node3D) -> void:
 
 
 func _build_eagle(root: Node3D) -> void:
+	var hero := ModelLibrary.scene("characters/EAGLE_001")
+	if hero != null:
+		hero.name = "EagleHero"
+		root.add_child(hero)
+		var ap := hero.find_child("*", true, false)
+		for child in hero.find_children("*", "AnimationPlayer", true, false):
+			var player := child as AnimationPlayer
+			if player.has_animation("Glide"):
+				player.play("Glide")
+			break
+		return
 	var coat := Color(0.25, 0.17, 0.11)
 	_add_part(root, "eagle", coat, Vector3.ZERO)
 	_wing_l = _add_part(root, "wing_left", coat, Vector3(0.10, 0.36, 0.10))

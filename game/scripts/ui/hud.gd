@@ -96,6 +96,7 @@ var _customize_mode: bool = false
 var _customize_bar: PanelContainer
 var _remap_panel: ControlsRemapPanel
 var _bgm_panel: BgmPanel
+var _gfx_panel: GraphicsSettingsPanel
 var _bgm_btn: Button
 var _custom_btn_registry: Dictionary = {}
 var _selected_btn_id: String = ""
@@ -1331,6 +1332,8 @@ func _build_ui() -> void:
 	# --- NEPALI BGM PLAYER MODAL ---
 	_bgm_panel = BgmPanel.new(false)
 	root.add_child(_bgm_panel)
+	_gfx_panel = load("res://scripts/ui/graphics_settings_panel.gd").new()
+	root.add_child(_gfx_panel)
 	var bgm_node := get_node_or_null("/root/BgmManager")
 	if bgm_node != null:
 		var on_track := func(_title: String, _sub: String):
@@ -1468,6 +1471,11 @@ func _menu_button(text: String, on_press: Callable) -> Button:
 	return b
 
 
+func set_graphics_refs(sun: DirectionalLight3D, cam: Camera3D, env: Environment) -> void:
+	if _gfx_panel != null:
+		_gfx_panel.set_scene_refs(sun, cam, env)
+
+
 func _build_phone_menu() -> void:
 	for c in _pause_panel.get_children():
 		_pause_panel.remove_child(c)
@@ -1496,6 +1504,7 @@ func _build_phone_menu() -> void:
 	grid.columns = 4
 	v.add_child(grid)
 	var music := _menu_button("♪ Music", func(): _bgm_panel.open_panel())
+	var gfx_btn := _menu_button("Graphics", func(): if _gfx_panel: _gfx_panel.open_panel())
 	var explore: Array[Control] = [
 		tool.call("Drive a taxi trip", taxi_pressed), tool.call("Chests", chests_pressed),
 		tool.call("Bird's-eye view", bird_eye_pressed), tool.call("Place names", labels_pressed),
@@ -1521,7 +1530,7 @@ func _build_phone_menu() -> void:
 		resume_pressed.emit()
 		open_map()
 	)
-	for b in [map, tool.call("Back on the road", reset_pressed), music, tool.call("Save", save_pressed), tool.call("Lights", headlights_pressed), cam_speed, _btn_more, _btn_move]:
+	for b in [map, tool.call("Back on the road", reset_pressed), music, gfx_btn, tool.call("Save", save_pressed), tool.call("Lights", headlights_pressed), cam_speed, _btn_more, _btn_move]:
 		grid.add_child(b)
 	for b in explore:
 		grid.add_child(b)

@@ -14,6 +14,8 @@ var data: Dictionary = {
 	"best_challenge_sec": 0.0,
 	"parking_completed": 0,
 	"graphics_preset": 1,
+	"graphics_overrides": {},
+	"auto_adaptive_graphics": true,
 	"paint_index": 0,
 	"show_touch_controls": true,
 	"controller_pref_v2": false,
@@ -58,7 +60,9 @@ func load_game() -> Dictionary:
 			data["owned_paints"] = [0, int(data.get("paint_index", 0))]
 		GameConfig.selected_paint_index = int(data.get("paint_index", 0))
 		if data.has("graphics_preset") and (bool(data["graphics_chosen"]) or not GameConfig.is_phone):
-			GameConfig.graphics_preset = clampi(int(data["graphics_preset"]), 0, 2) as GameConfig.GraphicsPreset
+			GameConfig.graphics_preset = clampi(int(data["graphics_preset"]), 0, 4) as GameConfig.GraphicsPreset
+		if typeof(data.get("graphics_overrides", {})) != TYPE_DICTIONARY:
+			data["graphics_overrides"] = {}
 		GameConfig.simple_controls = bool(data["simple_controls"])
 		GameConfig.camera_sensitivity = clampf(float(data["camera_sensitivity"]), 0.3, 3.0)
 		GameConfig.camera_invert_y = bool(data["camera_invert_y"])

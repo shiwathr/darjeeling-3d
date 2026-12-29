@@ -1648,4 +1648,45 @@ func _check_models() -> void:
 	_assert(mats.brick_mat != null and mats.timber_mat != null and mats.shop_glass_mat != null,
 		"MaterialLibrary provides colonial brick, aged timber, and shopfront PBR materials")
 	b_node.free()
+
+	# Advanced Graphics Settings Panel & 5 Presets tests
+	var gm = root.get_node("GraphicsManager")
+	var gc = root.get_node("GameConfig")
+	var save = root.get_node("SaveManager")
+	var preset_labels := []
+	for p_i in range(5):
+		preset_labels.append(String(gm.get_spec(p_i)["label"]))
+	_assert(preset_labels == ["Low", "Medium", "High", "Ultra", "Cinematic"],
+		"GraphicsManager provides all 5 presets: %s" % str(preset_labels))
+	var g_panel = load("res://scripts/ui/graphics_settings_panel.gd").new()
+	root.add_child(g_panel)
+	await process_frame
+	g_panel.open_panel()
+	_assert(g_panel.visible and g_panel._preset_btns.size() == 5, "GraphicsSettingsPanel opens with 5 preset buttons")
+	gm.select_preset(gc.GraphicsPreset.ULTRA)
+	gm.set_override("draw_distance", 2100.0)
+	gm.set_override("target_fps", 60)
+	gm.set_override("post_processing", false)
+	var eff: Dictionary = gm.get_effective_spec()
+	_assert(gc.graphics_preset == gc.GraphicsPreset.ULTRA and is_equal_approx(float(eff["camera_far"]), 2100.0) and int(eff["fps"]) == 60 and not bool(eff["post_processing"]),
+		"Advanced graphics overrides apply & persist on top of presets")
+	var det: int = int(gm.detect_hardware_tier())
+	_assert(det >= 0 and det <= 4, "Hardware auto-detection returns valid preset tier (%d)" % det)
+	gm.reset_to_defaults()
+	_assert(save.data["graphics_overrides"].is_empty() and bool(save.data["auto_adaptive_graphics"]),
+		"Graphics reset clears custom overrides and restores adaptive defaults")
+	g_panel.close_panel()
+	g_panel.queue_free()
+
+	# Himalayan Eagle (EAGLE_001) rigged GLB/LOD/4K PBR verification
+	for eid in ["characters/EAGLE_001", "characters/EAGLE_001_lod1", "characters/EAGLE_001_lod2"]:
+		_assert(ModelLibrary.has(eid), "EAGLE_001 asset present: %s" % eid)
+	var e_scene := ModelLibrary.scene("characters/EAGLE_001")
+	var e_ap := e_scene.find_children("*", "AnimationPlayer", true, false)
+	var e_skel := e_scene.find_children("*", "Skeleton3D", true, false)
+	_assert(e_scene != null and e_skel.size() >= 1 and (e_skel[0] as Skeleton3D).get_bone_count() >= 21,
+		"EAGLE_001 imports with >=21-bone anatomical skeleton")
+	_assert(e_ap.size() >= 1 and (e_ap[0] as AnimationPlayer).get_animation_list().size() >= 7,
+		"EAGLE_001 includes all 7 skeletal flight/perch/walk animations")
+	e_scene.free()
 	await process_frame

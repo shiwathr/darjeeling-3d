@@ -144,7 +144,9 @@ func _ready() -> void:
 	hud.set_atmosphere_labels(GameConfig.get_time_label(), GameConfig.get_weather_label())
 	hud.update_editor_selection(editor.get_selected_record(), editor.get_building_count())
 	hud.update_chests_panel()
-	GraphicsManager.apply_preset(GameConfig.graphics_preset, env_ctrl.sun, camera_rig.camera)
+	GraphicsManager.apply_preset(GameConfig.graphics_preset, env_ctrl.sun, camera_rig.camera, env_ctrl._env)
+	if hud.has_method("set_graphics_refs"):
+		hud.set_graphics_refs(env_ctrl.sun, camera_rig.camera, env_ctrl._env)
 
 	# Signals
 	camera_rig.mode_changed.connect(func(m: int, lbl: String):
@@ -528,10 +530,10 @@ func _watch_frame_rate(delta: float) -> void:
 	var fps := _fps_frames / _fps_time
 	_fps_time = 0.0
 	_fps_frames = 0
-	if fps >= GraphicsManager.slow_fps():
+	if fps >= GraphicsManager.slow_fps() or not bool(SaveManager.data.get("auto_adaptive_graphics", true)):
 		return
 	if GameConfig.graphics_preset > GameConfig.GraphicsPreset.LOW and not bool(SaveManager.data["graphics_chosen"]):
-		GraphicsManager.apply_preset((GameConfig.graphics_preset - 1) as GameConfig.GraphicsPreset, env_ctrl.sun, camera_rig.camera)
+		GraphicsManager.apply_preset((GameConfig.graphics_preset - 1) as GameConfig.GraphicsPreset, env_ctrl.sun, camera_rig.camera, env_ctrl._env)
 	elif get_viewport().scaling_3d_scale > LEAST_SCALE:
 		get_viewport().scaling_3d_scale = maxf(LEAST_SCALE, get_viewport().scaling_3d_scale - 0.1)
 

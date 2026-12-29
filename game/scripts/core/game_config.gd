@@ -17,6 +17,8 @@ enum GraphicsPreset {
 	LOW,
 	MEDIUM,
 	HIGH,
+	ULTRA,
+	CINEMATIC,
 }
 
 enum TimePreset {
