@@ -85,8 +85,11 @@ fi
 echo "[Vercel] Importing Godot project metadata..."
 "${GODOT_BIN}" --headless --path game --import || true
 
-echo "[Vercel] Exporting WebGL2 build to builds/web/ ..."
-"${GODOT_BIN}" --headless --path game --export-release "Web" ../builds/web/index.html
+echo "[Vercel] Exporting WebGL2 build to builds/web/explore.html ..."
+"${GODOT_BIN}" --headless --path game --export-release "Web" ../builds/web/explore.html
+
+echo "[Vercel] Installing Three.js 3D homepage as builds/web/index.html ..."
+cp tools/web/index.html builds/web/index.html
 
 echo "[Vercel] Build complete:"
 ls -lh builds/web/

@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DARJEELING 3D — Interactive Himalayan Exploration</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --gold: #e8c468;
+      --ink: #f4f7fb;
+      --muted: rgba(226, 234, 244, 0.78);
+      --glass: rgba(10, 16, 24, 0.62);
+      --border: rgba(232, 196, 104, 0.38);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0a111a; color: var(--ink);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    #scene-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      display: block; touch-action: none; cursor: grab;
+    }
+    #scene-canvas:active { cursor: grabbing; }
+
+    /* Subtle cinematic vignette */
+    .vignette {
+      position: fixed; inset: 0; pointer-events: none;
+      background:
+        radial-gradient(circle at 50% 45%, transparent 48%, rgba(6, 10, 16, 0.62) 100%),
+        linear-gradient(to top, rgba(6, 10, 16, 0.78) 0%, transparent 38%, rgba(6, 10, 16, 0.35) 100%);
+    }
+
+    /* Top-right minimal settings trigger */
+    .top-bar {
+      position: fixed; top: clamp(14px, 3vw, 28px); right: clamp(14px, 3vw, 28px);
+      z-index: 20; display: flex; align-items: center; gap: 10px;
+    }
+    .icon-btn {
+      background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border); color: var(--ink);
+      padding: 10px 14px; border-radius: 999px; font-size: 13px; font-weight: 500;
+      letter-spacing: 0.04em; cursor: pointer; transition: all 0.25s ease;
+    }
+    .icon-btn:hover { border-color: var(--gold); background: rgba(16, 24, 36, 0.84); }
+
+    /* Compact Settings Popover */
+    #settings-panel {
+      position: fixed; top: 74px; right: clamp(14px, 3vw, 28px); z-index: 25;
+      width: min(300px, calc(100vw - 28px));
+      background: rgba(9, 14, 22, 0.88);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; display: none; flex-direction: column; gap: 12px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    #settings-panel.open { display: flex; }
+    .set-title { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+    .set-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+    .set-row select {
+      background: rgba(255, 255, 255, 0.07); color: var(--ink);
+      border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px;
+      padding: 6px 10px; font-size: 12px; outline: none;
+    }
+    .set-row select option { background: #0f1722; color: #f4f7fb; }
+
+    /* Minimal Hero Overlay */
+    .hero {
+      position: fixed; left: 0; right: 0; bottom: clamp(28px, 7vh, 72px);
+      z-index: 15; display: flex; flex-direction: column; align-items: center;
+      text-align: center; padding: 0 20px; pointer-events: none;
+      transition: opacity 0.8s ease, transform 0.8s ease;
+    }
+    .hero.entering { opacity: 0; transform: translateY(18px) scale(0.98); }
+    .coords {
+      font-size: clamp(10px, 1.4vw, 12px); letter-spacing: 0.28em;
+      text-transform: uppercase; color: var(--gold); margin-bottom: 10px;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+    }
+    h1 {
+      font-family: 'Cinzel', Georgia, serif;
+      font-size: clamp(34px, 7vw, 74px); font-weight: 700;
+      letter-spacing: 0.12em; line-height: 1.04; color: #ffffff;
+      text-shadow: 0 8px 34px rgba(0, 0, 0, 0.65);
+    }
+    .subtitle {
+      margin-top: 10px; max-width: 560px;
+      font-size: clamp(13px, 1.8vw, 16px); font-weight: 300;
+      color: var(--muted); letter-spacing: 0.04em;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
+    }
+    .enter-btn {
+      pointer-events: auto; margin-top: clamp(20px, 3.5vh, 30px);
+      padding: clamp(14px, 2vw, 17px) clamp(30px, 5vw, 46px);
+      border-radius: 999px; border: 1px solid rgba(255, 224, 145, 0.85);
+      background: linear-gradient(135deg, rgba(232, 196, 104, 0.96), rgba(196, 148, 56, 0.96));
+      color: #0b1119; font-size: clamp(13px, 1.7vw, 15px); font-weight: 600;
+      letter-spacing: 0.18em; text-transform: uppercase; cursor: pointer;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), 0 0 28px rgba(232, 196, 104, 0.25);
+      transition: transform 0.25s ease, box-shadow 0.25s ease, filter 0.25s ease;
+    }
+    .enter-btn:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 16px 42px rgba(0, 0, 0, 0.55), 0 0 38px rgba(232, 196, 104, 0.45);
+      filter: brightness(1.06);
+    }
+    .enter-btn:active { transform: translateY(0) scale(0.99); }
+    .hint {
+      margin-top: 12px; font-size: 11px; letter-spacing: 0.12em;
+      text-transform: uppercase; color: rgba(214, 224, 236, 0.55);
+    }
+
+    /* Smooth Transition Fade Curtain */
+    #transition-curtain {
+      position: fixed; inset: 0; z-index: 50; background: #070b11;
+      opacity: 0; pointer-events: none; transition: opacity 0.85s ease;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold);
+    }
+    #transition-curtain.active { opacity: 1; pointer-events: auto; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene-canvas"></canvas>
+  <div class="vignette"></div>
+
+  <div class="top-bar">
+    <button class="icon-btn" id="settings-toggle" aria-label="Settings">⚙ Settings</button>
+  </div>
+
+  <div id="settings-panel" role="dialog" aria-label="Settings">
+    <div class="set-title">Environment &amp; Quality</div>
+    <div class="set-row">
+      <label for="opt-quality">Graphics</label>
+      <select id="opt-quality">
+        <option value="auto">Auto</option>
+        <option value="low">Low (Android)</option>
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+      </select>
+    </div>
+    <div class="set-row">
+      <label for="opt-atmo">Atmosphere</label>
+      <select id="opt-atmo">
+        <option value="sunrise">Golden Sunrise</option>
+        <option value="mist">Himalayan Mist</option>
+        <option value="clear">Clear Alpine</option>
+      </select>
+    </div>
+    <div class="set-row">
+      <label for="opt-char">Start As</label>
+      <select id="opt-char">
+        <option value="1">Human</option>
+        <option value="2">Dog</option>
+        <option value="3">Cat</option>
+        <option value="4">Eagle</option>
+      </select>
+    </div>
+    <div class="set-row">
+      <label for="opt-parallax">Camera Parallax</label>
+      <select id="opt-parallax">
+        <option value="on">On</option>
+        <option value="off">Off</option>
+      </select>
+    </div>
+  </div>
+
+  <main class="hero" id="hero-ui">
+    <div class="coords">27.0410° N · 88.2663° E · 2,042 M ASL</div>
+    <h1>DARJEELING 3D</h1>
+    <p class="subtitle">An interactive 3D Himalayan mountain town &amp; cultural landscape</p>
+    <button class="enter-btn" id="enter-btn">ENTER EXPLORATION</button>
+    <div class="hint" id="control-hint">Drag to orbit · Scroll or pinch to zoom</div>
+  </main>
+
+  <div id="transition-curtain">Entering Darjeeling...</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
+    const saved = JSON.parse(localStorage.getItem('d3d_home_prefs') || '{}');
+    const prefs = {
+      quality: saved.quality || 'auto',
+      atmo: saved.atmo || 'sunrise',
+      char: saved.char || '1',
+      parallax: saved.parallax || 'on',
+    };
+
+    const qSelect = document.getElementById('opt-quality');
+    const aSelect = document.getElementById('opt-atmo');
+    const cSelect = document.getElementById('opt-char');
+    const pSelect = document.getElementById('opt-parallax');
+    qSelect.value = prefs.quality;
+    aSelect.value = prefs.atmo;
+    cSelect.value = prefs.char;
+    pSelect.value = prefs.parallax;
+
+    function effectiveQuality() {
+      if (prefs.quality !== 'auto') return prefs.quality;
+      return isMobile ? 'low' : 'high';
+    }
+
+    const canvas = document.getElementById('scene-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: 'high-performance' });
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xc7b9b2, 0.0052);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 650);
+
+    // Custom atmospheric sky dome shader
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uTopColor: { value: new THREE.Color(0x1f3a60) },
+        uHorizonColor: { value: new THREE.Color(0xf0b889) },
+        uSunDir: { value: new THREE.Vector3(0.45, 0.30, -0.84).normalize() },
+      },
+      vertexShader: `
+        varying vec3 vWorld;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorld = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTopColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uSunDir;
+        varying vec3 vWorld;
+        void main() {
+          vec3 dir = normalize(vWorld);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 sky = mix(uHorizonColor, uTopColor, pow(h, 0.55));
+          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+          sky += vec3(1.0, 0.85, 0.58) * pow(sunDot, 24.0) * 0.65;
+          sky += vec3(1.0, 0.96, 0.88) * pow(sunDot, 280.0) * 1.4;
+          gl_FragColor = vec4(sky, 1.0);
+        }
+      `,
+    });
+    scene.add(new THREE.Mesh(new THREE.SphereGeometry(520, 28, 18), skyMat));
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xc8dcf0, 0x2c3b2d, 0.85);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xffdfb4, 2.6);
+    sunLight.position.set(85, 58, -140);
+    sunLight.castShadow = true;
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 380;
+    const dCam = 110;
+    sunLight.shadow.camera.left = -dCam;
+    sunLight.shadow.camera.right = dCam;
+    sunLight.shadow.camera.top = dCam;
+    sunLight.shadow.camera.bottom = -dCam;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // Deterministic Himalayan height function: Darjeeling foreground ridge + Teesta valley + Kanchenjunga peaks
+    function hash2(x, z) {
+      const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
+    function noise2(x, z) {
+      const ix = Math.floor(x), iz = Math.floor(z);
+      const fx = x - ix, fz = z - iz;
+      const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+      const a = hash2(ix, iz), b = hash2(ix + 1, iz), c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+      return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+    }
+    function fbm(x, z) {
+      let v = 0, amp = 0.5, freq = 1;
+      for (let i = 0; i < 4; i++) {
+        v += amp * noise2(x * freq, z * freq);
+        freq *= 2.05; amp *= 0.5;
+      }
+      return v;
+    }
+    function getTerrainHeight(x, z) {
+      // Foreground Darjeeling saddle around z = 0..45
+      const ridge = Math.exp(-Math.pow((z - 12) / 36, 2)) * (14.5 - Math.abs(x) * 0.08);
+      // Deep Teesta valley around z = -55
+      const valley = -14.0 * Math.exp(-Math.pow((z + 58) / 34, 2));
+      // Towering Kanchenjunga massif on the northern horizon (z < -115)
+      const massifFactor = Math.max(0, (-z - 105) / 115);
+      const peakNoise = Math.pow(fbm(x * 0.018 + 3.1, z * 0.018 + 1.4), 1.35);
+      const kanchenjunga = massifFactor * (48.0 + peakNoise * 62.0) * (1.0 - Math.min(0.6, Math.abs(x) / 320));
+      const detail = (fbm(x * 0.032, z * 0.032) - 0.45) * 16.0;
+      return ridge + valley + kanchenjunga + detail;
+    }
+
+    const segs = isMobile ? 84 : 132;
+    const tGeo = new THREE.PlaneGeometry(360, 380, segs, segs);
+    tGeo.rotateX(-Math.PI / 2);
+    const posAttr = tGeo.attributes.position;
+    const colors = new Float32Array(posAttr.count * 3);
+    const colLow = new THREE.Color(0x28432b);
+    const colMid = new THREE.Color(0x3a5436);
+    const colRock = new THREE.Color(0x525861);
+    const colSnow = new THREE.Color(0xf2f6fa);
+    const tmpCol = new THREE.Color();
+
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i);
+      const z = posAttr.getZ(i) - 45;
+      posAttr.setZ(i, z);
+      const y = getTerrainHeight(x, z);
+      posAttr.setY(i, y);
+
+      if (y > 30 && z < -95) {
+        const t = Math.min(1, (y - 30) / 18);
+        tmpCol.copy(colRock).lerp(colSnow, t);
+      } else if (y > 20) {
+        tmpCol.copy(colMid).lerp(colRock, Math.min(1, (y - 20) / 14));
+      } else {
+        tmpCol.copy(colLow).lerp(colMid, Math.max(0, Math.min(1, (y + 8) / 22)));
+      }
+      colors[i * 3] = tmpCol.r;
+      colors[i * 3 + 1] = tmpCol.g;
+      colors[i * 3 + 2] = tmpCol.b;
+    }
+    tGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    tGeo.computeVertexNormals();
+
+    const terrainMat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.9, metalness: 0.02, flatShading: false
+    });
+    const terrainMesh = new THREE.Mesh(tGeo, terrainMat);
+    terrainMesh.receiveShadow = true;
+    terrainMesh.castShadow = true;
+    scene.add(terrainMesh);
+
+    // Darjeeling Town Buildings on the foreground ridge (InstancedMesh walls + tin roofs)
+    const bldgCount = isMobile ? 75 : 130;
+    const wallGeo = new THREE.BoxGeometry(1, 1, 1);
+    const wallMat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.05 });
+    const wallInst = new THREE.InstancedMesh(wallGeo, wallMat, bldgCount);
+    wallInst.castShadow = true;
+    wallInst.receiveShadow = true;
+
+    const roofGeo = new THREE.ConeGeometry(0.78, 0.48, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    const roofMat = new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0.45 });
+    const roofInst = new THREE.InstancedMesh(roofGeo, roofMat, bldgCount);
+    roofInst.castShadow = true;
+
+    const wallColors = [0xe4d7c1, 0xc9967a, 0xded3b8, 0x9fb5be, 0xd8dcd6];
+    const roofColors = [0x266341, 0x94352a, 0x3b5973, 0x7a8086];
+    const dummy = new THREE.Object3D();
+
+    for (let i = 0; i < bldgCount; i++) {
+      const bx = (hash2(i * 1.3, 7.1) - 0.5) * 95;
+      const bz = (hash2(3.7, i * 2.1) - 0.5) * 52 + 12;
+      const by = getTerrainHeight(bx, bz);
+      const w = 2.2 + hash2(i, 11) * 3.0;
+      const d = 2.2 + hash2(i, 19) * 2.8;
+      const h = 2.8 + hash2(i, 29) * 5.2;
+      const yaw = hash2(i, 37) * Math.PI;
+
+      dummy.position.set(bx, by + h * 0.5 - 0.4, bz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(w, h, d);
+      dummy.updateMatrix();
+      wallInst.setMatrixAt(i, dummy.matrix);
+      wallInst.setColorAt(i, new THREE.Color(wallColors[i % wallColors.length]));
+
+      dummy.position.set(bx, by + h - 0.2, bz);
+      dummy.scale.set(w * 1.15, h * 0.42, d * 1.15);
+      dummy.updateMatrix();
+      roofInst.setMatrixAt(i, dummy.matrix);
+      roofInst.setColorAt(i, new THREE.Color(roofColors[i % roofColors.length]));
+    }
+    scene.add(wallInst, roofInst);
+
+    // Capital Hall Clock Tower & Peace Pagoda Silhouettes
+    const hallGroup = new THREE.Group();
+    const hy = getTerrainHeight(-6, 10);
+    hallGroup.position.set(-6, hy, 10);
+    const tower = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 13.5, 3.2),
+      new THREE.MeshStandardMaterial({ color: 0xd8cfc0, roughness: 0.78 })
+    );
+    tower.position.y = 6.75;
+    tower.castShadow = true;
+    const spire = new THREE.Mesh(
+      new THREE.ConeGeometry(2.3, 4.2, 4),
+      new THREE.MeshStandardMaterial({ color: 0x8f3428, roughness: 0.45, metalness: 0.4 })
+    );
+    spire.rotation.y = Math.PI / 4;
+    spire.position.y = 15.6;
+    hallGroup.add(tower, spire);
+    scene.add(hallGroup);
+
+    // Wind-swaying Himalayan Pines & Cedars (InstancedMesh)
+    const treeCount = isMobile ? 220 : 480;
+    const treeGeo = new THREE.ConeGeometry(1.15, 5.2, 6);
+    const treeMat = new THREE.MeshStandardMaterial({ color: 0x1e4028, roughness: 0.88, flatShading: true });
+    const treeInst = new THREE.InstancedMesh(treeGeo, treeMat, treeCount);
+    treeInst.castShadow = true;
+    const treeData = [];
+    for (let i = 0; i < treeCount; i++) {
+      const tx = (hash2(i * 4.1, 2.3) - 0.5) * 185;
+      const tz = (hash2(8.3, i * 3.7) - 0.5) * 130 + 6;
+      const ty = getTerrainHeight(tx, tz);
+      const sc = 0.7 + hash2(i, 51) * 0.9;
+      treeData.push({ x: tx, y: ty, z: tz, sc, phase: hash2(i, 61) * Math.PI * 2 });
+      dummy.position.set(tx, ty + 2.2 * sc, tz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      treeInst.setMatrixAt(i, dummy.matrix);
+    }
+    scene.add(treeInst);
+
+    // Animated 3D Cloud Banks drifting through valleys
+    const clouds = [];
+    const cloudMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.46, roughness: 1.0, depthWrite: false
+    });
+    const cloudGeo = new THREE.SphereGeometry(1, 10, 8);
+    const cloudCount = isMobile ? 16 : 28;
+    for (let i = 0; i < cloudCount; i++) {
+      const cm = new THREE.Mesh(cloudGeo, cloudMat);
+      const cx = (hash2(i, 71) - 0.5) * 260;
+      const cy = 6 + hash2(i, 79) * 26;
+      const cz = -20 - hash2(i, 83) * 130;
+      cm.position.set(cx, cy, cz);
+      cm.scale.set(16 + hash2(i, 89) * 22, 3.2 + hash2(i, 97) * 3.0, 10 + hash2(i, 101) * 12);
+      scene.add(cm);
+      clouds.push({ mesh: cm, speed: 1.2 + hash2(i, 107) * 1.8 });
+    }
+
+    // Atmosphere & Quality Updater
+    function applySettings() {
+      const q = effectiveQuality();
+      const dprCap = q === 'low' ? 1.0 : (q === 'medium' ? 1.5 : 2.0);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      if (prefs.atmo === 'sunrise') {
+        skyMat.uniforms.uTopColor.value.setHex(0x1f3a60);
+        skyMat.uniforms.uHorizonColor.value.setHex(0xf0b889);
+        skyMat.uniforms.uSunDir.value.set(0.45, 0.28, -0.85).normalize();
+        sunLight.color.setHex(0xffdfb4);
+        sunLight.intensity = 2.6;
+        scene.fog.color.setHex(0xc9b8b0);
+        scene.fog.density = 0.0048;
+      } else if (prefs.atmo === 'mist') {
+        skyMat.uniforms.uTopColor.value.setHex(0x526b84);
+        skyMat.uniforms.uHorizonColor.value.setHex(0xd2dde6);
+        skyMat.uniforms.uSunDir.value.set(0.3, 0.45, -0.8).normalize();
+        sunLight.color.setHex(0xeaf2fa);
+        sunLight.intensity = 1.9;
+        scene.fog.color.setHex(0xc5d2dd);
+        scene.fog.density = 0.0078;
+      } else {
+        skyMat.uniforms.uTopColor.value.setHex(0x1b4c89);
+        skyMat.uniforms.uHorizonColor.value.setHex(0xa8cbe8);
+        skyMat.uniforms.uSunDir.value.set(0.4, 0.65, -0.65).normalize();
+        sunLight.color.setHex(0xfff6e5);
+        sunLight.intensity = 2.8;
+        scene.fog.color.setHex(0xa8c4dc);
+        scene.fog.density = 0.0028;
+      }
+      sunLight.position.copy(skyMat.uniforms.uSunDir.value).multiplyScalar(170);
+      localStorage.setItem('d3d_home_prefs', JSON.stringify(prefs));
+    }
+
+    qSelect.addEventListener('change', () => { prefs.quality = qSelect.value; applySettings(); });
+    aSelect.addEventListener('change', () => { prefs.atmo = aSelect.value; applySettings(); });
+    cSelect.addEventListener('change', () => { prefs.char = cSelect.value; applySettings(); });
+    pSelect.addEventListener('change', () => { prefs.parallax = pSelect.value; applySettings(); });
+
+    const sToggle = document.getElementById('settings-toggle');
+    const sPanel = document.getElementById('settings-panel');
+    sToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sPanel.classList.toggle('open');
+    });
+    window.addEventListener('click', (e) => {
+      if (!sPanel.contains(e.target) && e.target !== sToggle) sPanel.classList.remove('open');
+    });
+
+    // Camera Control (Cinematic Orbit + Mouse Parallax/Drag + Touch Drag/Pinch)
+    let yawOffset = 0, pitchOffset = 0, zoomDist = 66;
+    let parallaxX = 0, parallaxY = 0;
+    let isDragging = false, lastX = 0, lastY = 0, pinchDist = -1;
+    let isEntering = false, enterProgress = 0;
+
+    canvas.addEventListener('pointerdown', (e) => {
+      isDragging = true; lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => { isDragging = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (prefs.parallax === 'on') {
+        parallaxX = (e.clientX / window.innerWidth - 0.5) * 2.0;
+        parallaxY = (e.clientY / window.innerHeight - 0.5) * 2.0;
+      }
+      if (isDragging) {
+        yawOffset -= (e.clientX - lastX) * 0.0045;
+        pitchOffset = Math.max(-0.22, Math.min(0.45, pitchOffset + (e.clientY - lastY) * 0.0035));
+        lastX = e.clientX; lastY = e.clientY;
+      }
+    });
+    canvas.addEventListener('wheel', (e) => {
+      zoomDist = Math.max(32, Math.min(115, zoomDist + e.deltaY * 0.04));
+    }, { passive: true });
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2) {
+        const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        if (pinchDist > 0) zoomDist = Math.max(32, Math.min(115, zoomDist - (d - pinchDist) * 0.12));
+        pinchDist = d;
+      }
+    }, { passive: true });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      applySettings();
+    });
+    applySettings();
+
+    // Smooth Transition into the actual Godot 4 3D Exploration World
+    document.getElementById('enter-btn').addEventListener('click', () => {
+      if (isEntering) return;
+      isEntering = true;
+      document.getElementById('hero-ui').classList.add('entering');
+      const curtain = document.getElementById('transition-curtain');
+      setTimeout(() => curtain.classList.add('active'), 320);
+      setTimeout(() => {
+        const q = effectiveQuality();
+        window.location.href = `./explore.html?autostart=1&char=${encodeURIComponent(prefs.char)}&gfx=${encodeURIComponent(q)}&atmo=${encodeURIComponent(prefs.atmo)}`;
+      }, 1150);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, clock.getDelta());
+      const t = clock.elapsedTime;
+
+      // Drift clouds
+      for (const c of clouds) {
+        c.mesh.position.x += c.speed * dt;
+        if (c.mesh.position.x > 140) c.mesh.position.x = -140;
+      }
+
+      // Wind sway on Himalayan pines (every frame on desktop, 30Hz on low-end)
+      for (let i = 0; i < treeData.length; i++) {
+        const td = treeData[i];
+        const sway = Math.sin(t * 1.4 + td.phase) * 0.045;
+        dummy.position.set(td.x, td.y + 2.2 * td.sc, td.z);
+        dummy.rotation.set(sway * 0.5, 0, sway);
+        dummy.scale.set(td.sc, td.sc, td.sc);
+        dummy.updateMatrix();
+        treeInst.setMatrixAt(i, dummy.matrix);
+      }
+      treeInst.instanceMatrix.needsUpdate = true;
+
+      // Smooth cinematic orbit + parallax + dive-in on Enter
+      if (isEntering) {
+        enterProgress = Math.min(1, enterProgress + dt * 1.1);
+        zoomDist = THREE.MathUtils.lerp(zoomDist, 14, dt * 3.0);
+      }
+      const autoYaw = Math.sin(t * 0.08) * 0.34;
+      const pX = prefs.parallax === 'on' ? parallaxX * 0.09 : 0;
+      const pY = prefs.parallax === 'on' ? parallaxY * 0.05 : 0;
+      const totalYaw = autoYaw + yawOffset + pX;
+      const totalPitch = 0.24 + pitchOffset + pY;
+
+      const camX = Math.sin(totalYaw) * zoomDist;
+      const camZ = 18 + Math.cos(totalYaw) * zoomDist;
+      const camY = 18 + Math.sin(totalPitch) * 26 - enterProgress * 6;
+      camera.position.set(camX, camY, camZ);
+      camera.lookAt(0, 9 - enterProgress * 3, -24);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
