@@ -11,6 +11,10 @@ rules_version = '2';
 //   Note: scores come from the game client, so treat them as casual, not proof.
 // - Collection world_buildings/{buildingId} (owner-curated shared digital-twin buildings; regular players keep local sandbox edits) -> safe id, name (non-blank), category, floors: int (1..10), width_m, depth_m, roof_style, color_idx: int (0..5), x/y/z, yaw_deg, source ('user_authored_edit'), authorUid, updatedAt (== request.time)
 // - Collection bgm_tracks/{trackId} (Admin-published shared background music; inactive tracks hidden from non-admins) -> safe id, title (1..120 non-blank), artist (0..100), sourceType ('youtube'|'gdrive'|'url'), sourceRef (1..500 non-blank, validated per sourceType), active: bool, createdByUid (immutable), createdAt (timestamp, == request.time on create, immutable)
+// - Collection user_roles/{userId} (RBAC role assignments) -> uid (immutable, == userId), email (valid email, immutable), displayName (1..80 non-blank), role ('OWNER'|'ADMIN'|'PLAYER'), allowedLayers (list, max 100 strings), updatedAt (== request.time)
+// - Collection gis_layers/{layerId} (Admin-managed GIS overlay layers) -> id (safeId, == layerId, immutable), originalFilename (1..200, immutable), name (1..120), category (1..40), group (1..60), region (1..80), format (1..32), crs (1..40), visible (bool), opacity (number 0.05..1.0), color (4..16), priority (int 1..500), locked (bool), enabled (bool), version (int 1..1000), featureCount (int 0..100000), checksum (0..128), bboxJson (0..500), allowedAdmins (list <= 50), featuresJson (0..450000), versionsJson (0..50000), ownerUid (immutable), updatedByUid (== request.auth.uid), updatedAt (== request.time)
+// - Collection system_settings/{settingId} (platform-wide configuration) -> activeRegion (1..80 non-blank), defaultCrs (1..40 non-blank), allowPublicGISOverlay (bool), ownerUid (== request.auth.uid), updatedAt (== request.time)
+// - Collection audit_logs/{logId} (immutable administrative activity log) -> id (safeId, == logId), actorUid (== request.auth.uid), actorEmail (valid email), actorRole ('OWNER'|'ADMIN'|'PLAYER'), action (1..64 non-blank), target (1..120 non-blank), details (0..400), createdAt (== request.time)
 //
 // Access Matrix:
 // - players/{userId}: get/list: isAuthenticated(); create: isOwner && hasVerifiedEmail() && spawn bounds && uid match && updatedAt == request.time; update: isOwner && hasVerifiedEmail() && uid immutable && updatedAt == request.time && 3D speed/cooldown check; delete: isAdmin()
@@ -18,8 +22,12 @@ rules_version = '2';
 // - chests/{chestId}: get/list: isAdmin() || (hasVerifiedEmail() && resource != null && active == true); create/update/delete: isAdmin() (verified shiwathr@gmail.com only)
 // - chest_finds/{findId}: get/list: isAuthenticated(); create: hasVerifiedEmail() && isValidChestFind && deterministic ID && active chest && exact int points && player profile & tight 3D proximity match; update: false; delete: isAdmin()
 // - taxi_scores/{userId}: get: isAuthenticated(); list: isAuthenticated() with limit <= 20; create/update: isOwner && hasVerifiedEmail() && isValidTaxiScore, score may only rise; delete: isOwner || isAdmin()
-// - world_buildings/{buildingId}: get/list: isAuthenticated(); create/update/delete: isAdmin() (owner-curated shared world)
+// - world_buildings/{buildingId}: get/list: isAuthenticated(); create/update: isAdmin() || isAssignedAdmin(); delete: isAdmin()
 // - bgm_tracks/{trackId}: get: isAdmin() || (resource != null && active == true); list: (isAdmin() || (resource != null && active == true)) && request.query.limit <= 100; create/update/delete: isAdmin()
+// - user_roles/{userId}: get: isOwner(userId) || isAdmin(); list: isAdmin() && request.query.limit <= 100; create: isAdmin() or self-bootstrap PLAYER with empty allowedLayers; update/delete: isAdmin()
+// - gis_layers/{layerId}: get/list: (isAdmin() || isAuthenticated()) && (request.query.limit == null || request.query.limit <= 50); create/delete: isAdmin(); update: isAdmin() || (isAssignedAdmin() && unlocked && uid in allowedAdmins)
+// - system_settings/{settingId}: get: isAuthenticated(); list/create/update/delete: isAdmin()
+// - audit_logs/{logId}: get/list: isAdmin() && (request.query.limit == null || request.query.limit <= 50); create: (isAdmin() || isAssignedAdmin()) && actorUid == request.auth.uid && createdAt == request.time; update/delete: false
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -41,6 +49,12 @@ service cloud.firestore {
     function isAdmin() {
       return hasVerifiedEmail()
         && request.auth.token.get('email', '').lower() == 'shiwathr@gmail.com';
+    }
+
+    function isAssignedAdmin() {
+      return hasVerifiedEmail()
+        && exists(/databases/$(database)/documents/user_roles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role == 'ADMIN';
     }
 
     function hasRequiredFields(fields) {
@@ -270,11 +284,11 @@ service cloud.firestore {
 
     match /world_buildings/{buildingId} {
       allow get, list: if isAuthenticated();
-      allow create: if isAdmin()
+      allow create: if (isAdmin() || isAssignedAdmin())
         && request.resource.data.id == buildingId
         && request.resource.data.authorUid == request.auth.uid
         && isValidBuilding(request.resource.data);
-      allow update: if isAdmin()
+      allow update: if (isAdmin() || isAssignedAdmin())
         && areImmutableFieldsUnchanged(['id', 'authorUid', 'source'])
         && isValidBuilding(request.resource.data);
       allow delete: if isAdmin();
@@ -310,6 +324,139 @@ service cloud.firestore {
         && areImmutableFieldsUnchanged(['id', 'createdByUid', 'createdAt'])
         && isValidBgmTrack(request.resource.data);
       allow delete: if isAdmin();
+    }
+
+    function isValidUserRole(d) {
+      return hasRequiredFields(['uid', 'email', 'displayName', 'role', 'allowedLayers', 'updatedAt'])
+        && hasOnlyAllowedFields(['uid', 'email', 'displayName', 'role', 'allowedLayers', 'updatedAt'])
+        && d.uid is string && d.uid.size() >= 1 && d.uid.size() <= 128
+        && isValidEmail(d.email)
+        && isNonBlankString(d.displayName, 80)
+        && d.role is string && d.role in ['OWNER', 'ADMIN', 'PLAYER']
+        && d.allowedLayers is list && d.allowedLayers.size() <= 100
+        && d.updatedAt == request.time;
+    }
+
+    match /user_roles/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow create: if (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && hasVerifiedEmail()
+            && request.resource.data.role == 'PLAYER'
+            && request.resource.data.allowedLayers.size() == 0
+            && request.resource.data.email.lower() == request.auth.token.get('email', '').lower()
+          )
+        )
+        && request.resource.data.uid == userId
+        && isValidUserRole(request.resource.data);
+      allow update: if isAdmin()
+        && areImmutableFieldsUnchanged(['uid', 'email'])
+        && isValidUserRole(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    function isValidGisLayer(d) {
+      return hasRequiredFields([
+          'id', 'originalFilename', 'name', 'category', 'group', 'region',
+          'format', 'crs', 'visible', 'opacity', 'color', 'priority',
+          'locked', 'enabled', 'version', 'featureCount', 'checksum', 'bboxJson',
+          'allowedAdmins', 'featuresJson', 'versionsJson', 'ownerUid', 'updatedByUid', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'id', 'originalFilename', 'name', 'category', 'group', 'region',
+          'format', 'crs', 'visible', 'opacity', 'color', 'priority',
+          'locked', 'enabled', 'version', 'featureCount', 'checksum', 'bboxJson',
+          'allowedAdmins', 'featuresJson', 'versionsJson', 'ownerUid', 'updatedByUid', 'updatedAt'
+        ])
+        && isSafeId(d.id)
+        && d.originalFilename is string && d.originalFilename.size() >= 1 && d.originalFilename.size() <= 200
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.category is string && d.category.size() >= 1 && d.category.size() <= 40
+        && d.group is string && d.group.size() >= 1 && d.group.size() <= 60
+        && d.region is string && d.region.size() >= 1 && d.region.size() <= 80
+        && d.format is string && d.format.size() >= 1 && d.format.size() <= 32
+        && d.crs is string && d.crs.size() >= 1 && d.crs.size() <= 40
+        && d.visible is bool
+        && d.opacity is number && d.opacity >= 0.05 && d.opacity <= 1.0
+        && d.color is string && d.color.size() >= 4 && d.color.size() <= 16
+        && d.priority is int && d.priority >= 1 && d.priority <= 500
+        && d.locked is bool
+        && d.enabled is bool
+        && d.version is int && d.version >= 1 && d.version <= 1000
+        && d.featureCount is int && d.featureCount >= 0 && d.featureCount <= 100000
+        && d.checksum is string && d.checksum.size() <= 128
+        && d.bboxJson is string && d.bboxJson.size() <= 500
+        && d.allowedAdmins is list && d.allowedAdmins.size() <= 50
+        && d.featuresJson is string && d.featuresJson.size() <= 450000
+        && d.versionsJson is string && d.versionsJson.size() <= 50000
+        && d.ownerUid is string && d.ownerUid.size() >= 1 && d.ownerUid.size() <= 128
+        && d.updatedByUid == request.auth.uid
+        && d.updatedAt == request.time;
+    }
+
+    match /gis_layers/{layerId} {
+      allow get, list: if (isAdmin() || isAuthenticated()) && (request.query.limit == null || request.query.limit <= 50);
+      allow create: if isAdmin()
+        && request.resource.data.id == layerId
+        && request.resource.data.ownerUid == request.auth.uid
+        && isValidGisLayer(request.resource.data);
+      allow update: if (
+          isAdmin()
+          || (
+            isAssignedAdmin()
+            && resource.data.locked == false
+            && request.auth.uid in resource.data.allowedAdmins
+          )
+        )
+        && areImmutableFieldsUnchanged(['id', 'ownerUid', 'originalFilename'])
+        && isValidGisLayer(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    function isValidSystemSetting(d) {
+      return hasRequiredFields(['activeRegion', 'defaultCrs', 'allowPublicGISOverlay', 'ownerUid', 'updatedAt'])
+        && hasOnlyAllowedFields(['activeRegion', 'defaultCrs', 'allowPublicGISOverlay', 'ownerUid', 'updatedAt'])
+        && isNonBlankString(d.activeRegion, 80)
+        && isNonBlankString(d.defaultCrs, 40)
+        && d.allowPublicGISOverlay is bool
+        && d.ownerUid == request.auth.uid
+        && d.updatedAt == request.time;
+    }
+
+    match /system_settings/{settingId} {
+      allow get: if isAuthenticated();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && isValidSystemSetting(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    function isValidAuditLog(d) {
+      return hasRequiredFields(['id', 'actorUid', 'actorEmail', 'actorRole', 'action', 'target', 'details', 'createdAt'])
+        && hasOnlyAllowedFields(['id', 'actorUid', 'actorEmail', 'actorRole', 'action', 'target', 'details', 'createdAt'])
+        && isSafeId(d.id)
+        && d.actorUid is string && d.actorUid.size() >= 1 && d.actorUid.size() <= 128
+        && isValidEmail(d.actorEmail)
+        && d.actorRole is string && d.actorRole in ['OWNER', 'ADMIN', 'PLAYER']
+        && isNonBlankString(d.action, 64)
+        && isNonBlankString(d.target, 120)
+        && d.details is string && d.details.size() <= 400
+        && d.createdAt == request.time;
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin() && (request.query.limit == null || request.query.limit <= 50);
+      allow create: if (isAdmin() || isAssignedAdmin())
+        && request.resource.data.id == logId
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && isValidAuditLog(request.resource.data);
+      allow update, delete: if false;
     }
 
     match /{document=**} {
