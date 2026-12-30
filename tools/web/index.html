@@ -237,6 +237,109 @@
       border: 1px solid var(--border); border-radius: 12px; padding: 12px;
       box-shadow: 0 16px 40px rgba(0,0,0,0.55);
     }
+
+    /* Circular Gameplay Control System */
+    html, body { overscroll-behavior: none; user-select: none; -webkit-user-select: none; }
+    #d3d-gameplay-hud {
+      position: fixed; inset: 0; z-index: 22; pointer-events: none;
+      --hud-bg: rgba(12, 18, 28, 0.72);
+      --hud-border: rgba(232, 196, 104, 0.72);
+      --hud-text: #f8fafc;
+      --hud-accent: #e8c468;
+      --hud-opacity: 0.88;
+    }
+    .round-hud-btn {
+      position: fixed; pointer-events: auto; touch-action: none;
+      border-radius: 50%; background: var(--hud-bg); color: var(--hud-text);
+      border: 1.5px solid var(--hud-border); opacity: var(--hud-opacity);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; letter-spacing: 0.04em; cursor: pointer;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+      transition: transform 0.1s ease, box-shadow 0.15s ease;
+    }
+    .round-hud-btn.pressed { transform: scale(0.92); box-shadow: 0 0 18px var(--hud-accent); }
+    .round-hud-btn.customizing, .hud-joystick.customizing {
+      outline: 2px dashed #38bdf8; outline-offset: 3px; cursor: grab;
+    }
+    .round-hud-btn.selected-ctrl, .hud-joystick.selected-ctrl {
+      outline: 2.5px solid #facc15; box-shadow: 0 0 22px rgba(250, 204, 21, 0.65);
+    }
+
+    .hud-joystick {
+      position: fixed; pointer-events: auto; touch-action: none;
+      border-radius: 50%; background: var(--hud-bg); opacity: var(--hud-opacity);
+      border: 2px solid var(--hud-border);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.5), 0 10px 26px rgba(0, 0, 0, 0.45);
+    }
+    .hud-joystick-knob {
+      width: 42%; height: 42%; border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, var(--hud-accent), rgba(160, 118, 36, 0.92));
+      border: 1.5px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+    }
+
+    .hud-status-pill {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(10, 16, 24, 0.72); border: 1px solid var(--border);
+      border-radius: 999px; padding: 5px 14px; font-size: 11px; font-weight: 600;
+      letter-spacing: 0.1em; color: var(--gold); backdrop-filter: blur(10px);
+    }
+    .hud-toast {
+      position: fixed; top: 54px; left: 50%; transform: translateX(-50%);
+      background: rgba(12, 18, 28, 0.9); border: 1px solid var(--gold);
+      border-radius: 999px; padding: 6px 16px; font-size: 12px; color: #fff;
+      opacity: 0; transition: opacity 0.25s ease; pointer-events: none;
+    }
+    .hud-toast.show { opacity: 1; }
+
+    #d3d-nav-map {
+      position: fixed; top: 86px; left: 20px; z-index: 26; pointer-events: auto;
+      display: none; flex-direction: column; overflow: hidden; resize: both;
+      background: rgba(9, 14, 22, 0.92); backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+    }
+    #d3d-nav-map.open { display: flex; }
+    .nav-map-head {
+      padding: 8px 10px; display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1); font-size: 11px; font-weight: 600;
+    }
+    #d3d-map-canvas { width: 100%; display: block; cursor: crosshair; }
+    .nav-map-foot { padding: 5px 10px; font-size: 10px; color: var(--muted); }
+
+    #d3d-upper-menu {
+      position: fixed; top: 86px; right: 20px; z-index: 28; pointer-events: auto;
+      width: min(330px, calc(100vw - 28px)); max-height: calc(100vh - 110px);
+      display: none; flex-direction: column;
+      background: rgba(9, 14, 22, 0.94); backdrop-filter: blur(16px);
+      border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+    #d3d-upper-menu.open { display: flex; }
+    .menu-scroll { padding: 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .menu-sec { border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding-bottom: 10px; }
+    .menu-sec:last-child { border-bottom: none; padding-bottom: 0; }
+    .menu-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+    .menu-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .m-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+    .hud-cust-bar {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 32;
+      pointer-events: auto; display: none; gap: 10px; align-items: center; flex-wrap: wrap;
+      background: rgba(9, 14, 22, 0.92); border: 1px solid var(--gold);
+      border-radius: 999px; padding: 8px 16px; box-shadow: 0 12px 34px rgba(0,0,0,0.6);
+    }
+    .hud-cust-bar.open { display: flex; }
+    .hud-build-bar {
+      position: fixed; top: 50px; left: 50%; transform: translateX(-50%); z-index: 26;
+      pointer-events: auto; gap: 8px; align-items: center; flex-wrap: wrap;
+      background: rgba(9, 14, 22, 0.9); border: 1px solid var(--gold);
+      border-radius: 999px; padding: 6px 14px;
+    }
   </style>
   <script type="importmap">
     {
@@ -353,6 +456,8 @@
     import { wgs84ToLocal } from './js/gis-parsers.js';
     import { AuthManager } from './js/auth-manager.js';
     import { initAuthAndDashboards } from './js/dashboards.js';
+    import { GameplayWorld } from './js/gameplay-world.js';
+    import { CircularControlSystem } from './js/circular-controls.js';
 
     const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
     const saved = JSON.parse(localStorage.getItem('d3d_home_prefs') || '{}');
@@ -682,13 +787,25 @@
         parallaxY = (e.clientY / window.innerHeight - 0.5) * 2.0;
       }
       if (isDragging) {
-        yawOffset -= (e.clientX - lastX) * 0.0045;
-        pitchOffset = Math.max(-0.22, Math.min(0.45, pitchOffset + (e.clientY - lastY) * 0.0035));
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        if (typeof gameplayWorld !== 'undefined' && gameplayWorld.active) {
+          gameplayWorld.camYaw -= dx * 0.0055 * gameplayWorld.cameraSettings.sensitivity;
+          const inv = gameplayWorld.cameraSettings.invertY ? -1 : 1;
+          gameplayWorld.camPitch = Math.max(-0.35, Math.min(1.05, gameplayWorld.camPitch + dy * 0.004 * inv * gameplayWorld.cameraSettings.sensitivity));
+        } else {
+          yawOffset -= dx * 0.0045;
+          pitchOffset = Math.max(-0.22, Math.min(0.45, pitchOffset + dy * 0.0035));
+        }
         lastX = e.clientX; lastY = e.clientY;
       }
     });
     canvas.addEventListener('wheel', (e) => {
-      zoomDist = Math.max(32, Math.min(115, zoomDist + e.deltaY * 0.04));
+      if (typeof gameplayWorld !== 'undefined' && gameplayWorld.active) {
+        gameplayWorld.camDist = Math.max(4, Math.min(36, gameplayWorld.camDist + e.deltaY * 0.02));
+      } else {
+        zoomDist = Math.max(32, Math.min(115, zoomDist + e.deltaY * 0.04));
+      }
     }, { passive: true });
     canvas.addEventListener('touchstart', (e) => {
       if (e.touches.length === 2) {
@@ -717,15 +834,19 @@
       if (isEntering) return;
       isEntering = true;
       document.getElementById('hero-ui').classList.add('entering');
-      const curtain = document.getElementById('transition-curtain');
-      setTimeout(() => curtain.classList.add('active'), 320);
+      document.querySelector('.top-bar').style.display = 'none';
+      document.getElementById('settings-panel').classList.remove('open');
+      document.querySelector('.vignette').style.opacity = '0.25';
       setTimeout(() => {
-        const q = effectiveQuality();
-        window.location.href = `./explore.html?autostart=1&char=${encodeURIComponent(prefs.char)}&gfx=${encodeURIComponent(q)}&atmo=${encodeURIComponent(prefs.atmo)}`;
-      }, 1150);
+        document.getElementById('hero-ui').style.display = 'none';
+        gameplayWorld.atmo.timeOfDay = prefs.atmo === 'sunrise' ? 'sunrise' : 'day';
+        gameplayWorld.atmo.weather = prefs.atmo === 'mist' ? 'mist' : 'clear';
+        gameplayWorld.enterExploration(prefs.char);
+        hudControls.show();
+      }, 650);
     }
 
-    // Smooth Transition into the actual Godot 4 3D Exploration World
+    // Smooth Transition into the playable Three.js Exploration World
     document.getElementById('enter-btn').addEventListener('click', startExploreTransition);
 
     // Multi-Layer GIS & Authentication Integration
@@ -773,17 +894,57 @@
       onEnterExplore: startExploreTransition,
     });
 
-    // Click-to-inspect 3D GIS buildings/landmarks
+    const gameplayWorld = new GameplayWorld(
+      THREE,
+      scene,
+      camera,
+      (x, z) => gisRenderer.getCombinedTerrainHeight(x, z),
+      { skyMat, sunLight, hemiLight, scene },
+      gisRenderer
+    );
+    const hudControls = new CircularControlSystem({
+      world: gameplayWorld,
+      authManager,
+      layerManager,
+      onOpenDashboard: () => document.getElementById('dashboard-drawer').classList.add('open'),
+      onOpenAuth: () => document.getElementById('auth-modal').classList.add('open'),
+      onOpenGodot: () => {
+        const q = effectiveQuality();
+        window.location.href = `./explore.html?autostart=1&char=${encodeURIComponent(prefs.char)}&gfx=${encodeURIComponent(q)}&atmo=${encodeURIComponent(prefs.atmo)}`;
+      },
+    });
+
+    // Click-to-inspect 3D GIS buildings/landmarks OR place structure in Admin Build Mode
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let downPos = { x: 0, y: 0 };
     canvas.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
-    canvas.addEventListener('pointerup', (e) => {
+    canvas.addEventListener('pointerup', async (e) => {
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
-      if (!gisRenderer.interactiveMeshes.length) return;
       pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
       pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
+
+      if (gameplayWorld.active && gameplayWorld.mode === 'build') {
+        const tHits = raycaster.intersectObject(terrainMesh, false);
+        if (tHits.length > 0) {
+          const placed = gameplayWorld.placeBuildStructureAt(tHits[0].point);
+          if (placed) {
+            await authManager.saveBuildingOverride({
+              name: `Darjeeling Structure (${placed.floors}F)`,
+              category: 'commercial',
+              floors: placed.floors,
+              roof_style: gameplayWorld.buildConfig.roofStyle,
+              x: placed.x * 10,
+              y: 0,
+              z: placed.z * 10,
+            }).catch(() => {});
+          }
+          return;
+        }
+      }
+
+      if (!gisRenderer.interactiveMeshes.length) return;
       const hits = raycaster.intersectObjects(gisRenderer.interactiveMeshes, false);
       if (hits.length > 0) showFeatureInspector(hits[0].object);
     });
@@ -812,22 +973,26 @@
       }
       treeInst.instanceMatrix.needsUpdate = true;
 
-      // Smooth cinematic orbit + parallax + dive-in on Enter
-      if (isEntering) {
-        enterProgress = Math.min(1, enterProgress + dt * 1.1);
-        zoomDist = THREE.MathUtils.lerp(zoomDist, 14, dt * 3.0);
-      }
-      const autoYaw = Math.sin(t * 0.08) * 0.34;
-      const pX = prefs.parallax === 'on' ? parallaxX * 0.09 : 0;
-      const pY = prefs.parallax === 'on' ? parallaxY * 0.05 : 0;
-      const totalYaw = autoYaw + yawOffset + pX;
-      const totalPitch = 0.24 + pitchOffset + pY;
+      if (gameplayWorld.active) {
+        gameplayWorld.update(dt, hudControls.sampleInput());
+      } else {
+        // Smooth cinematic orbit + parallax + dive-in on Enter
+        if (isEntering) {
+          enterProgress = Math.min(1, enterProgress + dt * 1.1);
+          zoomDist = THREE.MathUtils.lerp(zoomDist, 14, dt * 3.0);
+        }
+        const autoYaw = Math.sin(t * 0.08) * 0.34;
+        const pX = prefs.parallax === 'on' ? parallaxX * 0.09 : 0;
+        const pY = prefs.parallax === 'on' ? parallaxY * 0.05 : 0;
+        const totalYaw = autoYaw + yawOffset + pX;
+        const totalPitch = 0.24 + pitchOffset + pY;
 
-      const camX = camFocusOffset.x + Math.sin(totalYaw) * zoomDist;
-      const camZ = camFocusOffset.z + 18 + Math.cos(totalYaw) * zoomDist;
-      const camY = 18 + Math.sin(totalPitch) * 26 - enterProgress * 6;
-      camera.position.set(camX, camY, camZ);
-      camera.lookAt(lookTarget.x, lookTarget.y - enterProgress * 3, lookTarget.z);
+        const camX = camFocusOffset.x + Math.sin(totalYaw) * zoomDist;
+        const camZ = camFocusOffset.z + 18 + Math.cos(totalYaw) * zoomDist;
+        const camY = 18 + Math.sin(totalPitch) * 26 - enterProgress * 6;
+        camera.position.set(camX, camY, camZ);
+        camera.lookAt(lookTarget.x, lookTarget.y - enterProgress * 3, lookTarget.z);
+      }
 
       renderer.render(scene, camera);
     }
