@@ -14,49 +14,10 @@ var _char_btns: Array[Button] = []
 func _ready() -> void:
 	theme = UiTheme.make()
 	GameConfig.apply_ui_scale(true)
-	if _try_web_autostart():
-		return
 	_build_ui()
 	UiTheme.let_drag(self)
 	resized.connect(_on_resized)
 	_on_resized()
-
-
-func _try_web_autostart() -> bool:
-	if not OS.has_feature("web"):
-		return false
-	var search := str(JavaScriptBridge.eval("window.location.search || ''"))
-	if search.is_empty():
-		return false
-	var params := {}
-	for part in search.trim_prefix("?").split("&", false):
-		var kv := part.split("=", true, 1)
-		if kv.size() == 2:
-			params[kv[0].uri_decode()] = kv[1].uri_decode()
-	if str(params.get("autostart", "")) != "1":
-		return false
-	var char_id := int(params.get("char", "1"))
-	if char_id >= 1 and char_id <= 4:
-		_start_char = char_id
-	match str(params.get("gfx", "medium")).to_lower():
-		"low":
-			GameConfig.graphics_preset = GameConfig.GraphicsPreset.LOW
-		"high":
-			GameConfig.graphics_preset = GameConfig.GraphicsPreset.HIGH
-		_:
-			GameConfig.graphics_preset = GameConfig.GraphicsPreset.MEDIUM
-	match str(params.get("atmo", "sunrise")).to_lower():
-		"mist":
-			GameConfig.time_preset = GameConfig.TimePreset.DAY
-			GameConfig.weather_preset = GameConfig.WeatherPreset.MISTY_FOG
-		"clear":
-			GameConfig.time_preset = GameConfig.TimePreset.DAY
-			GameConfig.weather_preset = GameConfig.WeatherPreset.CLEAR
-		_:
-			GameConfig.time_preset = GameConfig.TimePreset.SUNRISE
-			GameConfig.weather_preset = GameConfig.WeatherPreset.CLEAR
-	call_deferred("_launch_darjeeling", false, false)
-	return true
 
 
 func _on_resized() -> void:
