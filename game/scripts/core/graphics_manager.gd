@@ -290,6 +290,7 @@ func detect_hardware_tier() -> GameConfig.GraphicsPreset:
 func apply_preset(preset: GameConfig.GraphicsPreset, sun: DirectionalLight3D = null, cam: Camera3D = null, env: Environment = null) -> void:
 	GameConfig.graphics_preset = clampi(int(preset), 0, 4) as GameConfig.GraphicsPreset
 	var spec := get_effective_spec()
+	GameConfig.traffic_density = int(spec["traffic"])
 	GameConfig.crowd_count = int(spec["crowd"])
 	if on_android or int(spec["fps"]) < 60:
 		Engine.max_fps = int(spec["fps"])

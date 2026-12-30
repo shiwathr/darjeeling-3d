@@ -29,7 +29,7 @@ var prompt: String = ""
 ## Says why nobody can go in right now, or "" when they can. "-" means there is no door button at all.
 var refusal: Callable = func() -> String: return ""
 
-var _avatar: ExplorerController
+var _avatar: AvatarController
 var _rooms: RoomBuilder
 var _spot: Dictionary = {}
 var _asked: String = ""
@@ -37,7 +37,7 @@ var _meal_sec: float = 0.0
 var _busy: bool = false
 
 
-func setup(avatar: ExplorerController) -> void:
+func setup(avatar: AvatarController) -> void:
 	_avatar = avatar
 	for place in WorldDatabase.doors:
 		add_child(_build_door(place))
@@ -64,7 +64,7 @@ func _physics_process(_delta: float) -> void:
 	if _avatar == null or _busy or _asked != "":
 		return
 	_spot = {}
-	if not _avatar.visible or _avatar.is_free_cam:
+	if not _avatar.visible or _avatar.kind != AvatarController.Kind.MAN:
 		_set_prompt("")
 		return
 	if is_inside():

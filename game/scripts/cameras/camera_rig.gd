@@ -167,7 +167,7 @@ func _pivot_of(is_car: bool) -> Vector3:
 
 
 func _is_person() -> bool:
-	return target is ExplorerController and not (target as ExplorerController).is_free_cam
+	return target is AvatarController and (target as AvatarController).kind == AvatarController.Kind.MAN
 
 
 func _foot_distance() -> float:

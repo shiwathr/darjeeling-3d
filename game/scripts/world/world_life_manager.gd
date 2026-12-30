@@ -86,7 +86,7 @@ func _process(delta: float) -> void:
 	var player_speed := player_vel.length() if player_vel.length() < 60.0 else 0.0
 	var night_slow := 0.5 if GameConfig.time_preset == GameConfig.TimePreset.NIGHT else 1.0
 
-	# Move walking Darjeeling townfolk
+	# Move walking Darjeeling townfolk (with road-surface snap & anti-overlap separation)
 	for i in range(_people.size() - 1, -1, -1):
 		var p := _people[i]
 		var n: Node3D = p["node"]
@@ -98,28 +98,40 @@ func _process(delta: float) -> void:
 			continue
 		var away := n.global_position - ppos
 		if away.length() < 5.0 and player_speed > 2.5:
-			# Jump clear of a car or a running player
 			var side := player_vel.cross(Vector3.UP).normalized()
 			n.position += side * signf(side.dot(away) + 0.001) * delta * 5.0
-			continue
-		if away.length() < 2.2:
-			continue  # Wait courteously for the player
-		var path: PackedVector3Array = p["path"]
-		var to := path[p["path_i"]] - n.global_position
-		if to.length() < 0.6:
-			p["path_i"] += 1
-			if p["path_i"] >= path.size():
-				_pick_next_node(p)
-		else:
-			var dir := to.normalized()
-			n.position += dir * spd * delta
-			n.rotation.y = atan2(dir.x, dir.z)
+		elif away.length() >= 2.2:
+			var path: PackedVector3Array = p["path"]
+			var to := path[p["path_i"]] - n.global_position
+			if to.length() < 0.6:
+				p["path_i"] += 1
+				if p["path_i"] >= path.size():
+					_pick_next_node(p)
+			else:
+				var dir := to.normalized()
+				n.position += dir * spd * delta
+				n.rotation.y = atan2(dir.x, dir.z)
+
+		# Prevent pedestrians from overlapping or stacking
+		for j in range(_people.size()):
+			if i == j:
+				continue
+			var other_n: Node3D = _people[j]["node"]
+			var sep := n.position - other_n.position
+			sep.y = 0.0
+			var sd := sep.length()
+			if sd > 0.001 and sd < 1.15:
+				n.position += (sep / sd) * (1.15 - sd) * 0.5
+
+		# Keep pedestrian strictly on road/ground surface (never under roads)
+		var surf_y := WorldDatabase.get_surface_height(n.position.x, n.position.z)
+		n.position.y = lerpf(n.position.y, surf_y + 0.04, clampf(delta * 14.0, 0.0, 1.0))
 
 		if n.global_position.distance_to(ppos) > 280.0:
 			n.queue_free()
 			_people.remove_at(i)
 
-	# Move wandering dogs & cats with unified AI (traffic avoidance + dog/cat interaction)
+	# Move wildlife: different dog breeds, cats, deer, foxes, and forest wild boars
 	for i in range(_critters.size() - 1, -1, -1):
 		var c := _critters[i]
 		var n: Node3D = c["node"]
@@ -129,22 +141,50 @@ func _process(delta: float) -> void:
 			_critters.remove_at(i)
 			continue
 
-		var is_dog := bool(c.get("is_dog", true))
+		var species := String(c.get("species", "dog"))
 		var spd := float(c["speed"])
 		var goal: Vector3 = c["to"]
-		var to := goal - cpos
-		to.y = 0.0
-		var d := to.length()
-		if d < 1.8:
-			_pick_next_node(c)
+		var away := cpos - ppos
+		if away.length() < 8.0 and (player_speed > 2.5 or species in ["deer", "fox"]):
+			var evade := Vector3(away.x, 0.0, away.z).normalized()
+			n.position += evade * spd * 1.65 * delta
+			n.rotation.y = atan2(evade.x, evade.z)
 		else:
-			var dir := to / d
-			n.position += dir * spd * delta
-			n.rotation.y = atan2(dir.x, dir.z)
+			var to := goal - cpos
+			to.y = 0.0
+			var d := to.length()
+			if d < 1.8:
+				if species in ["deer", "fox", "boar"]:
+					var ang := randf() * TAU
+					var step_r := randf_range(12.0, 26.0)
+					c["to"] = cpos + Vector3(cos(ang) * step_r, 0.0, sin(ang) * step_r)
+				else:
+					_pick_next_node(c)
+			else:
+				var dir := to / d
+				n.position += dir * spd * delta
+				n.rotation.y = atan2(dir.x, dir.z)
 
-		if (Engine.get_process_frames() + i) % 8 == 0:
-			c["y"] = WorldDatabase.get_surface_height(n.position.x, n.position.z)
-		n.position.y = lerpf(n.position.y, float(c.get("y", n.position.y)), clampf(delta * 8.0, 0.0, 1.0))
+		# Prevent animal overlap
+		for j in range(_critters.size()):
+			if i == j:
+				continue
+			var oc: Node3D = _critters[j]["node"]
+			var sep := n.position - oc.position
+			sep.y = 0.0
+			var sd := sep.length()
+			if sd > 0.001 and sd < 1.2:
+				n.position += (sep / sd) * (1.2 - sd) * 0.5
+
+		# Animate legs/tail if present
+		var leg_swing := sin(_anim_t * (spd * 2.8) + float(c.get("phase", 0.0))) * 0.45
+		for li in range(4):
+			var leg := n.get_node_or_null("Leg%d" % li) as Node3D
+			if leg != null:
+				leg.rotation.x = leg_swing if (li % 2 == 0) else -leg_swing
+
+		c["y"] = WorldDatabase.get_surface_height(n.position.x, n.position.z)
+		n.position.y = lerpf(n.position.y, float(c.get("y", n.position.y)), clampf(delta * 12.0, 0.0, 1.0))
 
 	# Circle ambient Himalayan eagles soaring above the valleys
 	for eg in _eagles:
@@ -175,7 +215,7 @@ func _maintain_population() -> void:
 	var target_people := GameConfig.crowd_count if GameConfig.time_preset != GameConfig.TimePreset.NIGHT else int(GameConfig.crowd_count * 0.45)
 	if _people.size() < target_people:
 		_try_spawn_walker(nodes, main_ids, false)
-	if _critters.size() < 8:
+	if _critters.size() < 14:
 		_try_spawn_walker(nodes, main_ids, true)
 
 
@@ -196,17 +236,48 @@ func _try_spawn_walker(nodes: Dictionary, main_ids: Array, is_critter: bool) -> 
 		var edge: Dictionary = nbs.pick_random()
 		var next_id := String(edge["to"])
 		var to_pos := RoutePlanner.get_node_pos(next_id)
-		var is_dog := randf() < 0.65
-		var mesh_n := _make_critter_mesh(is_dog) if is_critter else _make_person_mesh()
+		var species := "person"
+		var breed := ""
+		if is_critter:
+			var roll := randf()
+			if roll < 0.40:
+				species = "dog"
+				breed = ["bhutia", "sheepdog", "pariah", "terrier"].pick_random()
+			elif roll < 0.58:
+				species = "cat"
+			elif roll < 0.74:
+				species = "deer"
+			elif roll < 0.88:
+				species = "fox"
+			else:
+				species = "boar"
+			# Deer, foxes, and wild boars inhabit hillside/forest areas off the main road
+			if species in ["deer", "fox", "boar"]:
+				var off_ang := randf() * TAU
+				var off_r := randf_range(18.0, 40.0)
+				pos += Vector3(cos(off_ang) * off_r, 0.0, sin(off_ang) * off_r)
+				pos.y = WorldDatabase.get_ground_height(pos.x, pos.z) + 0.1
+				to_pos = pos + Vector3(cos(off_ang + 1.1) * 18.0, 0.0, sin(off_ang + 1.1) * 18.0)
+
+		var mesh_n := _make_wildlife_mesh(species, breed) if is_critter else _make_person_mesh()
 		mesh_n.position = pos
 		add_child(mesh_n)
+		var spd := randf_range(1.2, 2.1)
+		match species:
+			"dog": spd = randf_range(2.2, 3.8)
+			"cat": spd = randf_range(1.8, 2.9)
+			"deer": spd = randf_range(2.6, 4.4)
+			"fox": spd = randf_range(2.5, 4.0)
+			"boar": spd = randf_range(1.8, 3.0)
 		var rec := {
 			"node": mesh_n,
 			"prev_id": nid,
 			"curr_id": next_id,
 			"to": to_pos,
-			"is_dog": is_dog,
-			"speed": (randf_range(2.2, 3.6) if is_dog else randf_range(1.6, 2.8)) if is_critter else randf_range(1.2, 2.1),
+			"species": species,
+			"breed": breed,
+			"is_dog": species == "dog",
+			"speed": spd,
 			"phase": randf() * TAU,
 		}
 		if is_critter:
@@ -215,6 +286,7 @@ func _try_spawn_walker(nodes: Dictionary, main_ids: Array, is_critter: bool) -> 
 			rec["side"] = [-1.0, 1.0].pick_random()
 			_set_walk(rec, edge)
 			mesh_n.position = rec["path"][0]
+			mesh_n.position.y = WorldDatabase.get_surface_height(mesh_n.position.x, mesh_n.position.z) + 0.04
 			_people.append(rec)
 		break
 
@@ -290,18 +362,108 @@ func _make_person_mesh() -> Node3D:
 	return root
 
 
-func _make_critter_mesh(is_dog: bool) -> Node3D:
+func _make_wildlife_mesh(species: String, breed: String = "") -> Node3D:
 	var root := Node3D.new()
-	var coat: Color = COATS[randi() % COATS.size()]
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.28, 0.36, 0.56) if is_dog else Vector3(0.18, 0.24, 0.38)
+	var coat := Color(0.58, 0.40, 0.24)
+	var body_size := Vector3(0.26, 0.26, 0.56)
+	var leg_h := 0.28
+	match species:
+		"dog":
+			match breed:
+				"bhutia":
+					coat = Color(0.16, 0.14, 0.13)
+					body_size = Vector3(0.30, 0.30, 0.66)
+					leg_h = 0.34
+				"sheepdog":
+					coat = Color(0.76, 0.72, 0.64)
+					body_size = Vector3(0.34, 0.34, 0.70)
+					leg_h = 0.36
+				"pariah":
+					coat = Color(0.78, 0.54, 0.28)
+					body_size = Vector3(0.25, 0.26, 0.56)
+					leg_h = 0.30
+				_:
+					coat = Color(0.48, 0.32, 0.19)
+					body_size = Vector3(0.22, 0.22, 0.48)
+					leg_h = 0.24
+		"cat":
+			coat = [Color(0.82, 0.50, 0.22), Color(0.24, 0.24, 0.26), Color(0.90, 0.88, 0.84)].pick_random()
+			body_size = Vector3(0.16, 0.17, 0.38)
+			leg_h = 0.18
+		"deer":
+			coat = Color(0.64, 0.42, 0.22)
+			body_size = Vector3(0.32, 0.38, 0.88)
+			leg_h = 0.56
+		"fox":
+			coat = Color(0.80, 0.34, 0.14)
+			body_size = Vector3(0.22, 0.24, 0.54)
+			leg_h = 0.26
+		"boar":
+			coat = Color(0.24, 0.20, 0.18)
+			body_size = Vector3(0.42, 0.38, 0.78)
+			leg_h = 0.26
+
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = coat
+	mat.roughness = 0.85
+
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = body_size
 	bm.material = mat
-	mi.mesh = bm
-	mi.position = Vector3(0.0, bm.size.y * 0.5, 0.0)
-	root.add_child(mi)
+	body.mesh = bm
+	body.position = Vector3(0.0, leg_h + body_size.y * 0.45, 0.0)
+	root.add_child(body)
+
+	# Head
+	var head := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(body_size.x * 0.68, body_size.y * 0.68, body_size.z * 0.34)
+	hm.material = mat
+	head.mesh = hm
+	head.position = Vector3(0.0, body.position.y + body_size.y * 0.45, body_size.z * 0.54)
+	root.add_child(head)
+
+	# Antlers for deer / tusks for wild boar / bushy tail for fox
+	if species == "deer":
+		var ant_mat := StandardMaterial3D.new()
+		ant_mat.albedo_color = Color(0.86, 0.82, 0.72)
+		for sx in [-1.0, 1.0]:
+			var ant := MeshInstance3D.new()
+			var am := BoxMesh.new()
+			am.size = Vector3(0.04, 0.28, 0.04)
+			am.material = ant_mat
+			ant.mesh = am
+			ant.position = head.position + Vector3(sx * 0.08, 0.22, -0.02)
+			ant.rotation.z = -sx * 0.25
+			root.add_child(ant)
+	elif species == "boar":
+		var tusk_mat := StandardMaterial3D.new()
+		tusk_mat.albedo_color = Color(0.92, 0.90, 0.82)
+		for sx in [-1.0, 1.0]:
+			var tusk := MeshInstance3D.new()
+			var tm := BoxMesh.new()
+			tm.size = Vector3(0.03, 0.09, 0.03)
+			tm.material = tusk_mat
+			tusk.mesh = tm
+			tusk.position = head.position + Vector3(sx * 0.09, -0.04, 0.14)
+			tusk.rotation.x = 0.45
+			root.add_child(tusk)
+
+	# 4 animated legs
+	var lx := body_size.x * 0.36
+	var lz := body_size.z * 0.34
+	var offsets := [Vector3(-lx, leg_h * 0.5, lz), Vector3(lx, leg_h * 0.5, lz), Vector3(-lx, leg_h * 0.5, -lz), Vector3(lx, leg_h * 0.5, -lz)]
+	for li in range(4):
+		var leg := MeshInstance3D.new()
+		leg.name = "Leg%d" % li
+		var lm := BoxMesh.new()
+		lm.size = Vector3(0.07, leg_h, 0.07)
+		lm.material = mat
+		leg.mesh = lm
+		leg.position = offsets[li]
+		root.add_child(leg)
+
 	return root
 
 

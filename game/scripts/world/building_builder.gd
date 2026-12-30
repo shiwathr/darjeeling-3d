@@ -194,10 +194,31 @@ static func build_chunk_buildings(chunk_data: Dictionary, mats: MaterialLibrary,
 					_add_oriented_box(sign_tools[s_idx], Vector3(mid2.x, base_y + 2.98, mid2.y) + n3 * 0.14, d3, Vector3.UP, n3, Vector3(sw * 0.86, 0.42, 0.08), Color.WHITE)
 					sign_used[s_idx] = true
 				elif is_front:
-					# Timber front door with lintel frame
-					var door_c := Vector3(mid2.x, base_y + 1.12, mid2.y) + n3 * 0.06
-					_add_oriented_box(timber_st, door_c, d3, Vector3.UP, n3, Vector3(1.15, 2.24, 0.12), Color(0.78, 0.74, 0.70))
+					# Realistic entrance: stone porch steps, timber door frame & recessed veranda canopy
+					var door_c := Vector3(mid2.x, base_y + 1.15, mid2.y) + n3 * 0.06
+					_add_oriented_box(timber_st, door_c, d3, Vector3.UP, n3, Vector3(1.22, 2.30, 0.14), Color(0.78, 0.74, 0.70))
+					_add_oriented_box(shop_st, Vector3(mid2.x, base_y + 1.65, mid2.y) + n3 * 0.09, d3, Vector3.UP, n3, Vector3(0.72, 0.65, 0.06), Color(0.92, 0.94, 0.98))
+					_add_oriented_box(plinth_st, Vector3(mid2.x, base_y + 0.14, mid2.y) + n3 * 0.42, d3, Vector3.UP, n3, Vector3(1.85, 0.28, 0.76), Color(0.86, 0.86, 0.84))
 					has_timber = true
+					has_shop = true
+					has_plinth = true
+					if arch == ArchType.COLONIAL or arch == ArchType.HIMALAYAN_TIMBER:
+						var vw := clampf(edge_len * 0.52, 2.4, 4.4)
+						# Ground-floor covered veranda deck, posts & corrugated canopy
+						_add_oriented_box(timber_st, Vector3(mid2.x, base_y + 0.18, mid2.y) + n3 * 0.65, d3, Vector3.UP, n3, Vector3(vw, 0.16, 1.25), Color(0.76, 0.72, 0.68))
+						_add_oriented_box(rt, Vector3(mid2.x, base_y + 2.75, mid2.y) + n3 * 0.65, d3, Vector3.UP, n3, Vector3(vw + 0.3, 0.12, 1.35), Color.WHITE, false)
+						for px in [-vw * 0.44, vw * 0.44]:
+							_add_oriented_box(timber_st, Vector3(mid2.x, base_y + 1.45, mid2.y) + d3 * px + n3 * 1.18, d3, Vector3.UP, n3, Vector3(0.14, 2.55, 0.14), Color(0.82, 0.78, 0.74))
+
+				# Framed glazed windows on side/upper facades
+				if edge_len >= 4.0 and not is_front:
+					var win_y := base_y + minf(h - 1.4, 2.2)
+					for wx_off in [-edge_len * 0.22, edge_len * 0.22]:
+						var wc: Vector3 = Vector3(mid2.x, win_y, mid2.y) + d3 * wx_off + n3 * 0.06
+						_add_oriented_box(timber_st, wc, d3, Vector3.UP, n3, Vector3(0.96, 1.22, 0.10), Color(0.80, 0.76, 0.72))
+						_add_oriented_box(shop_st, wc + n3 * 0.04, d3, Vector3.UP, n3, Vector3(0.76, 1.02, 0.05), Color.WHITE)
+					has_timber = true
+					has_shop = true
 
 				# Wooden Upper Balcony on Himalayan houses, multi-story shops & hotels
 				if h >= 6.4 and ((arch == ArchType.HIMALAYAN_TIMBER and (is_front or i == (best_edge + 2) % n)) or (arch == ArchType.SHOPFRONT and is_front) or (arch == ArchType.TERRACED_BLOCK and is_front and b_seed % 2 == 0)):

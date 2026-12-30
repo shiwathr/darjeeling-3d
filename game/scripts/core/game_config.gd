@@ -28,17 +28,28 @@ enum WeatherPreset {
 
 var resume_from_save: bool = false
 var is_phone: bool = false
+var is_tablet: bool = false
+var selected_paint_index: int = 0
+var traffic_enabled: bool = true
+var traffic_density: int = 6
 var graphics_preset: GraphicsPreset = GraphicsPreset.MEDIUM
 var time_preset: TimePreset = TimePreset.DAY
 var weather_preset: WeatherPreset = WeatherPreset.MISTY_FOG
 var show_touch_controls: bool = true
-var simple_controls: bool = true
+var simple_controls: bool = false
 var steering_sensitivity: float = 1.0
 var camera_sensitivity: float = 1.0
 var camera_invert_y: bool = false
 const CAMERA_SPEEDS := {0.6: "Slow", 1.0: "Normal", 1.5: "Fast", 2.2: "Very fast"}
 var master_volume: float = 0.75
 var voiceover_enabled: bool = true
+
+const TAXI_PAINTS := [
+	{"name": "Darjeeling Royal Blue & Cream", "body": Color(0.08, 0.28, 0.62), "roof": Color(0.95, 0.91, 0.78)},
+	{"name": "Classic Hill Yellow & Black", "body": Color(0.91, 0.72, 0.10), "roof": Color(0.11, 0.11, 0.13)},
+	{"name": "Snow Pearl & Slate", "body": Color(0.90, 0.92, 0.94), "roof": Color(0.18, 0.22, 0.27)},
+	{"name": "Tea Garden Green & Cream", "body": Color(0.10, 0.36, 0.24), "roof": Color(0.94, 0.90, 0.78)},
+]
 
 ## Gamepad / Controller runtime state
 var gamepad_connected: bool = false
@@ -88,17 +99,42 @@ func _install_fallback_fonts() -> void:
 func _ready() -> void:
 	_install_fallback_fonts()
 
-	is_phone = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") \
+	var mobile_touch := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") \
 		or (OS.has_feature("web_macos") and DisplayServer.is_touchscreen_available())
-	if is_phone:
+	var win_sz := DisplayServer.window_get_size()
+	var short_side := mini(win_sz.x, win_sz.y)
+	is_tablet = mobile_touch and short_side >= 700
+	is_phone = mobile_touch and not is_tablet
+	if is_phone or is_tablet:
 		show_touch_controls = true
-		graphics_preset = GraphicsPreset.LOW
-		crowd_count = 10
+		graphics_preset = GraphicsPreset.LOW if is_phone else GraphicsPreset.MEDIUM
+		traffic_density = 4 if is_phone else 5
+		crowd_count = 12 if is_phone else 18
 	else:
 		graphics_preset = GraphicsPreset.HIGH
 
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	refresh_controllers()
+
+
+func get_paint_info() -> Dictionary:
+	var idx := clampi(selected_paint_index, 0, TAXI_PAINTS.size() - 1)
+	return TAXI_PAINTS[idx]
+
+
+func is_touch_device() -> bool:
+	return is_phone or is_tablet or show_touch_controls
+
+
+func apply_ui_scale(in_menu: bool) -> void:
+	var win_sz := DisplayServer.window_get_size()
+	var short_side := mini(win_sz.x, win_sz.y)
+	if is_phone or short_side < 640:
+		get_window().content_scale_factor = 1.65
+	elif is_tablet or short_side < 920:
+		get_window().content_scale_factor = 1.35 if in_menu else 1.2
+	else:
+		get_window().content_scale_factor = 1.35 if in_menu else 1.0
 
 
 func refresh_controllers() -> void:
@@ -171,7 +207,3 @@ var _key_hint := RegEx.create_from_string("\\s*\\[(TAB|[A-Z])\\]")
 
 func without_keys(text: String) -> String:
 	return _key_hint.sub(text, "", true) if is_phone else text
-
-
-func apply_ui_scale(in_menu: bool) -> void:
-	get_window().content_scale_factor = 2.0 if is_phone else (1.5 if in_menu else 1.0)

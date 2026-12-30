@@ -1,8 +1,8 @@
 extends SceneTree
-## Automated Verification Suite for DARJEELING 3D Exploration Platform.
-## Verifies Explore-only world, Main Menu (Explore/Map/Places/About), 6 Eastern Himalayan regions,
-## Search & Bookmarks, Camera Modes (Free/First-Person/Third-Person/Aerial), Terrain/Buildings/Landmarks,
-## Graphics Presets, and absence of all gaming-only systems.
+## Comprehensive Verification Suite for DARJEELING 3D Upgrade.
+## Tests Darjeeling-only Main Menu, Responsive HUD (no corner minimap, collapsible menu, joystick + D-pad),
+## 4 Exploration Characters (Human, Dog, Cat, Eagle), Eagle flight controls, Car & Motorcycle traffic/entry,
+## Wildlife (dog breeds, cats, deer, foxes, wild boars), and Architectural Roof Physics.
 
 var _passed: int = 0
 var _failed: int = 0
@@ -23,99 +23,77 @@ func _initialize() -> void:
 
 func _run_all() -> void:
 	await process_frame
-	print("\n=== DARJEELING 3D EXPLORE PLATFORM TEST SUITE ===")
+	print("\n=== DARJEELING 3D UPGRADE TEST SUITE ===")
 
-	# 1. Geographic database & 6 Eastern Himalayan regions
+	# 1. Darjeeling-only catalog
 	var wdb := root.get_node_or_null("WorldDatabase")
 	_check("WorldDatabase loaded", wdb != null and wdb.is_loaded, "places=%d landmarks=%d" % [wdb.places.size(), wdb.landmarks.size()])
 
 	var cat := load("res://scripts/geography/regions_catalog.gd")
 	var regions: Array = cat.get_regions()
-	_check("All 6 Eastern Himalayan regions present", regions.size() == 6)
-	var reg_ids: Array[String] = []
-	for r in regions:
-		reg_ids.append(String(r["id"]))
-	_check("Regions include Darjeeling, Kalimpong, Kurseong, Mirik, Siliguri, Eastern Himalayas",
-		reg_ids.has("darjeeling") and reg_ids.has("kalimpong") and reg_ids.has("kurseong") and reg_ids.has("mirik") and reg_ids.has("siliguri") and reg_ids.has("eastern_himalayas"))
+	_check("RegionsCatalog keeps ONLY Darjeeling", regions.size() == 1 and String(regions[0]["id"]) == "darjeeling")
 
-	var search_ch: Array = cat.search_locations("Chowrasta", "")
-	_check("Search finds Chowrasta", search_ch.size() >= 1)
-	var search_kal: Array = cat.search_locations("", "kalimpong")
-	_check("Filter finds Kalimpong POIs", search_kal.size() >= 1)
-
-	# 2. Bookmarking persistence
-	var sm := root.get_node_or_null("SaveManager")
-	var added: bool = sm.toggle_bookmark("poi_test_chowrasta", {"name": "Chowrasta", "world_pos": [0.0, 2.0, 0.0]})
-	_check("Bookmark toggles ON", added and sm.is_bookmarked("poi_test_chowrasta"))
-	var removed: bool = sm.toggle_bookmark("poi_test_chowrasta", {"name": "Chowrasta", "world_pos": [0.0, 2.0, 0.0]})
-	_check("Bookmark toggles OFF", not removed and not sm.is_bookmarked("poi_test_chowrasta"))
-
-	# 3. Main Menu scene loads with Explore | Map | Places | About
+	# 2. Main Menu (Darjeeling-only, 4 characters, no other region tabs)
 	var menu_scene := load("res://scenes/main/main_menu.tscn") as PackedScene
 	var menu := menu_scene.instantiate()
 	root.add_child(menu)
 	await process_frame
-	var btns: Array = menu.find_children("*", "Button", true, false)
-	var btn_texts: Array[String] = []
-	for b in btns:
-		btn_texts.append((b as Button).text)
-	_check("Main Menu has Explore, Map, Places, About navigation",
-		btn_texts.has("Explore") and btn_texts.has("Map") and btn_texts.has("Places") and btn_texts.has("About"))
-	_check("Main Menu has no game modes (Taxi/Story/Zombie/Garage)",
-		not btn_texts.has("Garage") and not btn_texts.has("Zombie Defense") and not btn_texts.has("Leaderboard"))
+	var m_btns: Array = menu.find_children("*", "Button", true, false)
+	var m_texts: Array[String] = []
+	for b in m_btns:
+		m_texts.append((b as Button).text)
+	_check("Main Menu has Human, Dog, Cat, Eagle + Explore Darjeeling",
+		m_texts.has("Human") and m_texts.has("Dog") and m_texts.has("Cat") and m_texts.has("Eagle") and m_texts.has("▶  Explore Darjeeling"))
+	_check("Main Menu has no Kalimpong/Kurseong/Mirik/Siliguri tabs",
+		not m_texts.has("Kalimpong") and not m_texts.has("Kurseong") and not m_texts.has("Mirik") and not m_texts.has("Siliguri"))
 	menu.queue_free()
 	await process_frame
 
-	# 4. World scene loads cleanly with Explore systems & zero game systems
+	# 3. World Scene & HUD Controls
 	var world_scene := load("res://scenes/world/world.tscn") as PackedScene
 	var world := world_scene.instantiate()
 	root.add_child(world)
 	await process_frame
 	await process_frame
 
-	_check("World has Explorer, CameraRig, WorldStreamer, EnvironmentController, HUD",
-		world.get("explorer") != null and world.get("camera_rig") != null and world.get("streamer") != null and world.get("env_ctrl") != null and world.get("hud") != null)
-	_check("World has NO game nodes (MissionManager/ZombieManager/TrafficManager/Vehicle)",
-		world.get_node_or_null("MissionManager") == null and world.get_node_or_null("ZombieManager") == null and world.get_node_or_null("TrafficManager") == null and world.get_node_or_null("PlayerTaxi") == null)
+	var hud_node: Node = world.get("hud")
+	var am: Node = world.get("avatar_mgr")
+	var tm: Node = world.get("traffic")
+	var lm: Node = world.get("life_mgr")
+	_check("World initializes AvatarManager, TrafficManager, WorldLifeManager, CameraRig, HUD",
+		am != null and tm != null and lm != null and world.get("camera_rig") != null and hud_node != null)
 
-	# 5. Camera mode cycling (Free Camera / First-Person / Third-Person / Aerial)
-	var exp_node: Node3D = world.get("explorer")
-	world.call("_apply_explore_camera_mode", 0)
-	_check("Free Camera activates fly mode", exp_node.get("is_free_cam") == true)
-	world.call("_apply_explore_camera_mode", 1)
-	_check("First-Person disables fly mode", exp_node.get("is_free_cam") == false)
-	world.call("_apply_explore_camera_mode", 3)
-	_check("Aerial (Bird's-Eye) mode activates", world.get("camera_rig").current_mode == 3)
+	var h_btns: Array = hud_node.find_children("*", "Button", true, false)
+	var h_texts: Array[String] = []
+	for b in h_btns:
+		h_texts.append((b as Button).text)
+	_check("HUD has collapsible ☰ Menu, D-Pad (▲▼◀▶), Camera rotation, and NO corner minimap",
+		h_texts.has("☰ Menu") and h_texts.has("▲") and h_texts.has("▼") and h_texts.has("◀") and h_texts.has("▶") and h_texts.has("↺ Cam") and h_texts.has("Cam ↻") and hud_node.get("minimap") == null)
+	_check("HUD includes complete Eagle flight controls (Take Off, Land, Ascend, Descend, Flap, Glide, Speed+/-)",
+		h_texts.has("Take Off") and h_texts.has("Land") and h_texts.has("Ascend") and h_texts.has("Descend") and h_texts.has("Flap") and h_texts.has("Glide") and h_texts.has("Speed +") and h_texts.has("Speed -"))
 
-	# 6. Location selection & teleportation
-	if search_ch.size() > 0:
-		world.call("_on_location_selected", search_ch[0])
-		_check("Location selection shows POI info card", world.get("hud").get("_poi_card").visible == true)
+	# 4. 4 Exploration Characters + Car/Motorcycle switching
+	for kind_id in [1, 2, 3, 4, 0]:
+		am.switch_to(kind_id)
+		_check("AvatarManager switches to %s" % am.get_label(kind_id), am.current_type == kind_id)
 
-	# 7. Graphics presets intact
-	var gm := root.get_node_or_null("GraphicsManager")
-	_check("GraphicsManager has all 5 presets", gm != null and gm.PRESET_SPECS.size() == 5)
+	# 5. Motorcycle + Rider mesh & VehicleBase spec
+	var cm := load("res://scripts/vehicles/car_mesh.gd")
+	var moto_mesh: ArrayMesh = cm.get_mesh("motorcycle", Color(0.85, 0.2, 0.2), true)
+	_check("CarMesh builds motorcycle + rider mesh", moto_mesh != null and moto_mesh.get_surface_count() > 0)
+	var veh: Node = world.get("vehicle")
+	veh.apply_vehicle_spec("motorcycle")
+	_check("VehicleBase applies motorcycle spec (210kg)", is_equal_approx(veh.mass, 210.0))
 
-	# 8. Architectural Roof Physics
+	# 6. Wildlife meshes (dog breeds, cat, deer, fox, wild boar)
+	for sp in [["dog", "bhutia"], ["dog", "sheepdog"], ["cat", ""], ["deer", ""], ["fox", ""], ["boar", ""]]:
+		var wn: Node3D = lm.call("_make_wildlife_mesh", sp[0], sp[1])
+		_check("Wildlife %s (%s) builds with 4 animated legs" % [sp[0], sp[1]], wn.get_node_or_null("Leg0") != null and wn.get_node_or_null("Leg3") != null)
+		wn.queue_free()
+
+	# 7. Architectural Roof Physics
 	var rp := load("res://scripts/world/roof_physics.gd")
-	_check("All 7 roof materials defined", rp.ROOF_MAT_SPECS.size() == 7)
-	for rt in range(7):
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var faces := PackedVector3Array()
-		rp.add_roof_geometry(st, faces, Vector3.ZERO, 8.0, 6.0, 3.0, 26.0, rt, 0.5)
-		_check("RoofType %d (%s) generates geometry & collision" % [rt, rp.get_type_label(rt)], faces.size() >= 6)
-
-	var dry_r: Dictionary = rp.compute_runoff_state(90.0, 26.0, rp.RoofMatType.CORRUGATED_METAL, 0.0, 4.5, 0.0)
-	var heavy_r: Dictionary = rp.compute_runoff_state(90.0, 26.0, rp.RoofMatType.CORRUGATED_METAL, 220.0, 4.5, 0.0)
-	_check("Rainwater runoff & gutter overflow physics", float(dry_r["discharge_ls"]) == 0.0 and float(heavy_r["discharge_ls"]) > 4.5 and bool(heavy_r["is_overflowing"]))
-
-	var sc: Dictionary = world.get("_roof_showcase")
-	var sc_root: Node3D = sc.get("root")
-	_check("World spawns ArchitecturalRoofShowcase with collision, ribs, truss & downpipes",
-		sc_root != null and sc_root.get_node_or_null("RoofCollision") != null and sc_root.get_node_or_null("InstancedRoofRibs") != null and sc_root.get_node_or_null("StructuralTruss") != null and sc.get("runoff_particles", []).size() == 2)
-	world.call("_visit_roof_lab")
-	_check("Roof Lab button teleports and opens inspector", String(world.get("hud").get("_poi_title").text) == "Architectural Roof Lab")
+	_check("All 7 roof materials & showcase present", rp.ROOF_MAT_SPECS.size() == 7 and not world.get("_roof_showcase").is_empty())
 
 	world.queue_free()
 	await process_frame

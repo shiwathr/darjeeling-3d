@@ -1,38 +1,42 @@
 class_name GameHUD
 extends CanvasLayer
-## Clean Exploration-focused HUD for DARJEELING 3D.
-## Navigation: Explore | Map | Places | About + Search Locations + Camera Modes + Bookmarks.
-## Contains zero game HUD elements (no health, stamina, score, weapons, or vehicle pedals).
+## Clean, Responsive HUD for DARJEELING 3D (Phone, Tablet & PC).
+## - No map in the lower-right corner (Map is inside the collapsible menu).
+## - One collapsible top-right menu (☰ Menu) holding all extra options.
+## - Virtual Joystick + Up/Down/Left/Right directional buttons + Camera rotation.
+## - Context-aware controls for Human/Dog/Cat, Car/Motorcycle, and full Eagle flight.
 
-signal camera_mode_requested(mode_name: String)
+signal camera_pressed
 signal labels_pressed
 signal time_pressed
 signal weather_pressed
 signal main_menu_pressed
+signal avatar_selected(kind: int)
+signal enter_vehicle_pressed
 signal location_selected(place: Dictionary)
-signal bookmark_toggled(place_id: String, place: Dictionary)
 signal roof_lab_pressed
-signal roof_truss_toggled
 
-var minimap: MinimapControl
 var _full_map: MinimapControl
 var _map_overlay: Control
 var _places_panel: PanelContainer
 var _about_panel: PanelContainer
 var _poi_card: PanelContainer
 var _gfx_panel: Control
-var _explorer: ExplorerController
+var _menu_drawer: PanelContainer
+
+var _vehicle: VehicleBase
+var _avatar: AvatarController
+var _camera_rig: CameraRig
 
 var _road_lbl: Label
 var _elev_lbl: Label
-var _cam_btn: Button
-var _time_btn: Button
-var _weather_btn: Button
-var _labels_btn: Button
+var _menu_btn: Button
+var _cam_menu_btn: Button
+var _time_menu_btn: Button
+var _weather_menu_btn: Button
+var _labels_menu_btn: Button
 var _search_edit: LineEdit
 var _places_list: VBoxContainer
-var _region_filter: String = ""
-var _bookmarks_only: bool = false
 
 var _poi_title: Label
 var _poi_meta: Label
@@ -42,16 +46,28 @@ var _selected_poi: Dictionary = {}
 
 var _toast_lbl: Label
 var _toast_timer: float = 0.0
-var _touch_root: Control
-var _touch_fly_box: Control
+
+## Navigation Controls (Joystick + D-Pad + Camera Rotate + Context Actions)
+var _controls_root: Control
 var _stick: TouchStick
+var _dpad_vec: Vector2 = Vector2.ZERO
+var _cam_rot_dir: float = 0.0
+
+var _foot_box: Control
+var _car_box: Control
+var _eagle_box: Control
+var _enter_veh_btn: Button
 var _door_btn: Button
+var _eagle_spd_lbl: Label
+
+var _is_car_mode: bool = false
+var _is_eagle_mode: bool = false
 
 
 func _style_box(bg: Color = Color(0.06, 0.09, 0.14, 0.88)) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.border_color = Color(0.84, 0.70, 0.36, 0.45)
+	sb.border_color = Color(0.84, 0.70, 0.36, 0.50)
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(10)
 	sb.set_content_margin_all(10)
@@ -74,21 +90,32 @@ func _button(txt: String, min_w: int, min_h: int, on_press: Callable) -> Button:
 	return b
 
 
-func setup(explorer_node: ExplorerController) -> void:
-	_explorer = explorer_node
-	_build_top_nav()
-	_build_geo_readout()
-	_build_minimap()
+func _hold_button(txt: String, min_w: int, min_h: int, on_down: Callable, on_up: Callable) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(min_w, min_h)
+	b.button_down.connect(on_down)
+	b.button_up.connect(on_up)
+	return b
+
+
+func setup(vehicle: VehicleBase, avatar: AvatarController, cam_rig: CameraRig = null) -> void:
+	_vehicle = vehicle
+	_avatar = avatar
+	_camera_rig = cam_rig
+	_build_top_bar()
+	_build_collapsible_menu()
 	_build_poi_card()
 	_build_places_panel()
 	_build_about_panel()
 	_build_full_map()
-	_build_touch_controls()
+	_build_navigation_controls()
 	_build_toast()
 
 	_gfx_panel = load("res://scripts/ui/graphics_settings_panel.gd").new()
 	add_child(_gfx_panel)
-	refresh_bookmarks()
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	_on_viewport_resized()
 
 
 func set_graphics_refs(sun: DirectionalLight3D, cam: Camera3D, env: Environment) -> void:
@@ -96,119 +123,273 @@ func set_graphics_refs(sun: DirectionalLight3D, cam: Camera3D, env: Environment)
 		_gfx_panel.call("set_scene_refs", sun, cam, env)
 
 
-func _build_top_nav() -> void:
-	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.88)))
-	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_left = 12; bar.offset_right = -12; bar.offset_top = 10; bar.offset_bottom = 62
-	add_child(bar)
-
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 6)
-	bar.add_child(h)
-
-	h.add_child(_label("DARJEELING 3D", 18, Color(0.98, 0.84, 0.42)))
-	h.add_child(_button("Explore", 74, 34, func(): _close_overlays()))
-	h.add_child(_button("Map", 60, 34, func(): open_map()))
-	h.add_child(_button("Places", 68, 34, func(): _toggle_places(false)))
-	h.add_child(_button("About", 64, 34, func(): _toggle_about()))
-
-	_search_edit = LineEdit.new()
-	_search_edit.placeholder_text = "Search locations..."
-	_search_edit.custom_minimum_size = Vector2(180, 34)
-	_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_search_edit.text_submitted.connect(func(q: String):
-		_toggle_places(true, q)
-	)
-	h.add_child(_search_edit)
-
-	_cam_btn = _button("Third-Person", 112, 34, func(): emit_signal("camera_mode_requested", "cycle"))
-	h.add_child(_cam_btn)
-
-	_time_btn = _button("Day", 68, 34, func(): emit_signal("time_pressed"))
-	h.add_child(_time_btn)
-
-	_weather_btn = _button("Misty Fog", 90, 34, func(): emit_signal("weather_pressed"))
-	h.add_child(_weather_btn)
-
-	_labels_btn = _button("Labels", 68, 34, func(): emit_signal("labels_pressed"))
-	h.add_child(_labels_btn)
-
-	h.add_child(_button("Graphics", 78, 34, func():
-		if _gfx_panel != null:
-			_gfx_panel.call("open_panel")
-	))
-	h.add_child(_button("Roof Lab", 76, 34, func(): emit_signal("roof_lab_pressed")))
-	h.add_child(_button("Home", 64, 34, func(): emit_signal("main_menu_pressed")))
+func _on_viewport_resized() -> void:
+	GameConfig.apply_ui_scale(false)
 
 
-func _build_geo_readout() -> void:
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.80)))
-	card.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	card.offset_left = 12; card.offset_top = 72; card.offset_right = 330; card.offset_bottom = 132
-	add_child(card)
+func _build_top_bar() -> void:
+	# Compact top-left location badge (uncluttered main screen)
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.78)))
+	badge.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	badge.offset_left = 12; badge.offset_top = 12; badge.offset_right = 290; badge.offset_bottom = 66
+	add_child(badge)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
-	card.add_child(v)
+	badge.add_child(v)
 	_road_lbl = _label("Hill Cart Road · Darjeeling", 15, Color(0.98, 0.88, 0.56))
 	_elev_lbl = _label("2,042 m ASL · 14.5°C", 13, Color(0.78, 0.86, 0.92))
 	v.add_child(_road_lbl)
 	v.add_child(_elev_lbl)
 
-	_door_btn = _button("Enter Building [E]", 150, 36, func(): pass)
-	_door_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_door_btn.offset_left = 16; _door_btn.offset_bottom = -20; _door_btn.offset_top = -58; _door_btn.offset_right = 186
+	# Single collapsible menu button at top-right
+	_menu_btn = _button("☰ Menu", 96, 42, func():
+		if _menu_drawer != null:
+			_menu_drawer.visible = not _menu_drawer.visible
+	)
+	_menu_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_menu_btn.offset_left = -112; _menu_btn.offset_top = 12; _menu_btn.offset_right = -12; _menu_btn.offset_bottom = 54
+	add_child(_menu_btn)
+
+	_door_btn = _button("Enter Building [E]", 150, 38, func(): pass)
+	_door_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_door_btn.offset_left = -85; _door_btn.offset_right = 85; _door_btn.offset_top = 16; _door_btn.offset_bottom = 54
 	_door_btn.visible = false
 	add_child(_door_btn)
 
 
-func _build_minimap() -> void:
-	var wrap := PanelContainer.new()
-	wrap.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.08, 0.12, 0.86)))
-	wrap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	wrap.offset_left = -236; wrap.offset_right = -12; wrap.offset_top = -236; wrap.offset_bottom = -12
-	add_child(wrap)
+func _build_collapsible_menu() -> void:
+	_menu_drawer = PanelContainer.new()
+	_menu_drawer.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.08, 0.13, 0.94)))
+	_menu_drawer.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_menu_drawer.offset_left = -290; _menu_drawer.offset_right = -12; _menu_drawer.offset_top = 62; _menu_drawer.offset_bottom = 510
+	_menu_drawer.visible = false
+	add_child(_menu_drawer)
 
-	minimap = MinimapControl.new()
-	wrap.add_child(minimap)
-	wrap.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			open_map()
-	)
+	var scroll := ScrollContainer.new()
+	_menu_drawer.add_child(scroll)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 6)
+	scroll.add_child(v)
+
+	v.add_child(_label("EXPLORATION CHARACTER", 12, Color(0.95, 0.80, 0.36)))
+	var char_grid := GridContainer.new()
+	char_grid.columns = 2
+	char_grid.add_theme_constant_override("h_separation", 6)
+	char_grid.add_theme_constant_override("v_separation", 6)
+	v.add_child(char_grid)
+	for item in [[1, "Human"], [2, "Dog"], [3, "Cat"], [4, "Eagle"]]:
+		var k := int(item[0])
+		var cb := _button(String(item[1]), 116, 36, func():
+			_menu_drawer.visible = false
+			emit_signal("avatar_selected", k)
+		)
+		char_grid.add_child(cb)
+
+	v.add_child(HSeparator.new())
+	v.add_child(_label("NAVIGATION & PLACES", 12, Color(0.95, 0.80, 0.36)))
+	v.add_child(_button("Darjeeling Map", 240, 36, func(): _menu_drawer.visible = false; open_map()))
+	v.add_child(_button("Places & Search", 240, 36, func(): _menu_drawer.visible = false; _toggle_places(true)))
+	v.add_child(_button("Architectural Roof Lab", 240, 36, func(): _menu_drawer.visible = false; emit_signal("roof_lab_pressed")))
+	v.add_child(_button("About Darjeeling 3D", 240, 36, func(): _menu_drawer.visible = false; _toggle_about()))
+
+	v.add_child(HSeparator.new())
+	v.add_child(_label("VIEW & ATMOSPHERE", 12, Color(0.95, 0.80, 0.36)))
+	_cam_menu_btn = _button("Camera: Chase", 240, 36, func(): emit_signal("camera_pressed"))
+	_time_menu_btn = _button("Time: Day", 240, 36, func(): emit_signal("time_pressed"))
+	_weather_menu_btn = _button("Weather: Misty Fog", 240, 36, func(): emit_signal("weather_pressed"))
+	_labels_menu_btn = _button("Place Labels: ON", 240, 36, func(): emit_signal("labels_pressed"))
+	v.add_child(_cam_menu_btn)
+	v.add_child(_time_menu_btn)
+	v.add_child(_weather_menu_btn)
+	v.add_child(_labels_menu_btn)
+	v.add_child(_button("Graphics Settings", 240, 36, func():
+		_menu_drawer.visible = false
+		if _gfx_panel != null:
+			_gfx_panel.call("open_panel")
+	))
+	v.add_child(_button("Main Screen", 240, 36, func(): _menu_drawer.visible = false; emit_signal("main_menu_pressed")))
+
+
+func _build_navigation_controls() -> void:
+	_controls_root = Control.new()
+	_controls_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_controls_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_controls_root)
+
+	# Bottom-Left: Virtual Joystick + Up/Down/Left/Right Directional Pad
+	_stick = TouchStick.new()
+	_stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_stick.offset_left = 14; _stick.offset_bottom = -14; _stick.offset_top = -154; _stick.offset_right = 154
+	_controls_root.add_child(_stick)
+
+	var dpad := GridContainer.new()
+	dpad.columns = 3
+	dpad.add_theme_constant_override("h_separation", 4)
+	dpad.add_theme_constant_override("v_separation", 4)
+	dpad.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	dpad.offset_left = 166; dpad.offset_bottom = -14; dpad.offset_top = -152; dpad.offset_right = 316
+	_controls_root.add_child(dpad)
+
+	dpad.add_child(Control.new())
+	dpad.add_child(_hold_button("▲", 46, 42, func(): _dpad_vec.y = 1.0, func(): if _dpad_vec.y > 0.0: _dpad_vec.y = 0.0))
+	dpad.add_child(Control.new())
+	dpad.add_child(_hold_button("◀", 46, 42, func(): _dpad_vec.x = -1.0, func(): if _dpad_vec.x < 0.0: _dpad_vec.x = 0.0))
+	dpad.add_child(_hold_button("▼", 46, 42, func(): _dpad_vec.y = -1.0, func(): if _dpad_vec.y < 0.0: _dpad_vec.y = 0.0))
+	dpad.add_child(_hold_button("▶", 46, 42, func(): _dpad_vec.x = 1.0, func(): if _dpad_vec.x > 0.0: _dpad_vec.x = 0.0))
+
+	# Bottom-Right: Camera Rotation + Context Action Controls (NO Map in lower-right corner!)
+	var cam_row := HBoxContainer.new()
+	cam_row.add_theme_constant_override("separation", 6)
+	cam_row.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	cam_row.offset_left = -216; cam_row.offset_right = -12; cam_row.offset_top = -234; cam_row.offset_bottom = -190
+	_controls_root.add_child(cam_row)
+	cam_row.add_child(_hold_button("↺ Cam", 64, 40, func(): _cam_rot_dir = -1.0, func(): _cam_rot_dir = 0.0))
+	cam_row.add_child(_button("View", 58, 40, func(): emit_signal("camera_pressed")))
+	cam_row.add_child(_hold_button("Cam ↻", 64, 40, func(): _cam_rot_dir = 1.0, func(): _cam_rot_dir = 0.0))
+
+	# On-foot controls (Human / Dog / Cat)
+	_foot_box = GridContainer.new()
+	_foot_box.columns = 2
+	_foot_box.add_theme_constant_override("h_separation", 8)
+	_foot_box.add_theme_constant_override("v_separation", 8)
+	_foot_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_foot_box.offset_left = -226; _foot_box.offset_right = -12; _foot_box.offset_top = -176; _foot_box.offset_bottom = -14
+	_controls_root.add_child(_foot_box)
+	_foot_box.add_child(_button("Jump", 100, 68, func(): if _avatar: _avatar.trigger_jump()))
+	_foot_box.add_child(_hold_button("Sprint", 100, 68, func(): if _avatar: _avatar.touch_sprint = true, func(): if _avatar: _avatar.touch_sprint = false))
+	_enter_veh_btn = _button("Enter Car", 100, 56, func(): emit_signal("enter_vehicle_pressed"))
+	_foot_box.add_child(_enter_veh_btn)
+	_foot_box.add_child(_button("Sit", 100, 56, func(): if _avatar: _avatar.toggle_sit()))
+
+	# Vehicle controls (Car / Motorcycle)
+	_car_box = GridContainer.new()
+	_car_box.columns = 2
+	_car_box.add_theme_constant_override("h_separation", 8)
+	_car_box.add_theme_constant_override("v_separation", 8)
+	_car_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_car_box.offset_left = -226; _car_box.offset_right = -12; _car_box.offset_top = -176; _car_box.offset_bottom = -14
+	_car_box.visible = false
+	_controls_root.add_child(_car_box)
+	_car_box.add_child(_hold_button("Gas", 100, 68, func(): if _vehicle: _vehicle.touch_throttle = 1.0, func(): if _vehicle: _vehicle.touch_throttle = 0.0))
+	_car_box.add_child(_hold_button("Brake/Rev", 100, 68, func(): if _vehicle: _vehicle.touch_brake = 1.0, func(): if _vehicle: _vehicle.touch_brake = 0.0))
+	_car_box.add_child(_hold_button("Handbrake", 100, 56, func(): if _vehicle: _vehicle.touch_handbrake = true, func(): if _vehicle: _vehicle.touch_handbrake = false))
+	_car_box.add_child(_button("Exit", 100, 56, func(): emit_signal("enter_vehicle_pressed")))
+
+	# Complete Eagle Flight Controls (Take off, Land, Ascend, Descend, Flap, Glide, Speed)
+	_eagle_box = GridContainer.new()
+	_eagle_box.columns = 3
+	_eagle_box.add_theme_constant_override("h_separation", 6)
+	_eagle_box.add_theme_constant_override("v_separation", 6)
+	_eagle_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_eagle_box.offset_left = -304; _eagle_box.offset_right = -12; _eagle_box.offset_top = -180; _eagle_box.offset_bottom = -14
+	_eagle_box.visible = false
+	_controls_root.add_child(_eagle_box)
+
+	_eagle_box.add_child(_button("Take Off", 92, 48, func():
+		if _avatar:
+			_avatar.touch_land = false
+			_avatar.is_sitting = false
+			_avatar.trigger_jump()
+	))
+	_eagle_box.add_child(_hold_button("Ascend", 92, 48, func(): if _avatar: _avatar.touch_ascend = 1.0; _avatar.touch_land = false, func(): if _avatar: _avatar.touch_ascend = 0.0))
+	_eagle_box.add_child(_hold_button("Flap", 92, 48, func(): if _avatar: _avatar.touch_flap = true; _avatar.touch_land = false, func(): if _avatar: _avatar.touch_flap = false))
+
+	_eagle_box.add_child(_button("Land", 92, 48, func():
+		if _avatar:
+			_avatar.touch_land = true
+			_avatar.is_sitting = true
+	))
+	_eagle_box.add_child(_hold_button("Descend", 92, 48, func(): if _avatar: _avatar.touch_ascend = -1.0, func(): if _avatar: _avatar.touch_ascend = 0.0))
+	_eagle_box.add_child(_hold_button("Glide", 92, 48, func(): if _avatar: _avatar.touch_glide = true, func(): if _avatar: _avatar.touch_glide = false))
+
+	_eagle_box.add_child(_button("Speed -", 92, 44, func():
+		if _avatar:
+			_avatar.eagle_speed_scale = maxf(0.5, _avatar.eagle_speed_scale - 0.25)
+			_refresh_eagle_speed()
+	))
+	_eagle_spd_lbl = _label("1.0x", 14, Color(0.98, 0.88, 0.56))
+	_eagle_spd_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_eagle_spd_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_eagle_box.add_child(_eagle_spd_lbl)
+	_eagle_box.add_child(_button("Speed +", 92, 44, func():
+		if _avatar:
+			_avatar.eagle_speed_scale = minf(2.0, _avatar.eagle_speed_scale + 0.25)
+			_refresh_eagle_speed()
+	))
+
+
+func _refresh_eagle_speed() -> void:
+	if _eagle_spd_lbl != null and _avatar != null:
+		_eagle_spd_lbl.text = "%.2fx" % _avatar.eagle_speed_scale
+
+
+func set_active_mode(is_car: bool, is_eagle: bool, veh_label: String = "Car") -> void:
+	_is_car_mode = is_car
+	_is_eagle_mode = is_eagle
+	if _foot_box != null: _foot_box.visible = not is_car and not is_eagle
+	if _car_box != null: _car_box.visible = is_car
+	if _eagle_box != null: _eagle_box.visible = is_eagle
+	if _enter_veh_btn != null: _enter_veh_btn.text = veh_label
+
+
+func set_nearby_vehicle_prompt(prompt: String) -> void:
+	if _enter_veh_btn != null:
+		_enter_veh_btn.text = prompt if not prompt.is_empty() else "Enter Car"
+
+
+func _process(delta: float) -> void:
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0 and _toast_lbl != null:
+			_toast_lbl.visible = false
+
+	var stick_val := _stick.value if _stick != null else Vector2.ZERO
+	var combined := Vector2(clampf(stick_val.x + _dpad_vec.x, -1.0, 1.0), clampf(stick_val.y + _dpad_vec.y, -1.0, 1.0))
+
+	if _is_car_mode and _vehicle != null:
+		_vehicle.touch_steer = -combined.x
+		if absf(_dpad_vec.y) > 0.1 or absf(stick_val.y) > 0.1:
+			_vehicle.touch_throttle = maxf(0.0, combined.y)
+			_vehicle.touch_brake = maxf(0.0, -combined.y)
+		else:
+			_vehicle.touch_throttle = maxf(0.0, stick_val.y)
+			_vehicle.touch_brake = maxf(0.0, -stick_val.y)
+	elif _avatar != null:
+		_avatar.touch_stick = combined
+
+	if _cam_rot_dir != 0.0 and _camera_rig != null:
+		_camera_rig._user_yaw_offset += _cam_rot_dir * 1.9 * delta
 
 
 func _build_poi_card() -> void:
 	_poi_card = PanelContainer.new()
 	_poi_card.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.92)))
-	_poi_card.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_poi_card.offset_left = 12; _poi_card.offset_right = 380; _poi_card.offset_top = -210; _poi_card.offset_bottom = -12
+	_poi_card.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_poi_card.offset_left = 12; _poi_card.offset_right = 350; _poi_card.offset_top = 74; _poi_card.offset_bottom = 230
 	_poi_card.visible = false
 	add_child(_poi_card)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	_poi_card.add_child(v)
-
 	var hdr := HBoxContainer.new()
 	v.add_child(hdr)
-	_poi_title = _label("Landmark", 17, Color(0.98, 0.86, 0.46))
+	_poi_title = _label("Landmark", 16, Color(0.98, 0.86, 0.46))
 	_poi_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(_poi_title)
-	_poi_bm_btn = _button("☆ Bookmark", 96, 30, func():
+	_poi_bm_btn = _button("☆ Save", 72, 28, func():
 		if not _selected_poi.is_empty():
 			var pid := String(_selected_poi.get("id", _selected_poi.get("name", "")))
 			var saved := SaveManager.toggle_bookmark(pid, _selected_poi)
-			_poi_bm_btn.text = "★ Saved" if saved else "☆ Bookmark"
-			refresh_bookmarks()
-			show_toast(("Bookmarked: " if saved else "Removed bookmark: ") + String(_selected_poi.get("name", "")))
+			_poi_bm_btn.text = "★ Saved" if saved else "☆ Save"
 	)
 	hdr.add_child(_poi_bm_btn)
-	hdr.add_child(_button("✕", 30, 30, func(): _poi_card.visible = false))
-
-	_poi_meta = _label("", 13, Color(0.68, 0.84, 0.94))
+	hdr.add_child(_button("✕", 28, 28, func(): _poi_card.visible = false))
+	_poi_meta = _label("", 12, Color(0.68, 0.84, 0.94))
 	v.add_child(_poi_meta)
-	_poi_desc = _label("", 13, Color(0.86, 0.90, 0.94))
+	_poi_desc = _label("", 12, Color(0.86, 0.90, 0.94))
 	_poi_desc.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(_poi_desc)
 
@@ -217,33 +398,27 @@ func _build_places_panel() -> void:
 	_places_panel = PanelContainer.new()
 	_places_panel.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.96)))
 	_places_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_places_panel.offset_left = -380; _places_panel.offset_right = 380; _places_panel.offset_top = -270; _places_panel.offset_bottom = 270
+	_places_panel.offset_left = -330; _places_panel.offset_right = 330; _places_panel.offset_top = -230; _places_panel.offset_bottom = 230
 	_places_panel.visible = false
 	add_child(_places_panel)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	_places_panel.add_child(v)
-
 	var hdr := HBoxContainer.new()
 	v.add_child(hdr)
-	var title := _label("PLACES & EASTERN HIMALAYAN REGIONS", 18, Color(0.98, 0.84, 0.42))
+	var title := _label("DARJEELING PLACES & LANDMARKS", 17, Color(0.98, 0.84, 0.42))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
-	hdr.add_child(_button("Close", 70, 32, func(): _places_panel.visible = false))
+	hdr.add_child(_button("Close", 68, 30, func(): _places_panel.visible = false))
 
-	# Region filter tabs
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 4)
-	v.add_child(tabs)
-	tabs.add_child(_button("All", 46, 30, func(): _region_filter = ""; _bookmarks_only = false; _refresh_places_list()))
-	for reg in RegionsCatalog.get_regions():
-		var rid := String(reg["id"])
-		tabs.add_child(_button(String(reg["name"]), 72, 30, func(): _region_filter = rid; _bookmarks_only = false; _refresh_places_list()))
-	tabs.add_child(_button("★ Saved", 72, 30, func(): _bookmarks_only = true; _refresh_places_list()))
+	_search_edit = LineEdit.new()
+	_search_edit.placeholder_text = "Search Chowrasta, Mall Road, Batasia Loop, Peace Pagoda..."
+	_search_edit.text_changed.connect(func(_t: String): _refresh_places_list())
+	v.add_child(_search_edit)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 380)
+	scroll.custom_minimum_size = Vector2(0, 320)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(scroll)
 	_places_list = VBoxContainer.new()
@@ -257,37 +432,18 @@ func _refresh_places_list() -> void:
 		return
 	for c in _places_list.get_children():
 		c.queue_free()
-
-	var items: Array = []
-	if _bookmarks_only:
-		items = SaveManager.get_bookmarks()
-	else:
-		var q := _search_edit.text if _search_edit != null else ""
-		items = RegionsCatalog.search_locations(q, _region_filter)
-
-	if items.is_empty():
-		_places_list.add_child(_label("No matching locations found.", 14, Color(0.75, 0.80, 0.85)))
-		return
-
-	for p in items:
+	var q := _search_edit.text if _search_edit != null else ""
+	for p in RegionsCatalog.search_locations(q, "darjeeling"):
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.add_child(_label("%s  ·  %s (%dm)" % [String(p.get("name", "")), String(p.get("category", "")), int(p.get("elevation_m", 2042))], 15, Color(0.98, 0.88, 0.56)))
-		var sub := _label("%s — %s" % [String(p.get("coords", "")), String(p.get("description", ""))], 12, Color(0.78, 0.84, 0.90))
+		info.add_child(_label("%s (%dm)" % [String(p.get("name", "")), int(p.get("elevation_m", 2042))], 14, Color(0.98, 0.88, 0.56)))
+		var sub := _label(String(p.get("description", "")), 12, Color(0.78, 0.84, 0.90))
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD
 		info.add_child(sub)
 		row.add_child(info)
-
-		var pid := String(p.get("id", p.get("name", "")))
-		var bm_btn := _button("★" if SaveManager.is_bookmarked(pid) else "☆", 36, 36, func():
-			SaveManager.toggle_bookmark(pid, p)
-			refresh_bookmarks()
-			_refresh_places_list()
-		)
-		row.add_child(bm_btn)
-		row.add_child(_button("Visit", 66, 36, func():
+		row.add_child(_button("Visit", 62, 34, func():
 			_places_panel.visible = false
 			show_poi_info(p)
 			emit_signal("location_selected", p)
@@ -299,30 +455,25 @@ func _build_about_panel() -> void:
 	_about_panel = PanelContainer.new()
 	_about_panel.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.96)))
 	_about_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_about_panel.offset_left = -340; _about_panel.offset_right = 340; _about_panel.offset_top = -220; _about_panel.offset_bottom = 220
+	_about_panel.offset_left = -300; _about_panel.offset_right = 300; _about_panel.offset_top = -180; _about_panel.offset_bottom = 180
 	_about_panel.visible = false
 	add_child(_about_panel)
-
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 8)
 	_about_panel.add_child(v)
 	var hdr := HBoxContainer.new()
 	v.add_child(hdr)
-	var title := _label("ABOUT DARJEELING 3D", 18, Color(0.98, 0.84, 0.42))
+	var title := _label("ABOUT DARJEELING 3D", 17, Color(0.98, 0.84, 0.42))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
-	hdr.add_child(_button("Close", 70, 32, func(): _about_panel.visible = false))
-
+	hdr.add_child(_button("Close", 68, 30, func(): _about_panel.visible = false))
 	var body := _label(
-		"DARJEELING 3D is an interactive 3D geographical & cultural exploration platform for Darjeeling Town and the Eastern Himalayas (Kalimpong, Kurseong, Mirik, Siliguri).\n\n" +
-		"Controls:\n" +
-		"• WASD / Arrow Keys or Touch Stick: Move / Fly\n" +
-		"• Drag Mouse / Finger: Orbit & Rotate Camera\n" +
-		"• Scroll / Pinch: Zoom\n" +
-		"• C: Switch Camera (Free Camera, First-Person, Third-Person, Aerial)\n" +
-		"• E / Q (in Free Camera): Ascend / Descend\n\n" +
-		"Geographic Sources: © OpenStreetMap contributors (ODbL 1.0) & AWS Open Data Terrain Tiles.",
-		14, Color(0.84, 0.90, 0.94)
+		"Explore Darjeeling Town, West Bengal, India in 3D.\n\n" +
+		"• Switch between Human, Dog, Cat, and Eagle\n" +
+		"• Approach & enter cars or ride motorcycles\n" +
+		"• Use the virtual joystick or directional arrows + camera controls\n" +
+		"• Map © OpenStreetMap contributors (ODbL 1.0) · AWS DEM Terrain",
+		13, Color(0.84, 0.90, 0.94)
 	)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(body)
@@ -333,77 +484,36 @@ func _build_full_map() -> void:
 	_map_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_map_overlay.visible = false
 	add_child(_map_overlay)
-
 	var bg := ColorRect.new()
-	bg.color = Color(0.04, 0.06, 0.09, 0.94)
+	bg.color = Color(0.04, 0.06, 0.09, 0.95)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_map_overlay.add_child(bg)
-
 	_full_map = MinimapControl.new()
 	_full_map.full = true
 	_full_map.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_full_map.offset_left = 16; _full_map.offset_right = -16; _full_map.offset_top = 68; _full_map.offset_bottom = -16
+	_full_map.offset_left = 14; _full_map.offset_right = -14; _full_map.offset_top = 64; _full_map.offset_bottom = -14
 	_map_overlay.add_child(_full_map)
-
 	var bar := HBoxContainer.new()
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_left = 16; bar.offset_right = -16; bar.offset_top = 16; bar.offset_bottom = 58
+	bar.offset_left = 14; bar.offset_right = -14; bar.offset_top = 14; bar.offset_bottom = 54
 	bar.add_theme_constant_override("separation", 8)
 	_map_overlay.add_child(bar)
-	var title := _label("DARJEELING GEOGRAPHIC MAP (Drag to pan · Scroll/Pinch to zoom)", 16, Color(0.98, 0.84, 0.42))
+	var title := _label("DARJEELING MAP", 16, Color(0.98, 0.84, 0.42))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(title)
-	bar.add_child(_button("Zoom +", 76, 36, func(): _full_map.zoom_in()))
-	bar.add_child(_button("Zoom -", 76, 36, func(): _full_map.zoom_out()))
-	bar.add_child(_button("Center", 76, 36, func(): _full_map.show_player()))
-	bar.add_child(_button("Close Map", 92, 36, func(): _map_overlay.visible = false))
-
-
-func _build_touch_controls() -> void:
-	_touch_root = Control.new()
-	_touch_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_touch_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_touch_root.visible = GameConfig.is_phone
-	add_child(_touch_root)
-
-	_stick = TouchStick.new()
-	_stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_stick.offset_left = 20; _stick.offset_bottom = -20; _stick.offset_top = -180; _stick.offset_right = 180
-	_touch_root.add_child(_stick)
-
-	_touch_fly_box = HBoxContainer.new()
-	_touch_fly_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_touch_fly_box.offset_left = -240; _touch_fly_box.offset_right = -20; _touch_fly_box.offset_top = -310; _touch_fly_box.offset_bottom = -250
-	_touch_fly_box.visible = false
-	_touch_root.add_child(_touch_fly_box)
-	var up_b := _button("Ascend", 96, 48, func(): pass)
-	up_b.button_down.connect(func(): if _explorer: _explorer.touch_ascend = 1.0)
-	up_b.button_up.connect(func(): if _explorer: _explorer.touch_ascend = 0.0)
-	var dn_b := _button("Descend", 96, 48, func(): pass)
-	dn_b.button_down.connect(func(): if _explorer: _explorer.touch_ascend = -1.0)
-	dn_b.button_up.connect(func(): if _explorer: _explorer.touch_ascend = 0.0)
-	_touch_fly_box.add_child(up_b)
-	_touch_fly_box.add_child(dn_b)
+	bar.add_child(_button("Zoom +", 72, 34, func(): _full_map.zoom_in()))
+	bar.add_child(_button("Zoom -", 72, 34, func(): _full_map.zoom_out()))
+	bar.add_child(_button("Center", 72, 34, func(): _full_map.show_player()))
+	bar.add_child(_button("Close", 72, 34, func(): _map_overlay.visible = false))
 
 
 func _build_toast() -> void:
 	_toast_lbl = _label("", 15, Color(0.98, 0.90, 0.56))
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_lbl.offset_left = -240; _toast_lbl.offset_right = 240; _toast_lbl.offset_top = 74; _toast_lbl.offset_bottom = 104
+	_toast_lbl.offset_left = -240; _toast_lbl.offset_right = 240; _toast_lbl.offset_top = 66; _toast_lbl.offset_bottom = 96
 	_toast_lbl.visible = false
 	add_child(_toast_lbl)
-
-
-func _process(delta: float) -> void:
-	if _toast_timer > 0.0:
-		_toast_timer -= delta
-		if _toast_timer <= 0.0 and _toast_lbl != null:
-			_toast_lbl.visible = false
-	if _explorer != null and _stick != null and _touch_root.visible:
-		_explorer.touch_stick = _stick.value
-	if _touch_fly_box != null and _explorer != null:
-		_touch_fly_box.visible = _touch_root.visible and _explorer.is_free_cam
 
 
 func show_toast(msg: String) -> void:
@@ -422,38 +532,36 @@ func show_poi_info(poi: Dictionary) -> void:
 	_poi_meta.text = "%s · %dm ASL · %s" % [String(poi.get("category", "")), int(poi.get("elevation_m", 2042)), String(poi.get("coords", ""))]
 	_poi_desc.text = "%s\n%s" % [String(poi.get("architecture", "")), String(poi.get("description", ""))]
 	var pid := String(poi.get("id", poi.get("name", "")))
-	_poi_bm_btn.text = "★ Saved" if SaveManager.is_bookmarked(pid) else "☆ Bookmark"
+	_poi_bm_btn.text = "★ Saved" if SaveManager.is_bookmarked(pid) else "☆ Save"
 	_poi_card.visible = true
 
 
-func refresh_bookmarks() -> void:
-	if minimap != null:
-		minimap.set_bookmarks(SaveManager.get_bookmarks())
-	if _full_map != null:
-		_full_map.set_bookmarks(SaveManager.get_bookmarks())
-
-
 func open_map() -> void:
-	_close_overlays()
+	if _places_panel != null: _places_panel.visible = false
+	if _about_panel != null: _about_panel.visible = false
 	if _map_overlay != null and _full_map != null:
-		_full_map.open_from(minimap)
+		if _avatar != null or _vehicle != null:
+			var active: Node3D = _vehicle if _is_car_mode else _avatar
+			if active != null:
+				_full_map.update_state(active.global_position, active.rotation.y)
+		_full_map.set_bookmarks(SaveManager.get_bookmarks())
+		_full_map.zoom_m = 650.0
+		_full_map.show_player()
 		_map_overlay.visible = true
 
 
-func is_map_open() -> bool:
-	return _map_overlay != null and _map_overlay.visible
+func update_map_pos(pos: Vector3, yaw: float) -> void:
+	if _full_map != null and _map_overlay != null and _map_overlay.visible:
+		_full_map.update_state(pos, yaw)
 
 
-func _toggle_places(force_open: bool, query: String = "") -> void:
+func _toggle_places(force_open: bool) -> void:
 	if _about_panel != null: _about_panel.visible = false
 	if _map_overlay != null: _map_overlay.visible = false
-	if _places_panel == null:
-		return
-	if not query.is_empty() and _search_edit != null:
-		_search_edit.text = query
-	_places_panel.visible = true if force_open else not _places_panel.visible
-	if _places_panel.visible:
-		_refresh_places_list()
+	if _places_panel != null:
+		_places_panel.visible = true if force_open else not _places_panel.visible
+		if _places_panel.visible:
+			_refresh_places_list()
 
 
 func _toggle_about() -> void:
@@ -463,25 +571,19 @@ func _toggle_about() -> void:
 		_about_panel.visible = not _about_panel.visible
 
 
-func _close_overlays() -> void:
-	if _places_panel != null: _places_panel.visible = false
-	if _about_panel != null: _about_panel.visible = false
-	if _map_overlay != null: _map_overlay.visible = false
-
-
 func set_camera_label(lbl: String) -> void:
-	if _cam_btn != null:
-		_cam_btn.text = lbl
+	if _cam_menu_btn != null:
+		_cam_menu_btn.text = "Camera: " + lbl
 
 
 func set_atmosphere_labels(time_lbl: String, weather_lbl: String) -> void:
-	if _time_btn != null: _time_btn.text = time_lbl
-	if _weather_btn != null: _weather_btn.text = weather_lbl
+	if _time_menu_btn != null: _time_menu_btn.text = "Time: " + time_lbl
+	if _weather_menu_btn != null: _weather_menu_btn.text = "Weather: " + weather_lbl
 
 
 func set_labels_active(on: bool) -> void:
-	if _labels_btn != null:
-		_labels_btn.text = "Labels: ON" if on else "Labels: OFF"
+	if _labels_menu_btn != null:
+		_labels_menu_btn.text = "Place Labels: " + ("ON" if on else "OFF")
 
 
 func set_location_info(road_name: String, elev_m: float, temp_c: float) -> void:
