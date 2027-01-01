@@ -16,6 +16,16 @@ const HALL_YAW_DEG := 80.0
 const HALL_PLAIN_HOUSE := Vector2(280.0, -322.0)
 const HALL_GATE := Vector2(290.2, -309.0)  # Where the road's rail is open
 
+## Models that stand beside the landmark's point on the map, with the plain house they replace. "half" is half
+## the width of the ground they take up.
+const PLACED := {
+	"union_church": {"at": Vector3(174.5, 51.8, 16.5), "yaw": 90.0, "half": 14.0, "label": 17.5},
+	"st_pauls_school": {"at": Vector3(112.0, 182.6, 573.0), "yaw": 0.0, "half": 30.0, "label": 15.5, "house": Vector2(100.0, 585.0)},
+}
+const CHURCH_GATE := Vector2(187.2, 16.5)
+## The photo for each material name in a landmark model, and how many metres of wall it covers
+const MODEL_PHOTOS := {"Stone": ["stone_wall", 3.0], "Roof": ["tin_roof", 2.0], "Paving": ["paving", 2.0], "Lawn": ["grass", 3.0]}
+
 static var _sites := PackedVector2Array()
 
 
@@ -44,6 +54,9 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 		var is_model := _use_model(marker, lid, mats)
 		if is_model or lid in OWN_BUILDING:
 			sites.append(Vector2(pos.x, pos.z))
+		var placed: Dictionary = PLACED.get(lid, {})
+		if placed.has("house"):
+			sites.append(placed["house"])
 		if lid == "darjeeling_municipality":
 			sites.append(HALL_PLAIN_HOUSE)
 
@@ -70,10 +83,12 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 				_build_sign_pillar(marker, mats)
 
 		# Readable floating label above landmark
-		var lbl_y: float = 29.5 if lid == "darjeeling_municipality" else (17.5 if lid == "peace_pagoda" else 13.5)
+		var lbl_y: float = 29.5 if lid == "darjeeling_municipality" else (17.5 if lid == "peace_pagoda" else float(placed.get("label", 13.5)))
 		var lbl := PlaceLabelsOverlay.make_name("%s\n%.0f m" % [nm, elev], Vector3(0.0, lbl_y, 0.0), 1, Color(1.0, 0.94, 0.78))
 		if lid == "darjeeling_municipality":
 			lbl.position += HALL_AT - pos
+		elif not placed.is_empty():
+			lbl.position += placed["at"] - pos
 		marker.add_child(lbl)
 
 		root.add_child(marker)
@@ -88,9 +103,13 @@ static func _use_model(marker: Node3D, lid: String, mats: MaterialLibrary) -> bo
 	if model == null:
 		return false
 	marker.add_child(model)
+	if PLACED.has(lid):
+		model.position = PLACED[lid]["at"] - marker.position
+		model.rotation.y = deg_to_rad(PLACED[lid]["yaw"])
 	var solid := model.find_children("*", "StaticBody3D", true, false)
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		part.visibility_range_end = MODEL_SEEN_M
+		_add_photos(part)
 		if solid.is_empty() and part.mesh != null:
 			var body := StaticBody3D.new()
 			var shape := CollisionShape3D.new()
@@ -102,6 +121,23 @@ static func _use_model(marker: Node3D, lid: String, mats: MaterialLibrary) -> bo
 		body.collision_mask = 0
 		body.physics_material_override = mats.phys_building
 	return true
+
+
+## A model without pictures of its own gets the game's photos, by the names of its materials.
+static func _add_photos(part: MeshInstance3D) -> void:
+	for i in range(part.mesh.get_surface_count() if part.mesh != null else 0):
+		var mat := part.mesh.surface_get_material(i) as BaseMaterial3D
+		if mat == null or mat.albedo_texture != null:
+			continue
+		for key in MODEL_PHOTOS:
+			if mat.resource_name.contains(key):
+				var dressed := mat.duplicate() as BaseMaterial3D
+				dressed.albedo_texture = load("res://assets/textures/%s_albedo.jpg" % MODEL_PHOTOS[key][0])
+				dressed.albedo_color = (mat.albedo_color * 1.25).clamp()
+				dressed.uv1_scale = Vector3.ONE / float(MODEL_PHOTOS[key][1])
+				dressed.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				part.set_surface_override_material(i, dressed)
+				break
 
 
 static func _build_station(parent: Node3D, mats: MaterialLibrary, board_txt: String, trim_col: Color, length: float) -> void:

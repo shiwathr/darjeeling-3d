@@ -173,7 +173,7 @@
     },
     {
       "id": "darjeeling_municipality",
-      "name": "Capital Hall · Darjeeling Municipality",
+      "name": "Capital Hall \u00b7 Darjeeling Municipality",
       "osm_name": "Darjeeling Municipality",
       "type": "government",
       "lat": 27.040537,
@@ -567,6 +567,44 @@
         -2193.75
       ],
       "source": "osm_node_11175761143",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "union_church",
+      "name": "Union Church",
+      "osm_name": "Union Church",
+      "type": "place_of_worship",
+      "lat": 27.037554,
+      "lon": 88.264952,
+      "utm_e": 625466.76,
+      "utm_n": 2991224.3,
+      "elevation_m": 2130.66,
+      "local_pos": [
+        176.4,
+        50.0,
+        20.6
+      ],
+      "source": "osm_node_6091968085",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "st_pauls_school",
+      "name": "St. Pauls School",
+      "osm_name": "St. Pauls School",
+      "type": "educational",
+      "lat": 27.032572,
+      "lon": 88.264255,
+      "utm_e": 625403.06,
+      "utm_n": 2990671.8,
+      "elevation_m": 2260.56,
+      "local_pos": [
+        112.7,
+        179.9,
+        573.1
+      ],
+      "source": "osm_way_348882942",
       "verification_status": "verified_osm_feature",
       "boundary_status": "inside_provisional_boundary"
     }
