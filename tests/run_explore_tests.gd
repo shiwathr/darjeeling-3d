@@ -98,5 +98,58 @@ func _run_all() -> void:
 	world.queue_free()
 	await process_frame
 
+	_check_placed_models(wdb)
 	print("\n=== RESULT: %d PASSED, %d FAILED ===" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
+
+
+## The church and the school stand on their own ground: on no road and in no other house.
+func _check_placed_models(wdb: Node) -> void:
+	var builder = load("res://scripts/world/landmark_builder.gd")
+	var marks: Node3D = builder.build_all(wdb.landmarks, load("res://scripts/world/material_library.gd").new())
+	for id in builder.PLACED:
+		var marker := marks.get_node_or_null("LM_%s" % id)
+		var part := marker.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D if marker != null else null
+		_check("%s uses its model, with photos on the walls and something solid" % id, part != null and part.get_surface_override_material_count() > 4 and marker.find_children("*", "CollisionShape3D", true, false).size() > 0)
+		if part == null:
+			continue
+		var at := Transform3D(Basis(Vector3.UP, deg_to_rad(builder.PLACED[id]["yaw"])), builder.PLACED[id]["at"])
+		var box := part.mesh.get_aabb()
+		var hits := {}
+		var highest := -INF
+		for i in range(21):
+			for j in range(21):
+				var local := Vector3(box.position.x + box.size.x * i / 20.0, 0.0, box.position.z + box.size.z * j / 20.0)
+				if id == "union_church" and local.z > 8.0:
+					continue  # The way in to the road
+				var p := at * local
+				highest = maxf(highest, wdb.get_surface_height(p.x, p.z))
+				for path in ["res://data/chunks/chunk_%d_%d.json" % [floori(p.x / 250.0), floori(p.z / 250.0)]]:
+					var chunk: Dictionary = _chunk(path)
+					for b in chunk["buildings"]:
+						var ring := PackedVector2Array()
+						for q in b["footprint_xz"]:
+							ring.append(Vector2(q[0], q[1]))
+						if Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), ring) and not builder.has_site_in(ring):
+							hits[b["id"]] = true
+					for r in chunk["roads"]:
+						for k in range(r["points"].size() - 1):
+							var a := Vector2(r["points"][k][0], r["points"][k][2])
+							var b2 := Vector2(r["points"][k + 1][0], r["points"][k + 1][2])
+							if Vector2(p.x, p.z).distance_to(Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), a, b2)) < float(r["width_m"]) * 0.5:
+								hits[r["name"]] = true
+		_check("%s overlaps no other house or road" % id, hits.is_empty(), str(hits.keys()))
+		_check("%s: the hill doesn't come through its floor" % id, highest < at.origin.y + 0.05, "%.2f m" % (highest - at.origin.y))
+	var gate: Vector2 = builder.CHURCH_GATE
+	var step: float = builder.PLACED["union_church"]["at"].y - 0.25 - wdb.get_surface_height(gate.x + 1.0, gate.y)
+	_check("People can step from the road to the church", absf(step) < 0.4, "%.2f m" % step)
+	marks.free()
+
+
+var _chunks: Dictionary = {}
+
+
+func _chunk(path: String) -> Dictionary:
+	if not _chunks.has(path):
+		_chunks[path] = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return _chunks[path]

@@ -386,11 +386,11 @@ static func _add_deck(st: SurfaceTool, col: PackedVector3Array, c: Array, uv: Ar
 				col.append(points[corner])
 
 
-## The rail leaves room for the steps to a hotel or shop, and for the entrance of Capital Hall.
+## The rail leaves room for the steps to a hotel or shop, and for the entrances of Capital Hall and the church.
 static func _is_at_door(g0: Vector3, g1: Vector3) -> bool:
-	var gate := LandmarkBuilder.HALL_GATE
-	if gate.distance_to(Geometry2D.get_closest_point_to_segment(gate, Vector2(g0.x, g0.z), Vector2(g1.x, g1.z))) < 3.0:
-		return true
+	for gate: Vector2 in [LandmarkBuilder.HALL_GATE, LandmarkBuilder.CHURCH_GATE]:
+		if gate.distance_to(Geometry2D.get_closest_point_to_segment(gate, Vector2(g0.x, g0.z), Vector2(g1.x, g1.z))) < 3.0:
+			return true
 	for place in WorldDatabase.doors:
 		var at := Vector2(place["road"][0], place["road"][2])
 		if at.distance_to(Geometry2D.get_closest_point_to_segment(at, Vector2(g0.x, g0.z), Vector2(g1.x, g1.z))) < 2.2:

@@ -280,6 +280,9 @@ func _taken_squares(data: Dictionary, origin: Vector2, size_m: float) -> Diction
 	for lm in WorldDatabase.landmarks:
 		var at: Array = lm.get("local_pos", [0.0, 0.0, 0.0])
 		boxes.append(Rect2(float(at[0]) - 20.0, float(at[2]) - 20.0, 40.0, 40.0))
+	for id in LandmarkBuilder.PLACED:
+		var site: Dictionary = LandmarkBuilder.PLACED[id]
+		boxes.append(Rect2(site["at"].x, site["at"].z, 0.0, 0.0).grow(site["half"]))
 	for place in WorldDatabase.doors:
 		var way := Rect2(place["door"][0], place["door"][2], 0.0, 0.0).expand(Vector2(place["road"][0], place["road"][2]))
 		boxes.append(way.grow(3.0))
