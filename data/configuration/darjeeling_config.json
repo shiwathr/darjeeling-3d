@@ -71,7 +71,7 @@
     { "id": "hmi", "name": "Himalayan Mountaineering Institute", "keywords": ["himalayan mountaineering", "hmi"], "lat": 27.0574, "lon": 88.2542, "type": "educational_museum" },
     { "id": "zoo", "name": "Padmaja Naidu Himalayan Zoological Park", "keywords": ["padmaja naidu", "zoological"], "lat": 27.0581, "lon": 88.2535, "type": "park_zoo" },
     { "id": "darjeeling_municipality", "name": "Darjeeling Municipality", "keywords": ["darjeeling municipality"], "lat": 27.0408, "lon": 88.2640, "type": "government" },
-    { "id": "union_church", "name": "Union Church", "keywords": ["union church"], "lat": 27.03755, "lon": 88.26495, "type": "place_of_worship" },
+    { "id": "st_andrews_church", "name": "St. Andrew's Church", "keywords": ["st. andrew's church"], "lat": 27.04796, "lon": 88.26694, "type": "place_of_worship" },
     { "id": "st_pauls_school", "name": "St. Pauls School", "keywords": ["st. pauls school"], "lat": 27.03257, "lon": 88.26425, "type": "educational" }
   ]
 }

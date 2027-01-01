@@ -571,21 +571,21 @@
       "boundary_status": "inside_provisional_boundary"
     },
     {
-      "id": "union_church",
-      "name": "Union Church",
-      "osm_name": "Union Church",
+      "id": "st_andrews_church",
+      "name": "St. Andrew's Church",
+      "osm_name": "St. Andrew's Church",
       "type": "place_of_worship",
-      "lat": 27.037554,
-      "lon": 88.264952,
-      "utm_e": 625466.76,
-      "utm_n": 2991224.3,
-      "elevation_m": 2130.66,
+      "lat": 27.047959,
+      "lon": 88.266938,
+      "utm_e": 625652.16,
+      "utm_n": 2992379.0,
+      "elevation_m": 2145.26,
       "local_pos": [
-        176.4,
-        50.0,
-        20.6
+        361.8,
+        64.6,
+        -1134.1
       ],
-      "source": "osm_node_6091968085",
+      "source": "osm_way_349466459",
       "verification_status": "verified_osm_feature",
       "boundary_status": "inside_provisional_boundary"
     },

@@ -95,12 +95,40 @@ func _run_all() -> void:
 	var rp := load("res://scripts/world/roof_physics.gd")
 	_check("All 7 roof materials & showcase present", rp.ROOF_MAT_SPECS.size() == 7 and not world.get("_roof_showcase").is_empty())
 
+	await _check_church_steps(world)
 	world.queue_free()
 	await process_frame
 
 	_check_placed_models(wdb)
 	print("\n=== RESULT: %d PASSED, %d FAILED ===" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
+
+
+## The person walks from the road up to the church, the way a player would.
+func _check_church_steps(world: Node) -> void:
+	var builder = load("res://scripts/world/landmark_builder.gd")
+	var bottom: Vector3 = builder.CHURCH_STEPS[0]
+	world.avatar_mgr.switch_to(1)
+	var av = world.avatar_mgr.avatar
+	world.streamer.force_load_around(bottom, 0)
+	var start := Vector3(builder.CHURCH_GATE.x - 2.0, 0.0, bottom.z)
+	start.y = root.get_node("WorldDatabase").get_surface_height(start.x, start.z) + 0.3
+	av.global_position = start
+	av.velocity = Vector3.ZERO
+	av.global_rotation.y = PI / 2.0  # Facing the church
+	world.camera_rig.set_target(av, true)
+	for i in 20:
+		await physics_frame
+	world.hud._dpad_vec = Vector2(0.0, 1.0)
+	for i in 1800:
+		av.touch_sprint = true
+		await physics_frame
+		if av.global_position.x > 351.0:
+			break
+	world.hud._dpad_vec = Vector2.ZERO
+	av.touch_sprint = false
+	var at: Vector3 = av.global_position
+	_check("A person can walk from the road up to the church", at.x > 351.0 and absf(at.y - 66.2) < 0.5, str(at))
 
 
 ## The church and the school stand on their own ground: on no road and in no other house.
@@ -120,7 +148,7 @@ func _check_placed_models(wdb: Node) -> void:
 		for i in range(21):
 			for j in range(21):
 				var local := Vector3(box.position.x + box.size.x * i / 20.0, 0.0, box.position.z + box.size.z * j / 20.0)
-				if id == "union_church" and local.z > 8.0:
+				if id == "st_andrews_church" and local.z > 8.0:
 					continue  # The way in to the road
 				var p := at * local
 				highest = maxf(highest, wdb.get_surface_height(p.x, p.z))
@@ -140,9 +168,16 @@ func _check_placed_models(wdb: Node) -> void:
 								hits[r["name"]] = true
 		_check("%s overlaps no other house or road" % id, hits.is_empty(), str(hits.keys()))
 		_check("%s: the hill doesn't come through its floor" % id, highest < at.origin.y + 0.05, "%.2f m" % (highest - at.origin.y))
-	var gate: Vector2 = builder.CHURCH_GATE
-	var step: float = builder.PLACED["union_church"]["at"].y - 0.25 - wdb.get_surface_height(gate.x + 1.0, gate.y)
-	_check("People can step from the road to the church", absf(step) < 0.4, "%.2f m" % step)
+	var steps: Array = builder.CHURCH_STEPS
+	var lift: float = steps[0].y - wdb.get_surface_height(steps[0].x, steps[0].z)
+	_check("The church steps start at the ground", absf(lift) < 0.3, "%.2f m" % lift)
+	var buried := 0
+	for i in 28:
+		var p: Vector3 = steps[0].lerp(steps[1], i / 27.0)
+		for side in [-2.0, 0.0, 2.0]:
+			if wdb.get_surface_height(p.x, p.z + side) > p.y + 0.25:
+				buried += 1
+	_check("The hill doesn't cover the church steps", buried == 0, str(buried))
 	marks.free()
 
 
