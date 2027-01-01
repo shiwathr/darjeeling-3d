@@ -122,7 +122,7 @@ func _cafe(title: String) -> void:
 		RoundMesh.ball(_st, Vector3(-0.98 + i * 0.19, 1.43, -5.9), Vector3(0.07, 0.05, 0.07), Color(0.80, 0.62, 0.36), 7)
 	RoundMesh.tube(_st, [Vector3(0.8, 1.05, -5.9), Vector3(0.8, 1.25, -5.9), Vector3(0.8, 1.34, -5.9)], [Vector2(0.13, 0.13), Vector2(0.14, 0.14), Vector2(0.05, 0.05)], Color(0.62, 0.63, 0.65), 12)
 	_box(Vector3(-0.95, 1.5, -7.98), Vector3(0.95, 2.6, -7.93), Color(0.13, 0.17, 0.15))
-	_sign("%s\n\nDarjeeling tea  ₹30\nMomo  ₹60\nThukpa  ₹80" % title, Vector3(0, 2.05, -7.90), 0.0, 0.0024)
+	_sign("%s\n\nDarjeeling tea\nMomo\nThukpa" % title, Vector3(0, 2.05, -7.90), 0.0, 0.0024)
 	_person(Vector3(0.1, 0, -6.9), 0.0, {"jacket": "e4dfd2", "trousers": "2e3138", "hat": "e4dfd2"})
 	spots.append({"at": Vector3(0, 0, -4.8), "reach": 1.6, "do": "order"})
 	for at in [Vector3(-2.9, 0, -2.0), Vector3(2.9, 0, -2.0), Vector3(-2.9, 0, -4.9), Vector3(2.9, 0, -4.9)]:

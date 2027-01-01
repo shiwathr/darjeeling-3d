@@ -10,13 +10,17 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 - The figure has knees and elbows and moves differently in each of these.
 - JUMP and RUN buttons on foot. The camera also looks up and down, with its speed and direction in the menu.
 - Getting into a car: the driver walks to the door and sits down. Getting out finds a free place beside the car. Works in Explore mode too.
-- `tests/run_character_tests.gd` tests movement, camera, touch and cars.
 - Real 3D models: a `.glb` file with the right name in `game/assets/models/` replaces the built-in car, landmark or plant. The names and rules are in the README there, and `tools/godot/check_models.gd` checks the files.
 - 20 real hotels, cafes and shops can be entered. Each has a door with its name, steps from the road and a letter on the map (H, C, S).
-- Hotels: pay for a room at reception, sleep, choose when to wake up, and the game is saved. Cafes: order and eat to run faster for a while. Shops: jackets, running shoes and snacks.
+- Hotels: take a room at reception, sleep, choose when to wake up, and the game is saved. Cafes: order and eat to run faster for a while. Shops: jackets, running shoes and snacks.
 - Woods, leafy trees and bushes on open hillsides, drawn in one call for each kind and with simple shapes far away.
 
 ### Changed
+- The Gas and Brake buttons on the screen work again, and let go when you get out of the car. Three button symbols that the fonts cannot draw are replaced.
+- Hotels, cafes and shops can be entered again, and everything in them is free.
+- Phones with sharp screens are no longer taken for tablets, which gave them small buttons and heavier graphics.
+- On phones, every button is large enough for a thumb, and the controls step aside while a window is open.
+- The main test suite matches the explore-only game.
 - A more natural look: softer light, clouds, stars, haze that matches the sky, and Kanchenjunga as a real snow range instead of cones.
 - People, animals and cars are rounded instead of made of boxes. Walkers move their arms and legs.
 - Roads, stone walls, roofs, paving, gravel, grass, earth and plaster are real photographs from Poly Haven (free for any use), drawn at their real size.

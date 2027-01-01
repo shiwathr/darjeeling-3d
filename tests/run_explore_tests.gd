@@ -67,8 +67,8 @@ func _run_all() -> void:
 	var h_texts: Array[String] = []
 	for b in h_btns:
 		h_texts.append((b as Button).text)
-	_check("HUD has collapsible ☰ Menu, D-Pad (▲▼◀▶), Camera rotation, and NO corner minimap",
-		h_texts.has("☰ Menu") and h_texts.has("▲") and h_texts.has("▼") and h_texts.has("◀") and h_texts.has("▶") and h_texts.has("↺ Cam") and h_texts.has("Cam ↻") and hud_node.get("minimap") == null)
+	_check("HUD has collapsible Menu, D-Pad (▲▼◀▶), Camera rotation, and NO corner minimap",
+		h_texts.has("Menu") and h_texts.has("▲") and h_texts.has("▼") and h_texts.has("◀") and h_texts.has("▶") and h_texts.has("◀ Cam") and h_texts.has("Cam ▶") and hud_node.get("minimap") == null)
 	_check("HUD includes complete Eagle flight controls (Take Off, Land, Ascend, Descend, Flap, Glide, Speed+/-)",
 		h_texts.has("Take Off") and h_texts.has("Land") and h_texts.has("Ascend") and h_texts.has("Descend") and h_texts.has("Flap") and h_texts.has("Glide") and h_texts.has("Speed +") and h_texts.has("Speed -"))
 

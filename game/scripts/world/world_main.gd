@@ -24,6 +24,8 @@ var _mats: MaterialLibrary
 var _roof_showcase: Dictionary = {}
 var _roof_wetness: float = 0.0
 var _roof_snow: float = 0.0
+var _outside := Node3D.new()  # Where the player is in town while they are in a room
+var _labels_were_on: bool = true
 
 
 func _ready() -> void:
@@ -95,6 +97,7 @@ func _ready() -> void:
 	else:
 		vehicle.reset_to_pose(_spawn_pos, _spawn_yaw)
 
+	add_child(_outside)
 	avatar_mgr.setup(vehicle)
 	interiors.setup(avatar_mgr.avatar)
 
@@ -123,7 +126,7 @@ func _ready() -> void:
 		place_labels.set_bird_eye_scale(m == CameraRig.Mode.BIRD_EYE)
 	)
 	env_ctrl.atmosphere_changed.connect(func(tl: String, wl: String): hud.set_atmosphere_labels(tl, wl))
-	hud.camera_pressed.connect(func(): camera_rig.cycle_mode())
+	hud.camera_pressed.connect(_cycle_camera)
 	hud.labels_pressed.connect(_toggle_labels)
 	hud.time_pressed.connect(func(): env_ctrl.cycle_time())
 	hud.weather_pressed.connect(func(): env_ctrl.cycle_weather())
@@ -155,13 +158,29 @@ func _ready() -> void:
 		if msg.is_empty():
 			hud.set_door_prompt("")
 		else:
-			hud.set_door_prompt(msg, func(): interiors.use())
+			hud.set_door_prompt(msg, interiors.press_action)
 	)
 	interiors.entered.connect(func(place: Dictionary):
-		camera_rig.indoors = true
+		_outside.global_position = InteriorManager.outside_of(place)
+		_labels_were_on = place_labels.visible
+		place_labels.set_labels_visible(false)
+		_set_indoors(true)
 		hud.show_toast("Inside %s" % String(place.get("name", "Building")))
 	)
-	interiors.left.connect(func(): camera_rig.indoors = false)
+	interiors.left.connect(func(_place: Dictionary):
+		place_labels.set_labels_visible(_labels_were_on)
+		hud.hide_choice()
+		_set_indoors(false)
+	)
+	interiors.choice_requested.connect(hud.show_choice)
+	hud.choice_made.connect(interiors.choose)
+	interiors.said.connect(hud.show_toast)
+	interiors.slept.connect(func(time_name: String):
+		GameConfig.time_preset = GameConfig.TimePreset[time_name]
+		GameConfig.weather_preset = GameConfig.WeatherPreset.CLEAR
+		env_ctrl.apply_atmosphere()
+		_save_viewpoint()
+	)
 
 	# Architectural Roof Showcase Building
 	var sc_xz := Vector2(_spawn_pos.x + 14.0, _spawn_pos.z + 10.0)
@@ -187,8 +206,30 @@ func _ready() -> void:
 			_on_location_selected(sp_place)
 
 
+## The place in town that counts as where the player is, also while they are in a room high above it.
+func _town_node() -> Node3D:
+	return _outside if interiors.is_inside() else avatar_mgr.get_active_node()
+
+
+func _set_indoors(on: bool) -> void:
+	env_ctrl.indoors = on
+	env_ctrl.apply_atmosphere()
+	camera_rig.indoors = on
+	camera_rig.set_mode(CameraRig.Mode.CHASE)
+	camera_rig.set_target(avatar_mgr.avatar, true)
+	for part in [streamer, env_ctrl, life_mgr, traffic]:
+		part.set_target(_town_node())
+
+
+func _cycle_camera() -> void:
+	if interiors.is_inside():  # There is no room for the far views
+		camera_rig.set_mode(CameraRig.Mode.COCKPIT if camera_rig.current_mode == CameraRig.Mode.CHASE else CameraRig.Mode.CHASE)
+	else:
+		camera_rig.cycle_mode()
+
+
 func _process(delta: float) -> void:
-	var active := avatar_mgr.get_active_node()
+	var active := _town_node()
 	if active == null:
 		return
 
@@ -222,7 +263,7 @@ func _process(delta: float) -> void:
 		hud.set_location_info(rname, elev_now, GameConfig.get_temperature_c(elev_now))
 		hud.update_map_pos(p, active.rotation.y)
 
-		if avatar_mgr.current_type == AvatarManager.AvatarType.MAN:
+		if avatar_mgr.current_type == AvatarManager.AvatarType.MAN and not interiors.is_inside():
 			var near_v := traffic.find_nearest_vehicle(p, 6.2)
 			if not near_v.is_empty():
 				hud.set_nearby_vehicle_prompt("Ride Bike" if String(near_v["kind"]) == "motorcycle" else "Enter Car")
@@ -233,6 +274,9 @@ func _process(delta: float) -> void:
 
 
 func _toggle_enter_vehicle() -> void:
+	if interiors.is_inside():
+		hud.show_toast("Go outside first")
+		return
 	if avatar_mgr.current_type == AvatarManager.AvatarType.CAR:
 		avatar_mgr.switch_to(AvatarManager.AvatarType.MAN)
 		return
@@ -259,11 +303,11 @@ func _toggle_enter_vehicle() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("camera_switch"):
-		camera_rig.cycle_mode()
+		_cycle_camera()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
 		if avatar_mgr.current_type == AvatarManager.AvatarType.MAN:
-			interiors.use()
+			interiors.press_action()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F:
 		_toggle_enter_vehicle()
 
@@ -292,6 +336,7 @@ func _on_location_selected(place: Dictionary) -> void:
 func _visit_roof_lab() -> void:
 	if _roof_showcase.is_empty():
 		return
+	interiors.leave(true)
 	var rnode: Node3D = _roof_showcase["root"]
 	var view_pos := rnode.global_position + Vector3(0.0, 2.5, 13.0)
 	streamer.force_load_around(view_pos, 1)
@@ -320,7 +365,7 @@ func _visit_roof_lab() -> void:
 
 
 func _save_viewpoint() -> void:
-	var active := avatar_mgr.get_active_node()
+	var active := _town_node()
 	if active == null:
 		return
 	SaveManager.save_drive_state(active.global_position, rad_to_deg(active.rotation.y), "Darjeeling Ridge", camera_rig.current_mode)

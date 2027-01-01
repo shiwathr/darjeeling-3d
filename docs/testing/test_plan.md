@@ -19,12 +19,13 @@
    - `EnvironmentController` time & weather transitions.
    - `SaveManager` JSON persistence round-trip.
 
-3. **Person on Foot (`godot4 --headless --fixed-fps 60 --path game -s ../tests/run_character_tests.gd`)**
-   - Walking, running, sprinting, stepping back, sidestepping, turning and jumping, on level ground, slopes, stairs, kerbs and real hillsides.
-   - Animation of each state, and models with and without their own clips.
-   - Camera limits, speed, distance to walls, and the change between person and car.
-   - Joystick, camera drag, `JUMP` and `RUN` with several fingers at once.
-   - Getting into and out of cars, beside walls and on slopes.
+   - On-screen joystick, pedals and buttons with several fingers, and their size and place on four screen shapes.
+   - Hotels, cafes and shops: the door, paying, sleeping and eating.
+   - Roads, trees, landmarks and models: nothing overlaps, and the ground is solid.
+
+3. **Explore Suite (`godot4 --headless --path game -s ../tests/run_explore_tests.gd`)**
+   - Main menu, HUD, the four characters, motorcycles, wildlife and roofs.
+   - Union Church and St. Pauls School stand clear of roads and houses.
 
 ## Manual Platform Checklist (Pre-Release)
 - [ ] Windows PC 60 FPS soak test on High preset.
