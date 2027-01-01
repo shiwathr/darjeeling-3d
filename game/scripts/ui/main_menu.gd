@@ -65,6 +65,7 @@ func _build_ui() -> void:
 	_hero_card.add_theme_stylebox_override("panel", _style_panel(Color(0.05, 0.08, 0.13, 0.92)))
 	_hero_card.set_anchors_preset(Control.PRESET_CENTER)
 	_hero_card.offset_left = -260; _hero_card.offset_right = 260; _hero_card.offset_top = -230; _hero_card.offset_bottom = 230
+	_hero_card.grow_vertical = Control.GROW_DIRECTION_BOTH  # Stays in the middle when it needs more room
 	add_child(_hero_card)
 
 	var v := VBoxContainer.new()

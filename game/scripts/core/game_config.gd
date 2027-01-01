@@ -101,9 +101,7 @@ func _ready() -> void:
 
 	var mobile_touch := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") \
 		or (OS.has_feature("web_macos") and DisplayServer.is_touchscreen_available())
-	var win_sz := DisplayServer.window_get_size()
-	var short_side := mini(win_sz.x, win_sz.y)
-	is_tablet = mobile_touch and short_side >= 700
+	is_tablet = mobile_touch and is_tablet_screen(DisplayServer.window_get_size(), DisplayServer.screen_get_scale())
 	is_phone = mobile_touch and not is_tablet
 	if is_phone or is_tablet:
 		show_touch_controls = true
@@ -117,6 +115,14 @@ func _ready() -> void:
 	refresh_controllers()
 
 
+## By the real size: phones have as many pixels as tablets, only smaller ones.
+static func is_tablet_screen(pixels: Vector2i, pixel_scale: float) -> bool:
+	var short_side := mini(pixels.x, pixels.y)
+	if pixel_scale <= 1.0 and maxi(pixels.x, pixels.y) > short_side * 1.7:
+		return false  # The size is not known, but only phones are this long
+	return short_side / maxf(pixel_scale, 1.0) >= 600.0
+
+
 func get_paint_info() -> Dictionary:
 	var idx := clampi(selected_paint_index, 0, TAXI_PAINTS.size() - 1)
 	return TAXI_PAINTS[idx]
@@ -128,13 +134,20 @@ func is_touch_device() -> bool:
 
 func apply_ui_scale(in_menu: bool) -> void:
 	var win_sz := DisplayServer.window_get_size()
+	var wanted := 1.0
 	var short_side := mini(win_sz.x, win_sz.y)
 	if is_phone or short_side < 640:
-		get_window().content_scale_factor = 1.65
+		# At this size the smallest button is as large as a thumb on any phone
+		var tall := maxf(600.0 if in_menu else 430.0, 720.0 * win_sz.y / maxf(win_sz.x, 1.0))
+		var fit := minf(win_sz.x / 1920.0, win_sz.y / 1080.0)
+		wanted = win_sz.y / maxf(fit * tall, 1.0)
 	elif is_tablet or short_side < 920:
-		get_window().content_scale_factor = 1.35 if in_menu else 1.2
+		wanted = 1.35 if in_menu else 1.2
 	else:
-		get_window().content_scale_factor = 1.35 if in_menu else 1.0
+		wanted = 1.35 if in_menu else 1.0
+	# Setting it tells every window to lay itself out again, and they call this, so only when it changes
+	if absf(get_window().content_scale_factor - wanted) > 0.001:
+		get_window().content_scale_factor = wanted
 
 
 func refresh_controllers() -> void:

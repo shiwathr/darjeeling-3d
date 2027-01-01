@@ -2,7 +2,7 @@ class_name GameHUD
 extends CanvasLayer
 ## Clean, Responsive HUD for DARJEELING 3D (Phone, Tablet & PC).
 ## - No map in the lower-right corner (Map is inside the collapsible menu).
-## - One collapsible top-right menu (☰ Menu) holding all extra options.
+## - One collapsible top-right menu (Menu) holding all extra options.
 ## - Virtual Joystick + Up/Down/Left/Right directional buttons + Camera rotation.
 ## - Context-aware controls for Human/Dog/Cat, Car/Motorcycle, and full Eagle flight.
 
@@ -15,6 +15,7 @@ signal avatar_selected(kind: int)
 signal enter_vehicle_pressed
 signal location_selected(place: Dictionary)
 signal roof_lab_pressed
+signal choice_made(index: int)
 
 var _full_map: MinimapControl
 var _map_overlay: Control
@@ -44,6 +45,11 @@ var _poi_desc: Label
 var _poi_bm_btn: Button
 var _selected_poi: Dictionary = {}
 
+var _choice_panel: PanelContainer
+var _choice_title: Label
+var _choice_lbl: Label
+var _choice_btns: VBoxContainer
+
 var _toast_lbl: Label
 var _toast_timer: float = 0.0
 
@@ -52,6 +58,8 @@ var _controls_root: Control
 var _stick: TouchStick
 var _dpad_vec: Vector2 = Vector2.ZERO
 var _cam_rot_dir: float = 0.0
+var _gas: float = 0.0  # The pedals, used together with the joystick
+var _brake: float = 0.0
 
 var _foot_box: Control
 var _car_box: Control
@@ -104,12 +112,13 @@ func setup(vehicle: VehicleBase, avatar: AvatarController, cam_rig: CameraRig = 
 	_avatar = avatar
 	_camera_rig = cam_rig
 	_build_top_bar()
+	_build_navigation_controls()
 	_build_collapsible_menu()
 	_build_poi_card()
 	_build_places_panel()
 	_build_about_panel()
 	_build_full_map()
-	_build_navigation_controls()
+	_build_choice_panel()
 	_build_toast()
 
 	_gfx_panel = load("res://scripts/ui/graphics_settings_panel.gd").new()
@@ -125,6 +134,9 @@ func set_graphics_refs(sun: DirectionalLight3D, cam: Camera3D, env: Environment)
 
 func _on_viewport_resized() -> void:
 	GameConfig.apply_ui_scale(false)
+	UiTheme.fit(_places_panel, Vector2(330, 230))
+	UiTheme.fit(_about_panel, Vector2(300, 180))
+	_menu_drawer.offset_bottom = minf(510.0, _menu_drawer.get_viewport_rect().size.y - 10.0)
 
 
 func _build_top_bar() -> void:
@@ -132,7 +144,7 @@ func _build_top_bar() -> void:
 	var badge := PanelContainer.new()
 	badge.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.78)))
 	badge.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	badge.offset_left = 12; badge.offset_top = 12; badge.offset_right = 290; badge.offset_bottom = 66
+	badge.offset_left = 12; badge.offset_top = 12; badge.offset_right = 262; badge.offset_bottom = 66
 	add_child(badge)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
@@ -143,7 +155,7 @@ func _build_top_bar() -> void:
 	v.add_child(_elev_lbl)
 
 	# Single collapsible menu button at top-right
-	_menu_btn = _button("☰ Menu", 96, 42, func():
+	_menu_btn = _button("Menu", 96, 42, func():
 		if _menu_drawer != null:
 			_menu_drawer.visible = not _menu_drawer.visible
 	)
@@ -153,7 +165,7 @@ func _build_top_bar() -> void:
 
 	_door_btn = _button("Enter Building [E]", 150, 38, func(): pass)
 	_door_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_door_btn.offset_left = -85; _door_btn.offset_right = 85; _door_btn.offset_top = 16; _door_btn.offset_bottom = 54
+	_door_btn.offset_left = -85; _door_btn.offset_right = 85; _door_btn.offset_top = 12; _door_btn.offset_bottom = 60
 	_door_btn.visible = false
 	add_child(_door_btn)
 
@@ -172,6 +184,7 @@ func _build_collapsible_menu() -> void:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 6)
 	scroll.add_child(v)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 
 	v.add_child(_label("EXPLORATION CHARACTER", 12, Color(0.95, 0.80, 0.36)))
 	var char_grid := GridContainer.new()
@@ -181,7 +194,7 @@ func _build_collapsible_menu() -> void:
 	v.add_child(char_grid)
 	for item in [[1, "Human"], [2, "Dog"], [3, "Cat"], [4, "Eagle"]]:
 		var k := int(item[0])
-		var cb := _button(String(item[1]), 116, 36, func():
+		var cb := _button(String(item[1]), 116, 40, func():
 			_menu_drawer.visible = false
 			emit_signal("avatar_selected", k)
 		)
@@ -189,27 +202,28 @@ func _build_collapsible_menu() -> void:
 
 	v.add_child(HSeparator.new())
 	v.add_child(_label("NAVIGATION & PLACES", 12, Color(0.95, 0.80, 0.36)))
-	v.add_child(_button("Darjeeling Map", 240, 36, func(): _menu_drawer.visible = false; open_map()))
-	v.add_child(_button("Places & Search", 240, 36, func(): _menu_drawer.visible = false; _toggle_places(true)))
-	v.add_child(_button("Architectural Roof Lab", 240, 36, func(): _menu_drawer.visible = false; emit_signal("roof_lab_pressed")))
-	v.add_child(_button("About Darjeeling 3D", 240, 36, func(): _menu_drawer.visible = false; _toggle_about()))
+	v.add_child(_button("Darjeeling Map", 240, 40, func(): _menu_drawer.visible = false; open_map()))
+	v.add_child(_button("Places & Search", 240, 40, func(): _menu_drawer.visible = false; _toggle_places(true)))
+	v.add_child(_button("Architectural Roof Lab", 240, 40, func(): _menu_drawer.visible = false; emit_signal("roof_lab_pressed")))
+	v.add_child(_button("About Darjeeling 3D", 240, 40, func(): _menu_drawer.visible = false; _toggle_about()))
 
 	v.add_child(HSeparator.new())
 	v.add_child(_label("VIEW & ATMOSPHERE", 12, Color(0.95, 0.80, 0.36)))
-	_cam_menu_btn = _button("Camera: Chase", 240, 36, func(): emit_signal("camera_pressed"))
-	_time_menu_btn = _button("Time: Day", 240, 36, func(): emit_signal("time_pressed"))
-	_weather_menu_btn = _button("Weather: Misty Fog", 240, 36, func(): emit_signal("weather_pressed"))
-	_labels_menu_btn = _button("Place Labels: ON", 240, 36, func(): emit_signal("labels_pressed"))
+	_cam_menu_btn = _button("Camera: Chase", 240, 40, func(): emit_signal("camera_pressed"))
+	_time_menu_btn = _button("Time: Day", 240, 40, func(): emit_signal("time_pressed"))
+	_weather_menu_btn = _button("Weather: Misty Fog", 240, 40, func(): emit_signal("weather_pressed"))
+	_labels_menu_btn = _button("Place Labels: ON", 240, 40, func(): emit_signal("labels_pressed"))
 	v.add_child(_cam_menu_btn)
 	v.add_child(_time_menu_btn)
 	v.add_child(_weather_menu_btn)
 	v.add_child(_labels_menu_btn)
-	v.add_child(_button("Graphics Settings", 240, 36, func():
+	v.add_child(_button("Graphics Settings", 240, 40, func():
 		_menu_drawer.visible = false
 		if _gfx_panel != null:
 			_gfx_panel.call("open_panel")
 	))
-	v.add_child(_button("Main Screen", 240, 36, func(): _menu_drawer.visible = false; emit_signal("main_menu_pressed")))
+	v.add_child(_button("Main Screen", 240, 40, func(): _menu_drawer.visible = false; emit_signal("main_menu_pressed")))
+	UiTheme.let_drag(scroll)
 
 
 func _build_navigation_controls() -> void:
@@ -245,9 +259,9 @@ func _build_navigation_controls() -> void:
 	cam_row.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	cam_row.offset_left = -216; cam_row.offset_right = -12; cam_row.offset_top = -234; cam_row.offset_bottom = -190
 	_controls_root.add_child(cam_row)
-	cam_row.add_child(_hold_button("↺ Cam", 64, 40, func(): _cam_rot_dir = -1.0, func(): _cam_rot_dir = 0.0))
-	cam_row.add_child(_button("View", 58, 40, func(): emit_signal("camera_pressed")))
-	cam_row.add_child(_hold_button("Cam ↻", 64, 40, func(): _cam_rot_dir = 1.0, func(): _cam_rot_dir = 0.0))
+	cam_row.add_child(_hold_button("◀ Cam", 64, 44, func(): _cam_rot_dir = -1.0, func(): _cam_rot_dir = 0.0))
+	cam_row.add_child(_button("View", 58, 44, func(): emit_signal("camera_pressed")))
+	cam_row.add_child(_hold_button("Cam ▶", 64, 44, func(): _cam_rot_dir = 1.0, func(): _cam_rot_dir = 0.0))
 
 	# On-foot controls (Human / Dog / Cat)
 	_foot_box = GridContainer.new()
@@ -272,8 +286,8 @@ func _build_navigation_controls() -> void:
 	_car_box.offset_left = -226; _car_box.offset_right = -12; _car_box.offset_top = -176; _car_box.offset_bottom = -14
 	_car_box.visible = false
 	_controls_root.add_child(_car_box)
-	_car_box.add_child(_hold_button("Gas", 100, 68, func(): if _vehicle: _vehicle.touch_throttle = 1.0, func(): if _vehicle: _vehicle.touch_throttle = 0.0))
-	_car_box.add_child(_hold_button("Brake/Rev", 100, 68, func(): if _vehicle: _vehicle.touch_brake = 1.0, func(): if _vehicle: _vehicle.touch_brake = 0.0))
+	_car_box.add_child(_hold_button("Gas", 100, 68, func(): _gas = 1.0, func(): _gas = 0.0))
+	_car_box.add_child(_hold_button("Brake/Rev", 100, 68, func(): _brake = 1.0, func(): _brake = 0.0))
 	_car_box.add_child(_hold_button("Handbrake", 100, 56, func(): if _vehicle: _vehicle.touch_handbrake = true, func(): if _vehicle: _vehicle.touch_handbrake = false))
 	_car_box.add_child(_button("Exit", 100, 56, func(): emit_signal("enter_vehicle_pressed")))
 
@@ -327,6 +341,7 @@ func _refresh_eagle_speed() -> void:
 
 func set_active_mode(is_car: bool, is_eagle: bool, veh_label: String = "Car") -> void:
 	_is_car_mode = is_car
+	_let_go()
 	_is_eagle_mode = is_eagle
 	if _foot_box != null: _foot_box.visible = not is_car and not is_eagle
 	if _car_box != null: _car_box.visible = is_car
@@ -339,7 +354,35 @@ func set_nearby_vehicle_prompt(prompt: String) -> void:
 		_enter_veh_btn.text = prompt if not prompt.is_empty() else "Enter Car"
 
 
+## The controls step aside while a window is open, so nothing behind it can be pressed.
+func _show_controls(on: bool) -> void:
+	if _controls_root.visible == on:
+		return
+	_controls_root.visible = on
+	_let_go()
+
+
+func _let_go() -> void:
+	_gas = 0.0
+	_brake = 0.0
+	_cam_rot_dir = 0.0
+	_dpad_vec = Vector2.ZERO
+	if _vehicle != null:
+		_vehicle.touch_throttle = 0.0
+		_vehicle.touch_brake = 0.0
+		_vehicle.touch_steer = 0.0
+		_vehicle.touch_handbrake = false
+	if _avatar != null:
+		_avatar.touch_stick = Vector2.ZERO
+		_avatar.touch_sprint = false
+		_avatar.touch_ascend = 0.0
+		_avatar.touch_flap = false
+		_avatar.touch_glide = false
+
+
 func _process(delta: float) -> void:
+	if _controls_root != null:
+		_show_controls(not [_menu_drawer, _places_panel, _about_panel, _map_overlay, _choice_panel, _gfx_panel].any(func(w): return w != null and w.visible))
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_lbl != null:
@@ -350,12 +393,8 @@ func _process(delta: float) -> void:
 
 	if _is_car_mode and _vehicle != null:
 		_vehicle.touch_steer = -combined.x
-		if absf(_dpad_vec.y) > 0.1 or absf(stick_val.y) > 0.1:
-			_vehicle.touch_throttle = maxf(0.0, combined.y)
-			_vehicle.touch_brake = maxf(0.0, -combined.y)
-		else:
-			_vehicle.touch_throttle = maxf(0.0, stick_val.y)
-			_vehicle.touch_brake = maxf(0.0, -stick_val.y)
+		_vehicle.touch_throttle = maxf(_gas, combined.y)
+		_vehicle.touch_brake = maxf(_brake, -combined.y)
 	elif _avatar != null:
 		_avatar.touch_stick = combined
 
@@ -379,14 +418,14 @@ func _build_poi_card() -> void:
 	_poi_title = _label("Landmark", 16, Color(0.98, 0.86, 0.46))
 	_poi_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(_poi_title)
-	_poi_bm_btn = _button("☆ Save", 72, 28, func():
+	_poi_bm_btn = _button("☆ Save", 72, 40, func():
 		if not _selected_poi.is_empty():
 			var pid := String(_selected_poi.get("id", _selected_poi.get("name", "")))
 			var saved := SaveManager.toggle_bookmark(pid, _selected_poi)
 			_poi_bm_btn.text = "★ Saved" if saved else "☆ Save"
 	)
 	hdr.add_child(_poi_bm_btn)
-	hdr.add_child(_button("✕", 28, 28, func(): _poi_card.visible = false))
+	hdr.add_child(_button("✕", 40, 40, func(): _poi_card.visible = false))
 	_poi_meta = _label("", 12, Color(0.68, 0.84, 0.94))
 	v.add_child(_poi_meta)
 	_poi_desc = _label("", 12, Color(0.86, 0.90, 0.94))
@@ -410,7 +449,7 @@ func _build_places_panel() -> void:
 	var title := _label("DARJEELING PLACES & LANDMARKS", 17, Color(0.98, 0.84, 0.42))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
-	hdr.add_child(_button("Close", 68, 30, func(): _places_panel.visible = false))
+	hdr.add_child(_button("Close", 68, 40, func(): _places_panel.visible = false))
 
 	_search_edit = LineEdit.new()
 	_search_edit.placeholder_text = "Search Chowrasta, Mall Road, Batasia Loop, Peace Pagoda..."
@@ -418,7 +457,7 @@ func _build_places_panel() -> void:
 	v.add_child(_search_edit)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 320)
+	scroll.custom_minimum_size = Vector2(0, 100)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(scroll)
 	_places_list = VBoxContainer.new()
@@ -443,12 +482,13 @@ func _refresh_places_list() -> void:
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD
 		info.add_child(sub)
 		row.add_child(info)
-		row.add_child(_button("Visit", 62, 34, func():
+		row.add_child(_button("Visit", 62, 40, func():
 			_places_panel.visible = false
 			show_poi_info(p)
 			emit_signal("location_selected", p)
 		))
 		_places_list.add_child(row)
+	UiTheme.let_drag(_places_list)
 
 
 func _build_about_panel() -> void:
@@ -466,7 +506,7 @@ func _build_about_panel() -> void:
 	var title := _label("ABOUT DARJEELING 3D", 17, Color(0.98, 0.84, 0.42))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
-	hdr.add_child(_button("Close", 68, 30, func(): _about_panel.visible = false))
+	hdr.add_child(_button("Close", 68, 40, func(): _about_panel.visible = false))
 	var body := _label(
 		"Explore Darjeeling Town, West Bengal, India in 3D.\n\n" +
 		"• Switch between Human, Dog, Cat, and Eagle\n" +
@@ -495,16 +535,61 @@ func _build_full_map() -> void:
 	_map_overlay.add_child(_full_map)
 	var bar := HBoxContainer.new()
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_left = 14; bar.offset_right = -14; bar.offset_top = 14; bar.offset_bottom = 54
+	bar.offset_left = 14; bar.offset_right = -14; bar.offset_top = 14; bar.offset_bottom = 58
 	bar.add_theme_constant_override("separation", 8)
 	_map_overlay.add_child(bar)
 	var title := _label("DARJEELING MAP", 16, Color(0.98, 0.84, 0.42))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(title)
-	bar.add_child(_button("Zoom +", 72, 34, func(): _full_map.zoom_in()))
-	bar.add_child(_button("Zoom -", 72, 34, func(): _full_map.zoom_out()))
-	bar.add_child(_button("Center", 72, 34, func(): _full_map.show_player()))
-	bar.add_child(_button("Close", 72, 34, func(): _map_overlay.visible = false))
+	bar.add_child(_button("Zoom +", 72, 40, func(): _full_map.zoom_in()))
+	bar.add_child(_button("Zoom -", 72, 40, func(): _full_map.zoom_out()))
+	bar.add_child(_button("Center", 72, 40, func(): _full_map.show_player()))
+	bar.add_child(_button("Close", 72, 40, func(): _map_overlay.visible = false))
+
+
+func _build_choice_panel() -> void:
+	_choice_panel = PanelContainer.new()
+	_choice_panel.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.14, 0.96)))
+	_choice_panel.visible = false
+	var middle := CenterContainer.new()
+	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(middle)
+	middle.add_child(_choice_panel)
+	var v := VBoxContainer.new()
+	v.custom_minimum_size = Vector2(380, 0)
+	v.add_theme_constant_override("separation", 8)
+	_choice_panel.add_child(v)
+	_choice_title = _label("", 17, Color(0.98, 0.84, 0.42))
+	_choice_lbl = _label("", 15, Color(0.88, 0.92, 0.95))
+	for l: Label in [_choice_title, _choice_lbl]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		l.custom_minimum_size.x = 380
+		v.add_child(l)
+	_choice_btns = VBoxContainer.new()
+	_choice_btns.add_theme_constant_override("separation", 8)
+	v.add_child(_choice_btns)
+
+
+## Asks the player something. The answer comes back in choice_made as the number of the button.
+func show_choice(choice: Dictionary) -> void:
+	_choice_title.text = String(choice.get("title", ""))
+	_choice_lbl.text = "\n".join(choice["ask"])
+	for c in _choice_btns.get_children():
+		_choice_btns.remove_child(c)
+		c.queue_free()
+	for i in range(choice["options"].size()):
+		_choice_btns.add_child(_button(String(choice["options"][i]["label"]), 360, 46, func():
+			hide_choice()
+			choice_made.emit(i)
+		))
+	_toast_lbl.visible = false
+	_choice_panel.visible = true
+
+
+func hide_choice() -> void:
+	_choice_panel.visible = false
 
 
 func _build_toast() -> void:
@@ -598,7 +683,7 @@ func set_door_prompt(label: String, action: Callable = Callable()) -> void:
 		return
 	_door_btn.visible = not label.is_empty()
 	if not label.is_empty():
-		_door_btn.text = label
+		_door_btn.text = GameConfig.without_keys(label)
 		for c in _door_btn.pressed.get_connections():
 			_door_btn.pressed.disconnect(c["callable"])
 		if action.is_valid():

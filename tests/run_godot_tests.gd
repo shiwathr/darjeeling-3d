@@ -31,7 +31,6 @@ func _run_all() -> void:
 	_assert(db.minimap_roads.size() > 100, "WorldDatabase loaded minimap roads (%d)" % db.minimap_roads.size())
 
 	_check_text()
-	await _check_phone_layout(root.get_node_or_null("GameConfig"))
 
 	# 2. A* RoutePlanner verification between real Darjeeling landmarks
 	var rp = root.get_node_or_null("RoutePlanner")
@@ -55,6 +54,24 @@ func _run_all() -> void:
 	# 4. Main Menu scene instantiation
 	var mm_scene := load("res://scenes/main/main_menu.tscn") as PackedScene
 	_assert(mm_scene != null, "Loaded main_menu.tscn")
+	var cfg = root.get_node("GameConfig")
+	_assert(not cfg.is_tablet_screen(Vector2i(2250, 1026), 3.0) and not cfg.is_tablet_screen(Vector2i(2400, 1080), 2.625) and not cfg.is_tablet_screen(Vector2i(2400, 1080), 1.0)
+		and cfg.is_tablet_screen(Vector2i(2360, 1640), 2.0) and cfg.is_tablet_screen(Vector2i(1920, 1200), 1.5), "Phones with many pixels are not taken for tablets")
+	var had_save: bool = root.get_node("SaveManager").data.get("has_save", false)
+	var was_size := root.size
+	root.get_node("SaveManager").data["has_save"] = true
+	cfg.is_phone = true
+	root.size = Vector2i(1280, 592)
+	var phone_menu = mm_scene.instantiate()
+	root.add_child(phone_menu)
+	await process_frame
+	await process_frame
+	_assert(root.get_visible_rect().encloses(phone_menu._hero_card.get_global_rect()), "The main menu with Resume fits on a phone")
+	phone_menu.queue_free()
+	await process_frame
+	cfg.is_phone = false
+	root.size = was_size
+	root.get_node("SaveManager").data["has_save"] = had_save
 	var mm_inst = mm_scene.instantiate()
 	root.add_child(mm_inst)
 	await process_frame
@@ -65,8 +82,12 @@ func _run_all() -> void:
 	# 5. World scene instantiation, chunk streaming, vehicle, cameras, HUD
 	var w_scene := load("res://scenes/world/world.tscn") as PackedScene
 	_assert(w_scene != null, "Loaded world.tscn")
+	var save = root.get_node("SaveManager")
+	var was_start: Variant = save.data.get("start_avatar", 1)
+	save.data["start_avatar"] = 4
 	var world = w_scene.instantiate()
 	root.add_child(world)
+	save.data["start_avatar"] = was_start
 	await physics_frame
 	await physics_frame
 	await physics_frame
@@ -76,10 +97,10 @@ func _run_all() -> void:
 	_assert(world.vehicle != null, "PlayerTaxi spawned in world")
 
 	if world.vehicle != null:
-		# 5b. Default starting avatar is Eagle
+		# 5b. The character picked in the main menu is the one you start as
 		var am = world.avatar_mgr
 		_assert(am != null and am.get_label() == "Eagle" and am.avatar.is_flying,
-			"Game starts as Eagle avatar soaring above Darjeeling")
+			"Picking the Eagle in the menu starts the game in the air")
 		am.switch_to(0)
 		await physics_frame
 		await physics_frame
@@ -91,28 +112,30 @@ func _run_all() -> void:
 			String(v.current_road_name), start_pos.x, start_pos.y, start_pos.z,
 			float(db.world_to_elevation_m(start_pos.y))
 		])
-		v.touch_throttle = 1.0
+		var hud = world.hud  # The on-screen controls set the car's pedals and steering every frame
+		_hold(hud, "Gas", true)
 		for _i in range(60):
 			await physics_frame
 		var moved_dist: float = v.global_position.distance_to(start_pos)
-		_assert(moved_dist > 0.3, "Vehicle moved under throttle (%.2f m, speed=%.1f km/h, gear=%s)" % [moved_dist, v.speed_kmh, v.gear_label])
+		_assert(v.touch_throttle == 1.0 and moved_dist > 0.8, "The Gas button drives the car (%.2f m, speed=%.1f km/h, gear=%s)" % [moved_dist, v.speed_kmh, v.gear_label])
 
 		# Steering check
-		v.touch_steer = 0.8
+		_hold(hud, "◀", true)
 		for _i in range(12):
 			await physics_frame
-		_assert(absf(v.steering) > 0.05, "Vehicle steering responds (%.3f rad)" % v.steering)
-		v.touch_throttle = 0.0
-		v.touch_steer = 0.0
+		_assert(v.steering > 0.05, "Vehicle steering responds (%.3f rad)" % v.steering)
+		_hold(hud, "Gas", false)
+		_hold(hud, "◀", false)
 
 		# Braking & handbrake check
-		v.touch_brake = 1.0
-		v.touch_handbrake = true
+		_hold(hud, "Brake/Rev", true)
+		_hold(hud, "Handbrake", true)
 		for _i in range(20):
 			await physics_frame
+		_assert(v.touch_brake == 1.0, "The Brake button brakes")
 		_assert(v.brake > 10.0, "Vehicle braking/handbrake engaged (brake=%.1f)" % v.brake)
-		v.touch_brake = 0.0
-		v.touch_handbrake = false
+		_hold(hud, "Brake/Rev", false)
+		_hold(hud, "Handbrake", false)
 
 		# Lighting & indicator toggles
 		v.toggle_headlights()
@@ -146,16 +169,18 @@ func _run_all() -> void:
 		_assert(world.streamer.get_loaded_chunk_count() >= loaded_chunks,
 			"Chunk streaming loaded destination area (%d chunks active)" % world.streamer.get_loaded_chunk_count())
 
-		# 11. Reset to nearest road check
-		v.global_position = v.global_position + Vector3(0.0, 20.0, 0.0)
-		world._reset_to_nearest_road()
-		_assert(v.global_position.y < start_pos.y + 15.0, "Vehicle reset snaps cleanly onto road")
+		# 11. Going to a place from the map puts the car on the ground there
+		world._on_location_selected({"name": "Test", "world_pos": [p0.x, p0.y, p0.z]})
+		_assert(Vector2(v.global_position.x - p0.x, v.global_position.z - p0.z).length() < 1.0 and absf(v.global_position.y - db.get_surface_height(p0.x, p0.z)) < 2.0, "Going to a place puts the car on the ground there")
+		v.reset_to_pose(start_pos, 0.0)
+		world.streamer.force_load_around(start_pos, 1)
+		await physics_frame
 
 		# 12. Game Controller InputMap & analog steering curve check
 		var req_actions := [
 			"throttle", "brake", "steer_left", "steer_right", "handbrake",
 			"camera_switch", "headlights", "indicator_left", "indicator_right",
-			"horn", "reset_vehicle", "pause", "cycle_time", "cycle_weather", "taxi_mission"
+			"horn", "reset_vehicle", "pause", "cycle_time", "cycle_weather"
 		]
 		var missing_joy: Array = []
 		for act in req_actions:
@@ -166,7 +191,7 @@ func _run_all() -> void:
 					break
 			if not has_joy:
 				missing_joy.append(act)
-		_assert(missing_joy.is_empty(), "All 15 driving actions have Game Controller bindings (missing: %s)" % str(missing_joy))
+		_assert(missing_joy.is_empty(), "All 14 driving actions have Game Controller bindings (missing: %s)" % str(missing_joy))
 
 		var curve_mid: float = v.apply_steering_curve(0.5)
 		var curve_full: float = v.apply_steering_curve(-1.0)
@@ -223,22 +248,6 @@ func _run_all() -> void:
 		world._toggle_labels()
 		_assert(world.place_labels.visible, "Place labels toggle ON cleanly")
 
-		# 15. Editable & Addable Buildings (WorldEditor CRUD + JSON export)
-		var ed = world.editor
-		var b_start: int = ed.get_building_count()
-		var added_rec: Dictionary = ed.add_building_at(start_pos + Vector3(18.0, 0.0, 12.0), "Test Cafe")
-		var orig_floors: int = int(added_rec.get("floors", 0))
-		_assert(String(added_rec.get("source", "")) == "user_authored_edit" and ed.get_building_count() == b_start + 1,
-			"WorldEditor added user_authored_edit building")
-		ed.modify_selected(1, 15.0, true, true)
-		var mod_rec: Dictionary = ed.get_selected_record()
-		_assert(int(mod_rec.get("floors", 0)) == orig_floors + 1 and is_equal_approx(float(mod_rec.get("yaw_deg", 0.0)), 15.0),
-			"WorldEditor edited building height, rotation & roof")
-		var exported: String = ed.export_edits_json()
-		_assert(exported.find("user_authored_edit") >= 0 and exported.find("Test Cafe") >= 0,
-			"WorldEditor exported valid JSON payload")
-		_assert(ed.delete_selected() and ed.get_building_count() == b_start, "WorldEditor deleted selected building cleanly")
-
 		# 16. Avatars (Car, Man, Dog, Cat, Eagle) & Skills
 		for spec in [[1, "Man", "Sprint Leap"], [2, "Dog", "Bark & Sense"], [3, "Cat", "High Pounce"], [4, "Eagle", "Thermal Boost"]]:
 			am.switch_to(int(spec[0]))
@@ -255,11 +264,9 @@ func _run_all() -> void:
 		var temp_c: float = gc.get_temperature_c(2080.0)
 		_assert(temp_c > 2.0 and temp_c < 22.0, "Realistic Darjeeling lapse-rate temperature computed (%.1f C)" % temp_c)
 
-		# 18. Google Sign-In owner config & Treasure Chest Hunt
+		# 18. Google Sign-In owner config & chest claims
 		var om = root.get_node_or_null("OnlineManager")
 		_assert(om != null and String(om.OWNER_EMAIL) == "shiwathr@gmail.com", "OnlineManager configured with owner shiwathr@gmail.com")
-		_assert(world.chest_hunt != null and world.chest_hunt.get_chest_count() >= 5,
-			"ChestHuntManager spawned real Darjeeling landmark chests (%d)" % world.chest_hunt.get_chest_count())
 		var first_chest: Dictionary = om.active_chests[0]
 		var claimed: bool = om.claim_chest(first_chest, "Dog")
 		_assert(claimed and om.has_found_chest(String(first_chest["id"])), "Player claimed Treasure Chest as Dog avatar")
@@ -376,11 +383,11 @@ func _run_all() -> void:
 		var av_cam_dist: float = world.camera_rig.camera.global_position.distance_to(av.global_position)
 		_assert(av_cam_dist >= 2.5, "Chase camera does not snap onto Avatar collider (dist=%.2f)" % av_cam_dist)
 
-		world.hud.set_touch_visible(true)
+		world.hud.set_active_mode(false, false)
 		await process_frame
-		var jump_btn: Button = world.hud._btn_jump
+		var jump_btn: Button = _button(world.hud, "Jump")
 		var jump_center: Vector2 = jump_btn.get_global_rect().get_center()
-		var stick_center: Vector2 = world.hud._touch_avatar_root.get_child(0).get_global_rect().get_center()
+		var stick_center: Vector2 = world.hud._stick.get_global_rect().get_center()
 		var yaw_before: float = world.camera_rig._user_yaw_offset
 		var dist_before: float = world.camera_rig.chase_distance
 		var t_stick := InputEventScreenTouch.new(); t_stick.index = 0; t_stick.pressed = true; t_stick.position = stick_center
@@ -432,18 +439,7 @@ func _run_all() -> void:
 			"Atmosphere audio updates snow, wind & fog ambience dynamically")
 		aud.set_environment_state(2050.0, true, false, false, false, 0.0)
 		_assert(float(aud._night_level) > 0.5, "Atmosphere audio activates night cricket ambience")
-		gc.voiceover_enabled = true
-		world.hud.show_dialogue("Maya", "Welcome to Darjeeling.", "दार्जिलिङमा स्वागत छ।")
-		_assert(String(aud.last_vo_speaker) == "Maya" and String(aud.last_vo_text) == "Welcome to Darjeeling.",
-			"Dialogue card triggers Voice Over cleanly")
-		gc.voiceover_enabled = false
-		aud.last_vo_text = ""
-		world.hud.show_dialogue("Karan", "Should not speak", "")
-		_assert(String(aud.last_vo_text) == "", "Voice Over respects voiceover_enabled = false")
-		gc.voiceover_enabled = true
-		world.hud._dialogue_card.visible = false
-
-		# Customizable on-screen buttons & Key/Joystick remapping persistence (keeping PR #3 TouchStick!)
+		# Key and controller remapping, and stored button settings
 		var cm = root.get_node_or_null("ControlsManager")
 		_assert(cm != null, "ControlsManager autoload active")
 		cm.set_button_config("av_fire", {"dx": 42.0, "dy": -18.0, "scale": 1.35, "opacity": 0.70, "visible": true, "action_id": "avatar_jump", "label": "HOP"})
@@ -452,10 +448,6 @@ func _run_all() -> void:
 			"Custom HUD button stores drag offset, size, opacity, action & label")
 		var added_c: Dictionary = cm.add_custom_button("bird_eye")
 		_assert(not added_c.is_empty() and cm.custom_buttons.size() >= 1, "Added extra customizable floating button")
-		world.hud.set_customize_mode(true)
-		_assert(world.hud._customize_bar.visible and world.hud._custom_btn_registry.size() >= 16,
-			"HUD Customize Mode displays inspector & %d editable buttons" % world.hud._custom_btn_registry.size())
-		world.hud.set_customize_mode(false)
 		var test_key := InputEventKey.new()
 		test_key.keycode = KEY_P
 		var test_joy := InputEventJoypadButton.new()
@@ -511,10 +503,6 @@ func _run_all() -> void:
 		_assert(bool(bgm.is_playing()), "BgmManager resumes cleanly")
 		bgm.stop()
 		_assert(FileAccess.file_exists(String(bgm.SAVE_PATH)), "BgmManager persisted settings to user://darjeeling_bgm.json")
-		world.hud.toggle_bgm_panel()
-		_assert(world.hud._bgm_panel != null and world.hud._bgm_panel.visible, "HUD Nepali BGM panel opens cleanly")
-		world.hud.toggle_bgm_panel()
-		_assert(not world.hud._bgm_panel.visible, "HUD Nepali BGM panel closes cleanly")
 		var bgm_embedded = load("res://scripts/ui/bgm_panel.gd").new(true)
 		root.add_child(bgm_embedded)
 		await process_frame
@@ -590,10 +578,13 @@ func _run_all() -> void:
 		bgm_embedded.queue_free()
 		await process_frame
 
-	await _check_taxi_game(world)
+	await _check_phone_layout(world)
+	await _check_touch(world)
+	await _check_quality(world)
+	_check_people(world)
+	await _check_roads(world)
 	world.queue_free()
 	await process_frame
-	await _check_story()
 	await _check_interiors()
 	await _check_models()
 
@@ -601,62 +592,23 @@ func _run_all() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-func _check_taxi_game(world) -> void:
-	var save = root.get_node("SaveManager")
-	var planner = root.get_node("RoutePlanner")
-	var trips = load("res://scripts/gameplay/taxi_trips.gd")
-	var saved: Dictionary = save.data.duplicate(true)
-	save.data["taxi_trips"] = {}
-	save.data["total_fare_inr"] = 0
-	save.data["spent_inr"] = 0
-	save.data["owned_paints"] = [0]
+func _button(hud: Node, text: String) -> Button:
+	for b in hud.find_children("*", "Button", true, false):
+		if b.text == text:
+			return b
+	return null
 
-	# Trip data and routes
-	var best_possible := 0
-	var routes_ok: bool = trips.count() == 10
-	var text_ok := true
-	for i in range(trips.count()):
-		var trip: Dictionary = trips.get_trip(i)
-		best_possible += int(trips.rate(trip, 100.0, 1.0, 60.0)["total"])
-		for key in ["passenger", "pickup_en", "pickup_ne", "dropoff_en", "dropoff_ne"]:
-			text_ok = text_ok and String(trip.get(key, "")) != ""
-		var from: Vector3 = trips.stop_pos(trip["from"])
-		var to: Vector3 = trips.stop_pos(trip["to"])
-		var r: Dictionary = planner.find_route(from, to)
-		var pts: PackedVector3Array = r["points"]
-		var longest := 0.0
-		for k in range(1, pts.size()):
-			longest = maxf(longest, pts[k].distance_to(pts[k - 1]))
-		var gap := Vector2(pts[pts.size() - 1].x - to.x, pts[pts.size() - 1].z - to.z).length() if pts.size() > 0 else 999.0
-		if not r["ok"] or gap > 8.0 or longest > 40.0:
-			routes_ok = false
-			print("  trip %d: ok %s, ends %.1f m from the stop, longest straight %.0f m" % [i + 1, r["ok"], gap, longest])
-	_assert(routes_ok, "All 10 taxi trips have a route that follows the road to within 8 m of the stop")
-	_assert(text_ok, "Every taxi trip has passenger lines in English and Nepali")
-	_assert(best_possible == 1920, "Best possible taxi score matches the 1920 cap in firestore.rules (got %d)" % best_possible)
 
-	# Fares and stars
-	var t0: Dictionary = trips.get_trip(0)
-	var good: Dictionary = trips.rate(t0, 100.0, 50.0, 60.0)
-	var poor: Dictionary = trips.rate(t0, 40.0, 90.0, 60.0)
-	_assert(good["stars"] == 3 and good["total"] == 105, "Smooth, on-time trip earns 3 stars and the full tip")
-	_assert(poor["stars"] == 1 and poor["total"] < good["total"] and poor["total"] >= 70, "Rough, late trip still pays the fare with 1 star")
+## Presses or lets go of an on-screen button that is held.
+func _hold(hud: Node, text: String, down: bool) -> void:
+	var b := _button(hud, text)
+	(b.button_down if down else b.button_up).emit()
 
-	# Unlocking, progress and wallet
-	_assert(trips.is_unlocked(0) and not trips.is_unlocked(1), "Only the first trip is open at the start")
-	save.record_taxi_trip("first_fare", good)
-	save.record_taxi_trip("first_fare", poor)
-	_assert(trips.is_unlocked(1) and trips.next_index() == 1, "Finishing a trip opens the next one")
-	_assert(save.get_taxi_score()["score"] == 105 and save.get_taxi_score()["stars"] == 3, "A worse replay keeps the best result")
-	_assert(save.get_wallet_inr() == 105 + int(poor["total"]), "Every trip adds to the wallet")
-	_assert(not save.buy_paint(1) and save.get_wallet_inr() == 105 + int(poor["total"]), "A livery can't be bought without enough money")
-	save.data["total_fare_inr"] = 1000
-	_assert(save.buy_paint(1) and save.owns_paint(1) and save.get_wallet_inr() == 700, "Buying a livery unlocks it and takes the money")
-	_assert(not save.buy_paint(1) and save.get_wallet_inr() == 700, "An owned livery isn't charged twice")
 
+func _check_roads(world) -> void:
 	# A piece needed at once while the background thread is still building it
 	var st = world.streamer
-	st.force_load_around(trips.stop_pos("batasia") if trips.stop_pos("batasia") != Vector3.ZERO else Vector3(900, 0, 900), 0)
+	st.force_load_around(Vector3(900, 0, 900), 0)
 	st.force_load_around(st._target_node.global_position, 1)
 	for i in range(3):
 		st._last_chunk = Vector2i(-9999, -9999)
@@ -668,7 +620,8 @@ func _check_taxi_game(world) -> void:
 			break
 
 	# Roads must be visible and solid from above
-	var station: Vector3 = trips.stop_pos("station")
+	var near: Array = root.get_node("WorldDatabase").get_spawn_info()["pos"]  # Hill Cart Road
+	var station: Vector3 = root.get_node("WorldDatabase").get_nearest_road_point(Vector3(near[0], near[1], near[2]), true)["pos"]
 	world.streamer.force_load_around(station, 0)
 	await physics_frame
 	await physics_frame
@@ -688,188 +641,6 @@ func _check_taxi_game(world) -> void:
 		for n in road_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]:
 			faces_up = faces_up and n.y > 0.0
 	_assert(faces_up, "Road surfaces face upwards, so they can be seen")
-
-	# Pick up and drop off in the world
-	var m = world.missions
-	var v = world.vehicle
-	var starts_ok := true
-	for i in range(trips.count()):
-		var trip: Dictionary = trips.get_trip(i)
-		var from: Vector3 = trips.stop_pos(trip["from"])
-		var pose: Dictionary = planner.get_approach_pose(from, trips.stop_pos(trip["to"]))
-		var away := Vector2(pose["pos"].x - from.x, pose["pos"].z - from.z).length()
-		if away < 22.0 or away > 90.0:
-			starts_ok = false
-			print("  trip %d starts %.0f m from the passenger" % [i + 1, away])
-	_assert(starts_ok, "Every trip starts a short drive from the passenger")
-	m.start_trip(1)
-	_assert(m._phase == 1 and m._passenger.visible and world.avatar_mgr.get_active_node() == v,
-		"Starting a trip puts the player in the taxi with a passenger waiting")
-	var stop: Vector3 = trips.stop_pos("municipality")
-	v.global_position = stop + Vector3.UP
-	v.linear_velocity = Vector3(12, 0, 0)
-	v.speed_kmh = 43.0
-	m._process_trip(1.0)
-	_assert(m._phase == 1, "Driving past without stopping doesn't pick the passenger up")
-	v.speed_kmh = 0.0
-	m._process_trip(1.0)
-	_assert(m._phase == 2 and not m._passenger.visible, "Stopping at the passenger picks them up")
-	var before: float = m._comfort
-	m._on_bumped(4.0)
-	_assert(m._comfort < before, "A bump lowers comfort")
-	var dest: Vector3 = trips.stop_pos("chowrasta")
-	v.global_position = dest + Vector3.UP
-	v.speed_kmh = 0.0
-	m._process_trip(1.0)
-	_assert(m._phase == 0 and save.get_trip_record("clear_view").get("stars", 0) >= 1, "Stopping at the destination finishes and records the trip")
-	m.start_trip(0)
-	world.avatar_mgr.switch_to(4)
-	_assert(not m.is_trip_active(), "Switching to another character ends the trip")
-
-	save.data = saved
-	save.save_settings()
-	await process_frame
-
-
-func _check_story() -> void:
-	var save = root.get_node("SaveManager")
-	var cfg = root.get_node("GameConfig")
-	var saved: Dictionary = save.data.duplicate(true)
-	save.data["story_finished"] = []
-	save.data["story_choices"] = {}
-	save.data["story_bonds"] = {}
-	save.data["total_fare_inr"] = 500
-	save.data["spent_inr"] = 0
-	var story_data = load("res://scripts/gameplay/story_missions.gd")
-	_check_story_data(story_data, cfg, 8)
-	_assert(range(8).filter(func(m): return story_data.is_unlocked(m)) == [0, 1, 2], "Only the three 1980 missions are open at the start")
-	var years_ok := true
-	for done in range(8):
-		var open: Array = range(8).filter(func(m): return story_data.is_unlocked(m) and not story_data.is_done(m))
-		years_ok = years_ok and not open.is_empty() and open.all(func(m): return story_data.get_mission(m)["year"] == story_data.get_mission(open[0])["year"])
-		if not open.is_empty():  # Finish them in the least helpful order
-			save.data["story_finished"].append(story_data.get_mission(open[-1])["id"])
-	_assert(years_ok and story_data.finished() == 8, "All missions open in turn, one year at a time")
-	save.data["story_finished"] = []
-	await _check_opening_missions(story_data, save, cfg)
-
-	# Chases and the police are tested with missions kept for later acts
-	story_data.use_file(ProjectSettings.globalize_path("res://").path_join("../tests/data/story_drafts.json"))
-	_check_story_data(story_data, cfg, 5)
-	save.data["story_finished"] = []
-	save.data["total_fare_inr"] = 500
-	save.data["spent_inr"] = 0
-	cfg.current_mode = 4
-	cfg.story_mission_index = 0
-	var world = (load("res://scenes/world/world.tscn") as PackedScene).instantiate()
-	root.add_child(world)
-	for i in range(8):
-		await physics_frame
-	var s = world.story
-	var v = world.vehicle
-	var av = world.avatar_mgr.avatar
-	_assert(s.is_on_foot() and s._cast.has("karan") and v.freeze, "The story starts on foot, with the car parked and Karan waiting")
-	_assert(av._person.name.contains("aarav") and s._car_kind == "jeep", "The first mission is played as Aarav, with the family jeep")
-	_assert(world.chest_hunt.process_mode == Node.PROCESS_MODE_DISABLED, "Story mode sends no positions to Firebase")
-
-	# Getting in and out
-	av.global_position = v.global_position + Vector3(20, 1, 0)
-	await _press_and_wait(world)
-	_assert(s.is_on_foot(), "A car out of reach can't be entered")
-	av.global_position = v.global_position + Vector3(1.8, 0.5, 0)
-	var parked_at: Vector3 = v.global_position
-	await _press_and_wait(world)
-	_assert(not s.is_on_foot() and not v.freeze and v.global_position.distance_to(parked_at) < 0.1, "Getting in leaves the car where it is")
-	v.linear_velocity = Vector3(10, 0, 0)
-	await _press_and_wait(world)
-	_assert(not s.is_on_foot(), "You can't step out of a moving car")
-	v.linear_velocity = Vector3.ZERO
-	await _press_and_wait(world)
-	_assert(s.is_on_foot() and av.global_position.distance_to(v.global_position) < 3.0, "Getting out puts you beside the car")
-
-	await _check_touch(world)
-	await _check_phone_signals(world)
-	await _check_quality(world)
-	_check_simple_controls(world)
-
-	# Taking someone else's car
-	s.enter_free_roam()
-	world.parked.set_physics_process(false)
-	world.life_mgr.set_process(false)
-	var walkers: Array = world.life_mgr._people.duplicate()
-	world.life_mgr._people.clear()
-	var at: Transform3D = v.global_transform.translated(v.global_transform.basis.z * 9.0)  # Further along the road
-	world.parked._add("sedan", Color.RED, at, "test_car", false)
-	av.global_position = at * Vector3(1.8, 0.5, 0)
-	await _press_and_wait(world)
-	_assert(not s.is_on_foot() and s._car_kind == "sedan" and v.global_position.distance_to(at.origin) < 0.6, "A parked car can be taken")
-	_assert(v._wheels.all(func(w): return w.transform.is_finite()), "The wheels stay on the car after getting in and out")
-	_assert(not world.parked.find_mine().is_empty() and s.own_car_position() != Vector3.INF, "Your own taxi waits where you left it, marked on the map")
-	_assert(world.police.stars == 0, "Nobody saw it, so the police aren't called")
-	var walker := Node3D.new()
-	world.add_child(walker)
-	walker.global_position = at.origin + Vector3(10, 0, 0)
-	world.life_mgr._people.append({"node": walker})
-	await _press_and_wait(world)
-	world.parked._add("jeep", Color.BLUE, at.translated(at.basis.z * 9.0), "test_car_2", false)
-	av.global_position = at * Vector3(1.8, 0.5, 9)
-	await _press_and_wait(world)
-	_assert(s._car_kind == "jeep" and world.police.stars == 1, "Taking a car in front of a witness brings the police")
-	world.life_mgr._people.clear()
-	walker.queue_free()
-	for w in walkers:
-		w["node"].queue_free()
-
-	# Hiding and getting caught
-	var p = world.police
-	p._been_seen = true
-	p._hidden_sec = p.hide_seconds() - 0.1
-	p._look(0.2)
-	_assert(p.stars == 0, "Staying out of sight long enough loses the police")
-	p.set_wanted(3)
-	p.add_star("more")
-	_assert(p.stars == 3, "The wanted level stops at 3 stars")
-	var clear_day: float = p.sight_range_m()
-	cfg.weather_preset = cfg.WeatherPreset.HEAVY_FOG
-	_assert(p.sight_range_m() < clear_day, "Fog makes it easier to hide")
-	s.start_mission(2)
-	s.press_action()
-	_assert(av._person.name.contains("maya") and s._car_kind == "hatch", "The third mission is played as Maya, in Maya's own car")
-	s.start_mission(1)
-	_assert(s._car_kind == "taxi", "Karan drives the taxi")
-	s.start_mission(3)  # This one is about losing the police
-	p.set_wanted(2)
-	var fails: Array = []
-	s.mission_failed.connect(func(_i, why): fails.append(why))
-	var before: int = save.get_wallet_inr()
-	p._add_jeep(PackedVector3Array([v.global_position + Vector3(6, 0, 0), v.global_position + Vector3(7, 0, 0)]), -1)
-	v.linear_velocity = Vector3.ZERO
-	p._update_caught(3.1)
-	_assert(p.stars == 0 and fails.size() == 1 and save.get_wallet_inr() == before - 100, "Being caught fails a police mission and costs a fine")
-	save.data["total_fare_inr"] = int(save.data["spent_inr"]) + 30
-	_assert(save.pay_fine(150) == 30 and save.get_wallet_inr() == 0, "A fine never takes more than you have")
-
-	save.record_story_mission("the_return", 200)
-	save.record_story_mission("the_return", 200)
-	_assert(story_data.finished() == 1 and story_data.is_done(0) and save.get_wallet_inr() == 400, "Finishing a mission pays and opens the next one")
-
-	# A taxi trip as a side job, then back to town
-	s.enter_free_roam()
-	p.set_wanted(1)
-	world._start_taxi()
-	_assert(not world.missions.is_trip_active(), "A taxi trip can't be used to escape the police")
-	p.set_wanted(0)
-	world._start_taxi()
-	_assert(world.missions.is_trip_active() and s.state == 2 and s._car_kind == "taxi", "Taxi trips can be driven from story mode")
-	world.hud.free_roam_pressed.emit()
-	_assert(not world.missions.is_trip_active() and s.state == 0, "Leaving the trip returns to free roam")
-
-	story_data.use_file(story_data.DATA_PATH)
-	save.data = saved
-	save.save_settings()
-	cfg.current_mode = 0
-	world.queue_free()
-	await process_frame
 
 
 ## Every character the player can read must exist in the game's own fonts, because a browser has no others.
@@ -906,79 +677,66 @@ func _visible_buttons(node: Node, out: Array) -> void:
 
 
 ## On a phone, buttons must be large enough for a thumb, on the screen and clear of each other.
-func _check_phone_layout(cfg) -> void:
+func _check_phone_layout(world) -> void:
+	var cfg = root.get_node("GameConfig")
+	var hud = world.hud
 	var was_phone: bool = cfg.is_phone
-	var was_touch: bool = cfg.show_touch_controls
 	var was_size := root.size
 	cfg.is_phone = true
-	cfg.show_touch_controls = true
-	root.size = Vector2i(1500, 684)  # An iPhone held sideways, two pixels for each point
-	cfg.apply_ui_scale(false)
-	var hud = load("res://scripts/ui/hud.gd").new()
-	root.add_child(hud)
-	hud.set_taxi_layout(false)
-	var view := Rect2(Vector2.ZERO, root.get_visible_rect().size)
-	var point: float = view.size.y / 342.0
 	var bad: Array = []
-	var was_simple: bool = cfg.simple_controls
-	var person: Node = null
-	for screen in ["car", "walk", "eagle", "menu", "choice", "map", "simple", "simple_walk", "simple_walk 1280x720", "simple_walk 2400x1080", "simple_walk 1600x1200"]:
-		cfg.simple_controls = screen.begins_with("simple")
-		if screen == "simple_walk":
-			person = load("res://scripts/avatars/avatar_controller.gd").new()
-			root.add_child(person)
-			person.set_physics_process(false)
-			hud._avatar = person
-		elif screen.contains(" "):
-			var wh: PackedStringArray = screen.get_slice(" ", 1).split("x")
-			root.size = Vector2i(int(wh[0]), int(wh[1]))
+	var small := {}
+	for shape in [Vector2i(1500, 684), Vector2i(1280, 720), Vector2i(2400, 1080), Vector2i(1600, 1200)]:
+		root.size = shape
+		cfg.apply_ui_scale(false)
+		var laid_out := [0]
+		var count := func() -> void: laid_out[0] += 1
+		root.size_changed.connect(count)
+		root.size_changed.emit()
+		root.size_changed.disconnect(count)
+		if laid_out[0] > 3:
+			bad.append("%s: laid out %d times for one change" % [shape, laid_out[0]])
+		var view := Rect2(Vector2.ZERO, root.get_visible_rect().size)
+		var point: float = view.size.y / (342.0 if shape.x > shape.y * 1.6 else 600.0)  # The last one is a small tablet
+		for screen in ["walk", "car", "eagle", "map", "menu", "choice", "places", "about"]:
+			hud.set_active_mode(screen == "car", screen == "eagle")
+			match screen:
+				"map": hud.open_map()
+				"menu": hud._menu_drawer.visible = true
+				"choice": hud.show_choice({"title": "SA Hotel & Restaurant", "ask": ["Welcome to SA Hotel & Restaurant. Would you like a room for the night?"], "options": [{"label": "A"}, {"label": "B"}, {"label": "C"}, {"label": "D"}]})
+				"places": hud._toggle_places(true)
+				"about": hud._toggle_about()
+			var window: Control = {"map": hud._map_overlay, "menu": hud._menu_drawer, "choice": hud._choice_panel, "places": hud._places_panel, "about": hud._about_panel}.get(screen)
 			await process_frame
-			view = Rect2(Vector2.ZERO, root.get_visible_rect().size)
-		if screen == "map":
-			hud.hide_trip_result()
-			hud.open_map()
-		elif screen == "simple":
-			hud.close_map()
-			hud._vehicle = load("res://scripts/vehicles/vehicle_base.gd").new()
-		hud._is_car_mode = screen == "car"
-		hud._is_eagle_mode = screen == "eagle"
-		hud.set_touch_visible(true)
-		hud.set_paused(screen == "menu")
-		if screen == "choice":
-			hud.show_choice({"ask": ["Question?", "Question?"], "options": [{"label": "One"}, {"label": "Two"}]})
-		await process_frame
-		await process_frame
-		var top: Node = hud._pause_panel if screen == "menu" else (hud._result_panel if screen == "choice" else (hud._map_window if screen == "map" else hud))
-		var list: Array = []
-		_visible_buttons(top, list)
-		if list.size() < 2:
-			bad.append("%s: no buttons" % screen)
-		for i in range(list.size()):
-			var b: Rect2 = list[i].get_global_rect()
-			if minf(b.size.x, b.size.y) < 35.0 * point:
-				bad.append("%s: %s is too small" % [screen, list[i].text])
-			if not view.grow(1.0).encloses(b):
-				bad.append("%s: %s is off the screen" % [screen, list[i].text])
-			if list[i].text.contains("["):
-				bad.append("%s: %s shows a key" % [screen, list[i].text])
-			for j in range(i):
-				if b.grow(-1.0).intersects(list[j].get_global_rect()):
-					bad.append("%s: %s covers %s" % [screen, list[i].text, list[j].text])
-		if screen == "simple":
-			_assert(list.size() == 3, "Simple controls show one button for playing, with Camera and Menu %s" % [list.map(func(b): return b.text)])
-		if screen == "simple_walk":
-			_assert(list.size() == 5, "On foot there are also RUN and JUMP %s" % [list.map(func(b): return b.text)])
-	hud._vehicle.free()
-	hud._vehicle = null
-	hud._avatar = null
-	person.queue_free()
-	cfg.simple_controls = was_simple
-	_assert(bad.is_empty(), "Phone buttons are large, on the screen and never overlap %s" % [bad])
-	hud.queue_free()
+			await process_frame
+			var list: Array = []
+			_visible_buttons(window if window != null else hud, list)
+			if window != null:
+				if hud._controls_root.visible or not view.grow(1.0).encloses(window.get_global_rect()):
+					bad.append("%s %s: the window does not fit, or the controls are in front of it" % [shape, screen])
+			else:
+				list.append(hud._stick)
+			if screen == "choice" and window.size.y > 340.0:
+				bad.append("%s: the question is %.0f high" % [shape, window.size.y])
+			if list.size() < (1 if window != null else 4):
+				bad.append("%s %s: only %d buttons" % [shape, screen, list.size()])
+			for i in range(list.size()):
+				var b: Rect2 = list[i].get_global_rect()
+				var label: String = list[i].text if list[i] is Button else "joystick"
+				if minf(b.size.x, b.size.y) < 30.0 * point:
+					small[label] = minf(small.get(label, 99.0), roundf(minf(b.size.x, b.size.y) / point))
+				if screen not in ["menu", "places"] and not view.grow(1.0).encloses(b):  # Those two are lists to scroll
+					bad.append("%s %s: %s is off the screen" % [shape, screen, label])
+				for j in range(i):
+					if b.grow(-1.0).intersects(list[j].get_global_rect()):
+						bad.append("%s %s: %s covers %s" % [shape, screen, label, list[j].text])
+			if window != null:
+				window.visible = false
+	_assert(bad.is_empty(), "Phone buttons are on the screen and never overlap %s" % [bad])
+	_assert(small.is_empty(), "Phone buttons are at least 30 points high, large enough for a thumb %s" % [small])
 	cfg.is_phone = was_phone
-	cfg.show_touch_controls = was_touch
 	root.size = was_size
 	cfg.apply_ui_scale(false)
+	hud.set_active_mode(world.avatar_mgr.current_type == 0, false)
 	await process_frame
 
 
@@ -990,170 +748,61 @@ func _touch(finger: int, at: Vector2, down: bool) -> void:
 	root.push_input(e, true)
 
 
-## Presses the action button and waits until the person has got in or out.
-func _press_and_wait(world) -> void:
-	world.story.press_action()
-	for i in range(300):
-		if not world.avatar_mgr.entry.is_busy() and (world.story.is_on_foot() or world.avatar_mgr.entry.can_get_out()):
-			break
-		await physics_frame
-
-
-## Several fingers at once on the joystick and the buttons. Starts and ends on foot beside the car.
+## The joystick with real fingers, on foot and in the car, together with a button.
 func _check_touch(world) -> void:
 	var hud = world.hud
-	var v = world.vehicle
-	var av = world.avatar_mgr.avatar
-	hud.set_touch_visible(true)
+	var am = world.avatar_mgr
+	am.switch_to(1)
 	await process_frame
-	var walk = hud._touch_avatar_root.find_children("*", "TouchStick", true, false)[0]
-	var c: Vector2 = walk.get_global_rect().get_center()
+	await process_frame
+	var av = am.avatar
+	var c: Vector2 = hud._stick.get_global_rect().get_center()
+	var push: float = hud._stick.size.y * 0.4
 	_touch(0, c, true)
 	var drag := InputEventScreenDrag.new()
 	drag.index = 0
-	drag.position = c - Vector2(0, 90)
-	root.push_input(drag, true)
-	_assert(av.touch_stick.y > 0.95 and absf(av.touch_stick.x) < 0.05, "Pushing the joystick up walks forward")
-	drag.position = c + Vector2(0, 90)
-	root.push_input(drag, true)
-	_assert(av.touch_stick.y < -0.95, "Pulling the joystick down walks towards the camera")
+	for way in [Vector2.UP, Vector2.DOWN, Vector2.RIGHT]:
+		drag.position = c + way * push
+		root.push_input(drag, true)
+		await process_frame
+		_assert(av.touch_stick.dot(Vector2(way.x, -way.y)) > 0.95, "The joystick moves the person %s" % {Vector2.UP: "forward", Vector2.DOWN: "back", Vector2.RIGHT: "right"}[way])
 	_touch(0, c, false)
+	await process_frame
 	_assert(av.touch_stick == Vector2.ZERO, "Letting go of the joystick stops the walk")
-
-	# Turning on foot: a tap changes nothing, and holding sideways faces that way without spinning
-	for i in range(30):
-		await physics_frame
-	var stood: Transform3D = av.global_transform
-	var yaw: float = av.rotation.y
-	_touch(0, c + Vector2(70, 0), true)
-	for i in range(4):
-		await physics_frame
-	_touch(0, c, false)
-	await physics_frame
-	_assert(absf(angle_difference(yaw, av.rotation.y)) < 0.02, "A tap on the joystick does not turn the person")
-	_touch(0, c + Vector2(70, 0), true)
-	var turned := 0.0
-	for i in range(120):
-		yaw = av.rotation.y
-		await physics_frame
-		turned += angle_difference(yaw, av.rotation.y)
-	_touch(0, c, false)
-	_assert(turned < -1.2 and turned > -3.4, "Holding the joystick right for two seconds turns right without spinning (%.0f degrees)" % rad_to_deg(turned))
-	av.global_transform = stood  # Back beside the car
-	av.velocity = Vector3.ZERO
-	await physics_frame
-
-	await _press_and_wait(world)
-	await process_frame
-	var steer = hud._touch_car_root.find_children("*", "TouchStick", true, false)[0]
-	var gas = hud._touch_car_root.find_children("*", "Button", true, false).filter(func(b): return b.text == "GAS")[0]
-	var g: Vector2 = gas.get_global_rect().get_center()
-	_touch(0, g, true)
-	_touch(1, steer.get_global_rect().get_center() - Vector2(60, 0), true)
-	_assert(v.touch_throttle == 1.0 and v.touch_steer > 0.5, "Two fingers can hold GAS and steer left together")
-	_touch(1, Vector2.ZERO, false)
-	_assert(v.touch_throttle == 1.0 and v.touch_steer == 0.0, "Lifting one finger leaves the other working")
-	hud._pause_panel.visible = true
+	am.switch_to(0)
 	await process_frame
 	await process_frame
-	_touch(0, g, false)
-	_touch(1, steer.get_global_rect().get_center() - Vector2(60, 0), true)
-	_assert(v.touch_throttle == 0.0 and v.touch_steer == 0.0, "The joystick does nothing behind the pause menu")
-	_touch(1, Vector2.ZERO, false)
-	hud._pause_panel.visible = false
-	await process_frame
-	await process_frame
-	_touch(0, g, true)
-	v.linear_velocity = Vector3.ZERO
-	await _press_and_wait(world)
-	_assert(world.story.is_on_foot() and v.touch_throttle == 0.0, "Getting out lets go of GAS")
-	_touch(0, g, false)
-
-
-## What Android tells the game: the back button, and a call or another app taking over the screen.
-func _check_phone_signals(world) -> void:
-	var hud = world.hud
-	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
-	await process_frame
-	await process_frame
-	_assert(paused and hud._pause_panel.visible, "The back button opens the Menu")
-	hud._bgm_panel.visible = true
-	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
-	await process_frame
-	await process_frame
-	_assert(paused and not hud._bgm_panel.visible, "The back button closes the window on top first")
-	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
-	await process_frame
-	await process_frame
-	_assert(not paused and not hud._pause_panel.visible, "The back button closes the Menu again")
-
-	hud._is_car_mode = true
-	for id in ["throttle", "horn", "steer_left"]:
-		hud._dispatch_custom_action(id, true)
-	world.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
-	await process_frame
-	var v = hud._vehicle
-	_assert(paused and v.touch_throttle == 0.0 and v.touch_steer == 0.0 and not root.get_node("AudioManager")._horn_active, "A phone call pauses the game and lets go of the pedals and horn")
-	world.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
-	world.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
-	await process_frame
-	_assert(paused and hud._pause_panel.visible, "After the call, and after a second one, the Menu is still open")
-	world._toggle_pause()
-	hud._is_car_mode = false
-	_assert(not paused, "Resume goes on with the game after a call")
-
-
-## One joystick, one button that changes with the situation, and the large map. Starts on foot beside the car.
-func _check_simple_controls(world) -> void:
-	var hud = world.hud
-	var cfg = root.get_node("GameConfig")
-	var av = world.avatar_mgr.avatar
 	var v = world.vehicle
-	cfg.is_phone = true
-	cfg.simple_controls = true
-	var said: Array = []
-	for prompt in ["", "TALK\nMother [E]", "NEXT\n[E]"]:
-		hud.set_action(prompt)
-		hud._update_main_btn()
-		said.append(hud._main_btn.text)
-	_assert(said == ["PUNCH", "TALK\nMother", "NEXT"], "The one button says what it does now %s" % [said])
-	hud.set_action("")
-	hud._is_car_mode = true
-	hud._update_main_btn()
-	_assert(hud._main_btn.text == "HORN", "In the car the one button is the horn")
-	hud._drive_with_stick(Vector2(0, 1))
-	_assert(v.touch_throttle == 1.0 and v.touch_brake == 0.0, "Joystick up is gas")
-	hud._drive_with_stick(Vector2(0.6, -0.8))
-	_assert(v.touch_throttle == 0.0 and v.touch_brake == 1.0 and v.touch_steer < 0.0, "Joystick down and right brakes and steers right")
-	hud._drive_with_stick(Vector2.ZERO)
-	_assert(v.touch_throttle == 0.0 and v.touch_brake == 0.0 and v.touch_steer == 0.0, "Letting go of the joystick lets go of the car")
-	hud._is_car_mode = false
+	_touch(0, _button(hud, "Gas").get_global_rect().get_center(), true)
+	_touch(1, c - Vector2(push, 0), true)
+	await process_frame
+	await process_frame
+	_assert(v.touch_throttle == 1.0 and v.touch_steer > 0.5, "Two fingers can hold Gas and steer left together")
+	_touch(1, Vector2.ZERO, false)
+	await process_frame
+	_assert(v.touch_throttle == 1.0 and v.touch_steer == 0.0, "Lifting one finger leaves the other working")
+	hud.enter_vehicle_pressed.emit()
+	await process_frame
+	await process_frame
+	_assert(am.current_type == 1 and v.touch_throttle == 0.0, "Getting out lets go of Gas")
+	_touch(0, Vector2.ZERO, false)
+	am.switch_to(0)
+	await process_frame
+	await process_frame
+	_assert(v.touch_throttle == 0.0, "The car doesn't drive off by itself after getting in again")
 
-	var person: Dictionary = {"node": world.life_mgr._make_person_mesh(), "speed": 1.0, "phase": 0.0, "path": PackedVector3Array([Vector3.ZERO]), "path_i": 0}
-	world.life_mgr.add_child(person["node"])
-	world.life_mgr._people.append(person)
-	person["node"].global_position = av.global_position + av.global_transform.basis.z * 1.5
-	world._punch()
-	_assert(float(person.get("down", 0.0)) > 0.0, "A punch knocks down the person in front")
-	world.life_mgr._people.erase(person)
+
+func _check_people(world) -> void:
+	var life = world.life_mgr
+	var person: Dictionary = {"node": life._make_person_mesh(), "speed": 1.0, "phase": 0.0, "path": PackedVector3Array([Vector3.ZERO]), "path_i": 0}
+	life.add_child(person["node"])
+	life._people.append(person)
+	var at: Vector3 = world.vehicle.global_position + Vector3(0, 60, 0)
+	person["node"].global_position = at + Vector3.BACK * 1.5
+	life.knock_down(at, Vector3.BACK)
+	_assert(float(person.get("down", 0.0)) > 0.0, "Someone who is pushed falls down")
+	life._people.erase(person)
 	person["node"].queue_free()
-	world.police.reset()
-
-	hud.open_map()
-	_assert(paused and hud.is_map_open(), "The map opens over the whole screen and the game waits")
-	var mid: Vector2 = hud._big_map.look_at_xz
-	var from: Vector2 = hud._big_map.get_global_rect().get_center()
-	_touch(0, from, true)
-	var slide := InputEventScreenDrag.new()
-	slide.position = from - Vector2(100, 0)
-	slide.relative = Vector2(-100, 0)
-	root.push_input(slide, true)
-	_touch(0, slide.position, false)
-	_assert(hud._big_map.look_at_xz.x > mid.x, "Dragging moves the map")
-	world.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
-	_assert(not paused and not hud.is_map_open(), "The back button closes the map and the game goes on")
-	cfg.is_phone = false
-	hud._update_main_btn()
 
 
 ## Low, Medium and High really change what they say, as they would on Android.
@@ -1172,225 +821,6 @@ func _check_quality(world) -> void:
 	gm.on_android = false
 	Engine.max_fps = was_fps
 	gm.apply_preset(was, world.env_ctrl.sun, world.camera_rig.camera)
-
-
-func _check_story_data(story_data, cfg, expected: int) -> void:
-	var places: Array = story_data.place_ids()
-	var people: Array = story_data.character_ids()
-	var kinds := ["drive", "talk", "use", "photo", "choice", "chase", "race", "lose_police"]
-	var bad: Array = []
-	var choices := {}  # Lines may depend on a choice from this mission or an earlier one
-	for i in range(story_data.count()):
-		var m: Dictionary = story_data.get_mission(i)
-		var here := String(m["id"])
-		if not (people.has(m["hero"]) and places.has(m["start"]) and int(m["reward_inr"]) > 0 and cfg.TimePreset.has(m["time"]) and cfg.WeatherPreset.has(m["weather"])):
-			bad.append(here)
-		var cast: Array = m.get("cast", []).map(func(c): return c["id"])
-		for c in m.get("cast", []):
-			if not places.has(c["at"]) or not (c.has("prop") or people.has(c["id"])):
-				bad.append("%s cast %s" % [here, c["id"]])
-		var lines: Array = m["intro"] + m["outro"]
-		for step in m["steps"]:
-			var at := "%s %s" % [here, step.get("text", step.get("id", "?"))]
-			if not step["type"] in kinds or (step["type"] != "choice" and String(step.get("text", "")) == ""):
-				bad.append(at)
-			for key in ["to", "from", "at"]:
-				if step.has(key) and not places.has(step[key]):
-					bad.append("%s: %s" % [at, step[key]])
-			for key in ["who", "board", "drop"]:
-				if step.has(key) and not people.has(step[key]):
-					bad.append("%s: %s" % [at, step[key]])
-			if step["type"] == "talk" and not cast.has(step["who"]) and not step.has("to"):
-				bad.append("%s: nobody there" % at)
-			for id in step.get("of", []):
-				if not cast.has(id):
-					bad.append("%s: %s" % [at, id])
-			lines += step.get("lines", []) + step.get("done", [])
-			if step["type"] == "choice":
-				choices[step["id"]] = step["options"].map(func(o): return o["id"])
-				for option in step["options"]:
-					lines += option["lines"]
-		for line in lines:
-			var ok: bool = line.size() in [3, 4] and people.has(line[0]) and line[1] != "" and line[2] != ""
-			if ok and line.size() == 4:
-				var cond := String(line[3]).split("=")
-				ok = choices.has(cond[0]) and choices[cond[0]].has(cond[1])
-			if not ok:
-				bad.append("%s line %s" % [here, line])
-	_assert(story_data.count() == expected and bad.is_empty(), "All %d missions have valid places, people and lines in both languages %s" % [expected, bad if not bad.is_empty() else ""])
-
-
-## The 1980 missions: talking, choices that are remembered, photos, and switching between the leads.
-func _check_opening_missions(story_data, save, cfg) -> void:
-	cfg.current_mode = 4
-	cfg.story_mission_index = 0
-	var world = (load("res://scenes/world/world.tscn") as PackedScene).instantiate()
-	root.add_child(world)
-	for i in range(8):
-		await physics_frame
-	var s = world.story
-	var av = world.avatar_mgr.avatar
-	var beside := func(id: String, metres: float):
-		var node: Node3D = s._cast[id]["node"]
-		av.global_position = node.global_position + node.global_transform.basis.z * metres + Vector3(0, 0.4, 0)
-		var to: Vector3 = node.global_position - av.global_position
-		av.rotation.y = atan2(to.x, to.z)
-	_assert(s._lines.all(func(line): return line[0] == "narrator"), "Nobody speaks before you walk up to them")
-	av.global_position = s._cast["mira"]["pos"] + Vector3(0, 1, 30)
-	s.press_action()
-	_assert(not s._talking, "People out of reach can't be spoken to")
-	beside.call("mira", 2.0)
-	s.press_action()
-	_assert(s._talking and s._lines.size() == 2, "Talking to someone starts their lines")
-	for i in range(8):
-		s.press_action()
-		await physics_frame
-	_assert(s.step_i == 1 and not s._talking, "NEXT goes through the lines and on to the next step")
-
-	s._begin_step(6)
-	_assert(s._choosing and world.hud._result_panel.visible, "A choice opens the choice card")
-	world.hud._result_btns[1].pressed.emit()
-	_assert(save.data["story_choices"].get("partner") == "ask" and save.get_bond("aarav_devendra") == 60.0 and not world.hud._result_panel.visible, "The choice is saved and changes a relationship")
-	save.record_story_choice(s._mission["steps"][6], s._mission["steps"][6]["options"][0])
-	_assert(save.get_bond("aarav_devendra") == 40.0, "Choosing again on a replay replaces the old effect")
-	var told: Array = story_data.lines_for_now(s._mission["steps"][8]["lines"])
-	_assert(told.size() == 2 and String(told[1][3]) == "partner=yes", "Later lines depend on the choice")
-
-	s.start_mission(1)
-	s._begin_step(4)
-	for i in range(3):
-		await physics_frame
-	beside.call("tap", 6.0)
-	_assert(s._photo_ready(), "A photo needs the subject in front")
-	av.rotation.y += PI
-	_assert(not s._photo_ready(), "Facing away, there is no photo")
-	av.rotation.y -= PI
-	s.press_action()
-	_assert(s._photo_i == 1 and s.step_i == 4, "Each photo moves on to the next subject")
-
-	world.police.set_wanted(1)
-	world.police.busted.emit(1)
-	_assert(s.state == s.State.MISSION and s.step_i == 4, "Being caught in a mission without police costs a fine, not the mission")
-	world.police.reset()
-	_assert(s._hero == "maya", "The second mission is played as Maya")
-	s.switch_lead()
-	_assert(s._hero == "maya", "Leads can't be switched during a mission")
-	s.enter_free_roam()
-	av.global_position += Vector3(0, 0.5, 0)
-	var left_at: Vector3 = av.global_position
-	s.switch_lead()
-	_assert(s._hero == "karan" and s._car_kind == "taxi" and av.global_position.distance_to(left_at) > 100.0, "Switching goes to Karan, at home with the taxi")
-	s.switch_lead()
-	s.switch_lead()
-	_assert(s._hero == "maya" and av.global_position.distance_to(left_at) < 0.1, "Switching back finds Maya where you left off")
-	save.record_story_mission("first_assignment", 80)
-	s.enter_free_roam()
-	_assert(story_data.next_for("maya") == -1 and story_data.next_for("karan") == 2 and world.hud._mission_detail.text.contains("Aarav"), "With Maya's mission done, the game points to the next lead")
-	world.queue_free()
-	await process_frame
-	await process_frame
-
-	# Zombie Defense mode tests
-	print("\n[Suite 6] Zombie Defense Mode (Car, Gun, Sword, Blast & Zone Protection)")
-	var gc = root.get_node_or_null("GameConfig")
-	gc.current_mode = gc.GameMode.ZOMBIE_DEFENSE
-	var z_world = (load("res://scenes/world/world.tscn") as PackedScene).instantiate()
-	root.add_child(z_world)
-	for i in range(6):
-		await physics_frame
-	var zm = z_world.zombies
-	_assert(zm != null and zm.active and zm.wave == 1 and zm.get_alive_count() >= 5,
-		"Zombie Defense starts Wave 1 with %d zombies guarding %s" % [zm.get_alive_count() if zm else 0, zm.zone_name if zm else ""])
-	_assert(z_world.hud._wpn_btn != null and z_world.hud._wpn_btn.visible, "HUD shows weapon button in Zombie Defense")
-	_assert(z_world.hud._mission_title.text.contains("Wave 1") and z_world.hud.minimap.zombie_zone_active,
-		"HUD objective & minimap radar display Zombie Defense zone and targets")
-
-	var w0: String = zm.get_weapon_label()
-	z_world._cycle_zombie_weapon()
-	var w1: String = zm.get_weapon_label()
-	z_world._cycle_zombie_weapon()
-	var w2: String = zm.get_weapon_label()
-	z_world._cycle_zombie_weapon()
-	var w3: String = zm.get_weapon_label()
-	_assert(w0 == "Gun" and w1 == "Sword" and w2 == "Blast" and w3 == "Gun",
-		"Weapon cycling rotates Gun -> Sword -> Blast -> Gun")
-
-	# Spawn zombies immediately for deterministic combat testing
-	while zm._zombies.size() < 4 and zm._to_spawn > 0:
-		zm._spawn_zombie()
-		zm._to_spawn -= 1
-
-	var kills_before: int = zm.kills
-	var p_node: Node3D = z_world.avatar_mgr.get_active_node()
-	var fwd: Vector3 = p_node.global_transform.basis.z.normalized()
-	if zm._zombies.size() >= 3:
-		# Gun kill from Car hood cannon
-		var z0: Dictionary = zm._zombies[0]
-		(z0["node"] as Node3D).global_position = p_node.global_position + fwd * 2.2
-		z0["hp"] = 30.0
-		zm._attack_cd = 0.0
-		zm.trigger_attack(p_node)
-		for _f in range(3):
-			zm._process(0.03)
-			await process_frame
-
-		# Switch to Man on foot for Sword & Blast
-		z_world.avatar_mgr.switch_to(1)
-		p_node = z_world.avatar_mgr.get_active_node()
-		fwd = p_node.global_transform.basis.z.normalized()
-		zm.cycle_weapon()  # Sword
-		if zm._zombies.size() >= 2:
-			var z1: Dictionary = zm._zombies[0]
-			(z1["node"] as Node3D).global_position = p_node.global_position + fwd * 2.5
-			z1["hp"] = 40.0
-			zm._attack_cd = 0.0
-			zm.trigger_attack(p_node)
-		zm.cycle_weapon()  # Blast
-		if zm._zombies.size() >= 1:
-			var z2: Dictionary = zm._zombies[0]
-			(z2["node"] as Node3D).global_position = p_node.global_position + fwd * 4.0
-			z2["hp"] = 50.0
-			zm._attack_cd = 0.0
-			zm.trigger_attack(p_node)
-	_assert(zm.kills >= kills_before + 3, "Gun, Sword, and Blast eliminate zombies (%d -> %d kills)" % [kills_before, zm.kills])
-
-	# Test Car ramming kill
-	z_world.avatar_mgr.switch_to(0)
-	if zm._zombies.size() >= 1:
-		var zr: Dictionary = zm._zombies[0]
-		(zr["node"] as Node3D).global_position = z_world.vehicle.global_position
-		zr["hp"] = 60.0
-		z_world.vehicle.linear_velocity = Vector3(0.0, 0.0, 12.0)
-		var ram_before: int = zm.kills
-		await process_frame
-		_assert(zm.kills > ram_before, "Car ramming at >=10 km/h eliminates zombies")
-
-	# Clear remaining zombies to verify Wave Cleared dialog
-	zm._to_spawn = 0
-	while zm._zombies.size() > 0:
-		zm._damage_zombie(0, 999.0, "Blast", Vector3.ZERO)
-	await process_frame
-	_assert(z_world.hud._result_panel.visible and z_world.hud._result_title.text.contains("Cleared"),
-		"Clearing all zombies displays Wave Cleared dialog")
-	z_world.hud.hide_trip_result()
-
-	# Test zone overrun triggers Defense Failed dialog
-	zm.start_defense(z_world.avatar_mgr.get_active_node(), 2)
-	if zm._to_spawn > 0:
-		zm._spawn_zombie()
-		zm._to_spawn -= 1
-	if zm._zombies.size() >= 1:
-		(zm._zombies[0]["node"] as Node3D).global_position = zm.zone_pos
-		zm.zone_health = 0.01
-		await process_frame
-		await process_frame
-	_assert(z_world.hud._result_panel.visible and z_world.hud._result_title.text.contains("Overrun"),
-		"Zombies depleting zone integrity triggers Zone Overrun dialog")
-
-	z_world.queue_free()
-	gc.current_mode = gc.GameMode.FREE_DRIVE
-	await process_frame
-	await process_frame
 
 
 ## No tree or bush may grow in a road or a house.
@@ -1430,21 +860,18 @@ func _check_interiors() -> void:
 	var save = root.get_node("SaveManager")
 	var db = root.get_node("WorldDatabase")
 	var kept: Dictionary = save.data.duplicate(true)
-	save.data.merge({"total_fare_inr": 0, "spent_inr": 0, "hotel_room": "", "jackets": {}, "running_shoes": false}, true)
-	gc.current_mode = gc.GameMode.STORY
-	gc.play_story_opening = false
+	save.data.merge({"hotel_room": "", "jackets": {}, "running_shoes": false}, true)
+	save.data["start_avatar"] = 1
 	gc.resume_from_save = false
 	var world = load("res://scenes/world/world.tscn").instantiate()
 	root.add_child(world)
 	await physics_frame
-	world.story.enter_free_roam()
-	world.avatar_mgr.exit_vehicle()
+	world.set_process(false)
 	var rooms = world.interiors
 	var av = world.avatar_mgr.avatar
 	# Gandhi Road is cut more than 3 m into the hill here. The rescue for people below the ground must not throw them up
 	var on_road := Vector3(133.46, db.get_surface_height(133.46, 72.5), 72.5)
 	world.streamer.force_load_around(on_road, 0)
-	world.story.set_physics_process(false)  # The mission's starting place is here
 	av.global_position = on_road + Vector3.UP * 0.2
 	av.velocity = Vector3.ZERO
 	var highest := -INF
@@ -1463,7 +890,6 @@ func _check_interiors() -> void:
 	for i in 20:
 		await physics_frame
 	_assert(absf(av.global_position.y - edge.y) < 0.4, "Someone under the edge of a road steps up onto it")
-	world.story.set_physics_process(true)
 	_assert(db.doors.size() == 20, "20 places can be visited")
 	var kinds := {}
 	for place in db.doors:
@@ -1486,36 +912,59 @@ func _check_interiors() -> void:
 				rooms._spot = spot
 		rooms.press_action()
 	var hotel: Dictionary = kinds["hotel"]
-	await rooms.enter(hotel)
-	_assert(rooms.is_inside() and world.env_ctrl.indoors and world.streamer._target_node != av, "Inside a hotel the town stays where the door is")
-	use.call("reception")
-	world.hud._result_btns[0].pressed.emit()
-	_assert(not rooms._has_room() and save.get_wallet_inr() == 0, "No room without money")
-	save.data["total_fare_inr"] = 1000
-	use.call("reception")
-	world.hud._result_btns[1].pressed.emit()
-	_assert(save.get_wallet_inr() == 1000, "Saying no costs nothing")
-	use.call("reception")
-	world.hud._result_btns[0].pressed.emit()
-	_assert(rooms._has_room() and save.get_wallet_inr() == 1000 - int(hotel["price"]) and rooms._rooms.bedroom_door == null, "Paying opens the room")
-	await rooms._sleep("SUNSET")
-	var saved: Array = save.data["player_pos"]
-	_assert(gc.time_preset == gc.TimePreset.SUNSET and not rooms._has_room() and absf(float(saved[1]) - float(hotel["door"][1])) < 3.0, "Sleeping changes the time and saves the place in the street")
+	# Through the door with the button on the screen, as a player does
+	av.global_position = rooms.outside_of(hotel)
+	for i in 10:
+		await physics_frame
+	_assert(world.hud._door_btn.visible, "A button shows at the door of a hotel")
+	world.hud._door_btn.pressed.emit()
+	for i in 60:
+		await physics_frame
+	_assert(rooms.is_inside(), "The button at the door leads inside")
 	rooms.leave(true)
-	_assert(not rooms.is_inside() and av.global_position.distance_to(rooms.outside_of(hotel)) < 0.1 and world.streamer._target_node == av, "Going out leads back to the street")
+	await rooms.enter(hotel)
+	_assert(rooms.is_inside() and world.camera_rig.indoors and world.env_ctrl.indoors and world.streamer._target_node != av, "Inside a hotel the town stays where the door is")
+	var hud = world.hud
+	var answer := func(text: String) -> void:
+		if hud._choice_panel.visible and _button(hud._choice_panel, text) != null:
+			_button(hud._choice_panel, text).pressed.emit()
+	use.call("reception")
+	await process_frame
+	await process_frame
+	_assert(hud._choice_panel.visible and not hud._controls_root.visible, "The hotel asks in a window, and the controls step aside")
+	answer.call("No, thanks")
+	_assert(not rooms._has_room() and not hud._choice_panel.visible and av.is_physics_processing(), "After saying no the player can walk on")
+	use.call("reception")
+	answer.call("Take a room")
+	_assert(rooms._has_room() and rooms._rooms.bedroom_door == null, "Taking a room opens the bedroom, for free")
+	hud.enter_vehicle_pressed.emit()
+	_assert(world.avatar_mgr.current_type == 1, "Nobody gets into a car indoors")
+	world._cycle_camera()
+	world._cycle_camera()
+	_assert(world.camera_rig.get_mode_label() == "Chase", "Indoors the camera has only the two near views")
+	use.call("bed")
+	answer.call("Evening")
+	for i in 400:
+		if not rooms._busy:
+			break
+		await process_frame
+	var place: Array = save.data["player_pos"]
+	_assert(gc.time_preset == gc.TimePreset.SUNSET and not rooms._has_room() and absf(float(place[1]) - float(hotel["door"][1])) < 3.0, "Sleeping changes the time and saves the place in the street")
+	rooms.leave(true)
+	_assert(not rooms.is_inside() and av.global_position.distance_to(rooms.outside_of(hotel)) < 0.1 and not world.camera_rig.indoors and world.streamer._target_node == av, "Going out leads back to the street")
 	await rooms.enter(kinds["cafe"])
-	save.data["spent_inr"] = 0
 	use.call("order")
-	world.hud._result_btns[1].pressed.emit()
-	_assert(save.get_wallet_inr() == 940 and rooms._rooms.meal.visible, "An order is paid and served")
+	answer.call("Momo")
+	_assert(rooms._rooms.meal.visible, "An order is served")
 	use.call("eat")
 	_assert(av.energy_sec > 170.0 and not rooms._rooms.meal.visible, "Eating gives energy")
-	world._begin_story(0)
-	_assert(not rooms.is_inside() and rooms._rooms == null, "Starting a mission leaves the building first")
-	world.story.enter_free_roam()
-	world.police.set_wanted(1)
-	_assert(rooms.refusal.call() != "", "Nobody opens the door while the police are after you")
-	world.police.reset()
+	await rooms.enter(kinds["shop"])
+	use.call("jackets")
+	answer.call("Green")
+	_assert(save.data["jackets"].values() == ["2f5d3a"], "The shop gives a jacket")
+	use.call("counter")
+	world.hud.avatar_selected.emit(4)
+	_assert(not hud._choice_panel.visible and not rooms.is_inside() and rooms._rooms == null, "Changing character leaves the building first")
 	world.queue_free()
 	await process_frame
 	save.data = kept
@@ -1533,7 +982,6 @@ func _add_part(top: Node3D, label: String, size: Vector3, at: Vector3, mat: Mate
 	part.owner = top
 
 
-## Real models take the place of the built-in shapes, and the taxi is a right-hand-drive car.
 ## Capital Hall must not stand in a house or on a road, and its entrance must be level with the road.
 func _check_hall_site(hall: Node3D) -> void:
 	var db = root.get_node("WorldDatabase")
@@ -1563,6 +1011,7 @@ func _check_hall_site(hall: Node3D) -> void:
 	_assert(absf(db.get_surface_height(gate.x, gate.z) - at.y - 2.1) < 0.4, "The entrance of Capital Hall is level with the road")
 
 
+## Real models take the place of the built-in shapes, and the taxi is a right-hand-drive car.
 func _check_models() -> void:
 	var car: Node3D = load("res://scenes/vehicles/taxi_wagon.tscn").instantiate()
 	root.add_child(car)

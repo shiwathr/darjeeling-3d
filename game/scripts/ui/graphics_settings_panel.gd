@@ -233,10 +233,14 @@ func _ready() -> void:
 			emit_signal("settings_updated")
 	)
 
+	for b in find_children("*", "BaseButton", true, false):
+		b.custom_minimum_size.y = 40.0
+	UiTheme.let_drag(self)
 	_refresh_ui()
 
 
 func open_panel() -> void:
+	UiTheme.fit(self, Vector2(330, 255))
 	_refresh_ui()
 	visible = true
 

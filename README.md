@@ -31,12 +31,8 @@ pytest tests/geography -v
 - Run headless verification tests:
 ```bash
 godot4 --headless --path game -s ../tests/run_godot_tests.gd
-# Walking, jumping, camera, touch, and getting in and out of cars
-godot4 --headless --fixed-fps 60 --path game -s ../tests/run_character_tests.gd
-# Drives every taxi trip with the real car physics; takes several minutes
-godot4 --headless --fixed-fps 60 --path game -s ../tests/taxi_autopilot.gd
-# Plays every story mission
-godot4 --headless --fixed-fps 60 --path game -s ../tests/taxi_autopilot.gd -- --story=0
+# Menu, on-screen controls, characters, wildlife, church and school
+godot4 --headless --path game -s ../tests/run_explore_tests.gd
 ```
 
 ## Controls

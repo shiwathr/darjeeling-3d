@@ -3,7 +3,8 @@ extends Node3D
 ## Hotels, cafes and shops the player can walk into. Doors and steps stand in the town; the rooms are
 ## built high above it when someone goes in, so the town stays loaded and the windows show the real sky.
 ##
-## Hotel: pay at reception, the room opens, sleep there and choose when to wake up. Your place is saved.
+## Everything is free.
+## Hotel: ask at reception, the room opens, sleep there and choose when to wake up. Your place is saved.
 ## Cafe: order at the counter, eat at the table, and run faster for a while.
 ## Shop: a jacket or running shoes to keep, or a snack to eat on the way.
 
@@ -18,9 +19,7 @@ const ROOM_HEIGHT_M := 1500.0
 const DOOR_REACH_M := 1.9
 const MEAL_SEC := 180.0
 const SNACK_SEC := 90.0
-const SHOES_PRICE := 600
-const JACKET_PRICE := 250
-const MENU := [["Darjeeling tea", 30, 90.0], ["Momo", 60, 180.0], ["Thukpa", 80, 240.0]]
+const MENU := [["Darjeeling tea", 90.0], ["Momo", 180.0], ["Thukpa", 240.0]]
 const JACKETS := [["Red", "8c2f2a"], ["Green", "2f5d3a"], ["Yellow", "b08a3a"]]
 const WAKE := [["Morning", "SUNRISE"], ["Midday", "DAY"], ["Evening", "SUNSET"]]
 
@@ -130,27 +129,20 @@ func press_action() -> void:
 				said.emit(why)
 		"leave": leave()
 		"reception":
-			_ask("reception", "Welcome to %s. A room for one night is ₹%d." % [inside["name"], int(inside["price"])], [["Take it ₹%d" % int(inside["price"]), 0], ["No, thanks", -1]])
+			_ask("reception", "Welcome to %s. Would you like a room for the night?" % inside["name"], [["Take a room", 0], ["No, thanks", -1]])
 		"locked": said.emit("The room is locked. Ask at reception")
 		"bed":
 			_ask("bed", "When do you want to wake up?", [[WAKE[0][0], 0], [WAKE[1][0], 1], [WAKE[2][0], 2], ["Not now", -1]])
 		"order":
-			_ask("order", "What would you like?", _priced(MENU))
+			_ask("order", "What would you like?", [[MENU[0][0], 0], [MENU[1][0], 1], [MENU[2][0], 2], ["No, thanks", -1]])
 		"eat": _eat()
 		"counter":
-			var goods := [["Snack ₹25", 0]]
+			var goods := [["Snack", 0]]
 			if not bool(SaveManager.data.get("running_shoes", false)):
-				goods.append(["Running shoes ₹%d" % SHOES_PRICE, 1])
+				goods.append(["Running shoes", 1])
 			_ask("counter", "Snacks give you energy. Running shoes make you faster for good.", goods + [["No, thanks", -1]])
 		"jackets":
-			_ask("jackets", "A new jacket is ₹%d. Which colour?" % JACKET_PRICE, [[JACKETS[0][0], 0], [JACKETS[1][0], 1], [JACKETS[2][0], 2], ["No, thanks", -1]])
-
-
-func _priced(menu: Array) -> Array:
-	var out := []
-	for i in range(menu.size()):
-		out.append(["%s ₹%d" % [menu[i][0], menu[i][1]], i])
-	return out + [["No, thanks", -1]]
+			_ask("jackets", "Which colour of jacket would you like?", [[JACKETS[0][0], 0], [JACKETS[1][0], 1], [JACKETS[2][0], 2], ["No, thanks", -1]])
 
 
 func _ask(about: String, question: String, options: Array) -> void:
@@ -159,7 +151,7 @@ func _ask(about: String, question: String, options: Array) -> void:
 	_avatar.set_physics_process(false)
 	_set_prompt("")
 	choice_requested.emit({
-		"title": String(inside["name"]), "ask": [question, "You have ₹%d" % SaveManager.get_wallet_inr()],
+		"title": String(inside["name"]), "ask": [question],
 		"options": options.map(func(o): return {"label": o[0], "value": o[1]}),
 	})
 	_options = options
@@ -180,41 +172,30 @@ func choose(i: int) -> void:
 		return
 	match about:
 		"reception":
-			if _pay(int(inside["price"])):
-				SaveManager.data["hotel_room"] = String(inside["id"])
-				SaveManager.save_settings()
-				_open_bedroom()
-				said.emit("Room 1 is yours tonight. The door is open")
+			SaveManager.data["hotel_room"] = String(inside["id"])
+			SaveManager.save_settings()
+			_open_bedroom()
+			said.emit("Room 1 is yours tonight. The door is open")
 		"bed": _sleep(String(WAKE[pick][1]))
 		"order":
-			if _pay(int(MENU[pick][1])):
-				_meal_sec = float(MENU[pick][2])
-				_rooms.meal.visible = true
-				said.emit("%s is on the table by the door" % MENU[pick][0])
+			_meal_sec = float(MENU[pick][1])
+			_rooms.meal.visible = true
+			said.emit("%s is on the table by the door" % MENU[pick][0])
 		"counter":
-			if pick == 0 and _pay(25):
+			if pick == 0:
 				_avatar.eat(SNACK_SEC)
 				said.emit("Tasty! You run faster for a while")
-			elif pick == 1 and _pay(SHOES_PRICE):
+			else:
 				SaveManager.data["running_shoes"] = true
 				SaveManager.save_settings()
 				_avatar.dress()
 				said.emit("New running shoes. You are faster now")
 		"jackets":
-			if _pay(JACKET_PRICE):
-				SaveManager.data["jackets"][_avatar.person_id()] = JACKETS[pick][1]
-				SaveManager.save_settings()
-				_avatar.dress()
-				RoomBuilder.put_on_layer(_avatar, RoomBuilder.LAYER)
-				said.emit("It suits you!")
-
-
-func _pay(price: int) -> bool:
-	if SaveManager.spend(price):
-		AudioManager.play_sound("coin")
-		return true
-	said.emit("You need ₹%d but have ₹%d. Taxi trips pay well" % [price, SaveManager.get_wallet_inr()])
-	return false
+			SaveManager.data["jackets"][_avatar.person_id()] = JACKETS[pick][1]
+			SaveManager.save_settings()
+			_avatar.dress()
+			RoomBuilder.put_on_layer(_avatar, RoomBuilder.LAYER)
+			said.emit("It suits you!")
 
 
 func _eat() -> void:
@@ -229,9 +210,9 @@ func _sleep(time_name: String) -> void:
 	_avatar.set_physics_process(false)
 	await _fade(1.0, 0.8)
 	if is_inside():
-		SaveManager.data["hotel_room"] = ""  # Paid for one night
+		SaveManager.data["hotel_room"] = ""  # For one night
 		slept.emit(time_name)
-		said.emit("You slept well. Your game is saved")
+		said.emit("You slept well. Your place is saved")
 	await _fade(0.0, 0.9)
 	_avatar.set_physics_process(_avatar.visible)
 	_busy = false

@@ -40,6 +40,16 @@ static func _box(color: Color, side: int, tall: int) -> StyleBoxFlat:
 	return sb
 
 
+## Puts a window in the middle of the screen, no larger than the screen itself.
+static func fit(panel: Control, half: Vector2) -> void:
+	var room := panel.get_viewport_rect().size * 0.5 - Vector2(8, 8)
+	var h := Vector2(minf(half.x, room.x), minf(half.y, room.y))
+	panel.offset_left = -h.x
+	panel.offset_right = h.x
+	panel.offset_top = -h.y
+	panel.offset_bottom = h.y
+
+
 ## Lets a list be dragged with a finger that starts on one of its buttons.
 static func let_drag(node: Node) -> void:
 	if node is ScrollContainer:
