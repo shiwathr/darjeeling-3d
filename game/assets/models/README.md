@@ -20,7 +20,7 @@ Rules for all: real size (1 unit is 1 metre), standing on 0, facing +Z, textures
 
 ## landmarks/ (up to 20,000 triangles, textures up to 2048 px)
 
-`darjeeling_station.glb`, `ghum_station.glb`, `chowrasta.glb`, `batasia_loop.glb`, `peace_pagoda.glb`, `observatory_hill_gate.glb`, `darjeeling_municipality.glb`, `hmi.glb`, `zoo.glb`, `union_church.glb`, `st_pauls_school.glb`
+`darjeeling_station.glb`, `ghum_station.glb`, `chowrasta.glb`, `batasia_loop.glb`, `peace_pagoda.glb`, `observatory_hill_gate.glb`, `darjeeling_municipality.glb`, `hmi.glb`, `zoo.glb`, `st_andrews_church.glb`, `st_pauls_school.glb`
 
 - They stand on hillsides. Let the walls or base go 4 m below 0, so no gap shows on the low side.
 - The last two are in the game. Their place is in `PLACED` in `landmark_builder.gd`.

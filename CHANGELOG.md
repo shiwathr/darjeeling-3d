@@ -5,7 +5,7 @@ All notable changes to **DARJEELING 3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
-- Union Church on Gandhi Road and St. Paul's School on its hill, from 3D models made for the game.
+- St. Andrew's Church above the Mall, with steps up from the road, and St. Paul's School on its hill, from 3D models made for the game.
 - A new way to move on foot: walking, running, sprinting, stepping back, sidestepping, jumping, falling and landing, with smooth starts, stops and turns. People climb kerbs and stairs up to 40 cm.
 - The figure has knees and elbows and moves differently in each of these.
 - JUMP and RUN buttons on foot. The camera also looks up and down, with its speed and direction in the menu.

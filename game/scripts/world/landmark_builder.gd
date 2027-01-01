@@ -19,10 +19,13 @@ const HALL_GATE := Vector2(290.2, -309.0)  # Where the road's rail is open
 ## Models that stand beside the landmark's point on the map, with the plain house they replace. "half" is half
 ## the width of the ground they take up.
 const PLACED := {
-	"union_church": {"at": Vector3(174.5, 51.8, 16.5), "yaw": 90.0, "half": 14.0, "label": 17.5},
+	"st_andrews_church": {"at": Vector3(361.0, 66.25, -1135.5), "yaw": -90.0, "half": 14.0, "label": 17.5, "house": Vector2(364.0, -1134.0)},
 	"st_pauls_school": {"at": Vector3(112.0, 182.6, 573.0), "yaw": 0.0, "half": 30.0, "label": 15.5, "house": Vector2(100.0, 585.0)},
 }
-const CHURCH_GATE := Vector2(187.2, 16.5)
+## The steps from the road up to the church: the middle of the bottom and of the top edge
+const CHURCH_STEPS: Array[Vector3] = [Vector3(322.0, 52.2, -1134.5), Vector3(349.1, 66.0, -1134.5)]
+const CHURCH_STEPS_WIDTH := 4.0
+const CHURCH_GATE := Vector2(318.4, -1134.5)
 ## The photo for each material name in a landmark model, and how many metres of wall it covers
 const MODEL_PHOTOS := {"Stone": ["stone_wall", 3.0], "Roof": ["tin_roof", 2.0], "Paving": ["paving", 2.0], "Lawn": ["grass", 3.0]}
 
@@ -82,6 +85,9 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 			_:
 				_build_sign_pillar(marker, mats)
 
+		if is_model and lid == "st_andrews_church":
+			_build_steps(marker, CHURCH_STEPS[0] - pos, CHURCH_STEPS[1] - pos, CHURCH_STEPS_WIDTH, mats)
+
 		# Readable floating label above landmark
 		var lbl_y: float = 29.5 if lid == "darjeeling_municipality" else (17.5 if lid == "peace_pagoda" else float(placed.get("label", 13.5)))
 		var lbl := PlaceLabelsOverlay.make_name("%s\n%.0f m" % [nm, elev], Vector3(0.0, lbl_y, 0.0), 1, Color(1.0, 0.94, 0.78))
@@ -138,6 +144,73 @@ static func _add_photos(part: MeshInstance3D) -> void:
 				dressed.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 				part.set_surface_override_material(i, dressed)
 				break
+
+
+## Stone steps in a straight line, with a low wall on each side. What people walk on is a smooth slope.
+static func _build_steps(parent: Node3D, bottom: Vector3, top: Vector3, width: float, mats: MaterialLibrary) -> void:
+	var run := Vector2(top.x - bottom.x, top.z - bottom.z).length()
+	var count := ceili((top.y - bottom.y) / 0.17)
+	var rise := (top.y - bottom.y) / count
+	var tread := run / count
+	var stairs := Node3D.new()
+	stairs.name = "Steps"
+	stairs.position = bottom
+	stairs.rotation.y = atan2(-(top.x - bottom.x), -(top.z - bottom.z))  # Up is towards -Z
+	parent.add_child(stairs)
+
+	var paving := SurfaceTool.new()
+	paving.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := width * 0.5
+	for i in count:
+		var y := rise * (i + 1)
+		var z := -tread * i
+		_add_quad(st, Vector3(-half, y, z), Vector3(half, y, z), Vector3(half, y - rise, z), Vector3(-half, y - rise, z))
+		_add_quad(paving, Vector3(-half, y, z - tread), Vector3(half, y, z - tread), Vector3(half, y, z), Vector3(-half, y, z))
+	var high := top.y - bottom.y
+	for side: float in [-1.0, 1.0]:
+		var outer := side * (half + 0.35)
+		var inner := side * half
+		var a := minf(outer, inner)
+		var b := maxf(outer, inner)
+		var up := 0.55  # Above the steps
+		var deep := -4.0  # Down into the hill
+		_add_quad(st, Vector3(a, high + up, -run), Vector3(b, high + up, -run), Vector3(b, up, 0.0), Vector3(a, up, 0.0))
+		_add_quad(st, Vector3(a, up, 0.0), Vector3(b, up, 0.0), Vector3(b, deep, 0.0), Vector3(a, deep, 0.0))
+		_add_quad(st, Vector3(b, high + up, -run), Vector3(a, high + up, -run), Vector3(a, deep, -run), Vector3(b, deep, -run))
+		_add_quad(st, Vector3(a, high + up, -run), Vector3(a, up, 0.0), Vector3(a, deep, 0.0), Vector3(a, deep, -run))
+		_add_quad(st, Vector3(b, up, 0.0), Vector3(b, high + up, -run), Vector3(b, deep, -run), Vector3(b, deep, 0.0))
+	st.generate_tangents()
+	paving.generate_tangents()
+	var steps := MeshInstance3D.new()
+	steps.mesh = paving.commit(st.commit())
+	steps.set_surface_override_material(0, mats.retaining_wall_mat)
+	steps.set_surface_override_material(1, mats.pedestrian_mat)
+	steps.visibility_range_end = MODEL_SEEN_M
+	stairs.add_child(steps)
+
+	var body := StaticBody3D.new()
+	var length := Vector2(run, high).length()
+	for part: Array in [[0.0, width, 0.0], [-half - 0.175, 0.35, 0.55], [half + 0.175, 0.35, 0.55]]:
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(part[1], 1.0, length)
+		shape.shape = box
+		shape.rotation.x = atan2(high, run)
+		shape.position = Vector3(part[0], high * 0.5 + float(part[2]), -run * 0.5) - shape.basis.y * 0.5
+		body.add_child(shape)
+	stairs.add_child(body)
+
+
+## Corners in order around the face, seen from outside: top left, top right, bottom right, bottom left.
+static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	var normal := (c - a).cross(b - a).normalized()
+	var flat := absf(normal.y) > 0.5
+	for p: Vector3 in [a, b, c, a, c, d]:
+		st.set_normal(normal)
+		st.set_uv((Vector2(p.x, p.z) if flat else Vector2(p.x + p.z, -p.y)) / BuildingBuilder.STONE_M)
+		st.add_vertex(p)
 
 
 static func _build_station(parent: Node3D, mats: MaterialLibrary, board_txt: String, trim_col: Color, length: float) -> void:

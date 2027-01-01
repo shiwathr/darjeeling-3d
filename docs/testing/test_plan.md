@@ -25,7 +25,7 @@
 
 3. **Explore Suite (`godot4 --headless --path game -s ../tests/run_explore_tests.gd`)**
    - Main menu, HUD, the four characters, motorcycles, wildlife and roofs.
-   - Union Church and St. Pauls School stand clear of roads and houses.
+   - St. Andrew's Church and St. Pauls School stand clear of roads and houses.
 
 ## Manual Platform Checklist (Pre-Release)
 - [ ] Windows PC 60 FPS soak test on High preset.
