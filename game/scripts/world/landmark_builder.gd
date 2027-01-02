@@ -19,7 +19,7 @@ const HALL_GATE := Vector2(290.2, -309.0)  # Where the road's rail is open
 ## Models that stand beside the landmark's point on the map, with the plain house they replace. "half" is half
 ## the width of the ground they take up.
 const PLACED := {
-	"st_andrews_church": {"at": Vector3(361.0, 66.50, -1135.5), "yaw": 13.0, "half": 14.0, "label": 17.5, "house": Vector2(364.0, -1134.0)},
+	"st_andrews_church": {"at": Vector3(361.0, 66.50, -1135.5), "yaw": -75.0, "half": 14.0, "label": 17.5, "house": Vector2(364.0, -1134.0)},
 	"st_pauls_school": {"at": Vector3(112.0, 182.6, 573.0), "yaw": 0.0, "half": 30.0, "label": 15.5, "house": Vector2(100.0, 585.0)},
 	"st_josephs_school": {"at": Vector3(-1255.0, -82.4, -2383.0), "yaw": 22.0, "half": 38.0, "label": 16.5, "house": Vector2(-1247.5, -2384.0)},
 }
