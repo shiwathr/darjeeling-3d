@@ -1,5 +1,5 @@
 // DARJEELING 3D Service Worker for cross-device PWA installability & fast loading
-const CACHE_NAME = 'darjeeling-3d-pwa-v2';
+const CACHE_NAME = 'darjeeling-3d-pwa-v1';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -30,13 +30,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML, manifest, and /admin Studio modules so updates appear immediately
-  if (
-    req.mode === 'navigate' ||
-    url.pathname.endsWith('.html') ||
-    url.pathname.endsWith('.webmanifest') ||
-    url.pathname.startsWith('/admin')
-  ) {
+  // Network-first for HTML/manifest so updates appear immediately
+  if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('.webmanifest')) {
     event.respondWith(
       fetch(req)
         .then((res) => {
