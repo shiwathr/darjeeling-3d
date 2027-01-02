@@ -77,7 +77,9 @@ export class SuperOwnerStudioUI {
       authBadge.textContent = `${st.displayName} · ${st.role}`;
       if (!st.canEdit) {
         gate.style.display = 'flex';
-        msg.textContent = `Signed in as ${st.email} (${st.role}). SUPER_OWNER or ADMIN privileges required to edit.`;
+        msg.textContent = !st.emailVerified
+          ? `Signed in as ${st.email}, but email is not verified. Use "Sign in with Google" for instant SUPER_OWNER access.`
+          : `Signed in as ${st.email} (${st.role}). SUPER_OWNER or ADMIN privileges required to edit.`;
         return;
       }
       gate.style.display = 'none';

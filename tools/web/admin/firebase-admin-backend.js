@@ -96,12 +96,30 @@ export class AdminBackend {
       return;
     }
     try {
+      // 1. Authoritative backend SUPER_OWNER check: only isAdmin() (verified shiwathr@gmail.com) can list user_roles
+      try {
+        await getDocs(query(collection(db, 'user_roles'), limit(1)));
+        this.role = 'SUPER_OWNER';
+        await setDoc(doc(db, 'user_roles', this.user.uid), {
+          uid: this.user.uid,
+          email: this.user.email || '',
+          displayName: this.user.displayName || 'Shiwath',
+          role: 'SUPER_OWNER',
+          allowedLayers: ['*'],
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+        return;
+      } catch (_) {}
+
+      // 2. Otherwise read assigned role from user_roles/{uid}
       const roleDoc = await getDoc(doc(db, 'user_roles', this.user.uid));
       if (roleDoc.exists()) {
-        this.role = String(roleDoc.data().role || 'VIEWER').toUpperCase();
+        const r = String(roleDoc.data().role || 'VIEWER').toUpperCase();
+        this.role = ['SUPER_OWNER', 'ADMIN', 'EDITOR', 'VIEWER'].includes(r) ? r : 'VIEWER';
         return;
       }
-      // Check server-side SUPER_OWNER claim/bootstrap via Firestore rule-protected probe
+
+      // 3. Bootstrap default VIEWER record for new verified users
       if (this.user.emailVerified) {
         await setDoc(doc(db, 'user_roles', this.user.uid), {
           uid: this.user.uid,
@@ -111,26 +129,8 @@ export class AdminBackend {
           allowedLayers: [],
           updatedAt: serverTimestamp(),
         }).catch(() => {});
-        // Verify if backend elevated or if owner settings doc is writable
-        try {
-          await setDoc(doc(db, 'platform_settings', 'owner_probe'), {
-            ownerUid: this.user.uid,
-            updatedAt: serverTimestamp(),
-          }, { merge: true });
-          this.role = 'SUPER_OWNER';
-          await setDoc(doc(db, 'user_roles', this.user.uid), {
-            uid: this.user.uid,
-            email: this.user.email || '',
-            displayName: this.user.displayName || 'Shiwath',
-            role: 'SUPER_OWNER',
-            allowedLayers: ['*'],
-            updatedAt: serverTimestamp(),
-          }, { merge: true }).catch(() => {});
-          return;
-        } catch (_) {
-          this.role = 'VIEWER';
-        }
       }
+      this.role = 'VIEWER';
     } catch (_) {
       this.role = 'VIEWER';
     }
