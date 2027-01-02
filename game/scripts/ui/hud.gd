@@ -53,13 +53,22 @@ var _choice_btns: VBoxContainer
 var _toast_lbl: Label
 var _toast_timer: float = 0.0
 
-## Navigation Controls (Joystick + D-Pad + Camera Rotate + Context Actions)
+## Navigation Controls (Joystick + D-Pad + Camera Rotate + Context Actions + Car Control)
 var _controls_root: Control
 var _stick: TouchStick
+var _dpad_panel: Control
 var _dpad_vec: Vector2 = Vector2.ZERO
 var _cam_rot_dir: float = 0.0
 var _gas: float = 0.0  # The pedals, used together with the joystick
 var _brake: float = 0.0
+
+var _car_wheel: SteeringWheel
+var _car_gauge: CarSpeedometer
+var _car_util_box: Control
+var _drift_on: bool = false
+var _drift_btn: Button
+var _gear_lbl: Label
+var _lights_btn: Button
 
 var _foot_box: Control
 var _car_box: Control
@@ -116,6 +125,23 @@ func _style_vpad_btn(b: Button, radius: int, font_px: int = 13, start_glow: bool
 	b.add_theme_color_override("font_hover_color", Color(0.12, 0.18, 0.26))
 	b.add_theme_color_override("font_pressed_color", Color(0.08, 0.42, 0.52))
 	b.add_theme_color_override("font_hover_pressed_color", Color(0.08, 0.42, 0.52))
+	b.add_theme_font_size_override("font_size", font_px)
+	return b
+
+
+func _style_car_btn(b: Button, radius: int, font_px: int = 12) -> Button:
+	var normal := _vpad_style(Color(0.06, 0.08, 0.12, 0.56), radius, false, Color(0.92, 0.95, 0.98, 0.80))
+	var hover := _vpad_style(Color(0.10, 0.14, 0.20, 0.72), radius, false, Color(0.45, 0.88, 0.96, 0.92))
+	var pressed := _vpad_style(Color(0.18, 0.24, 0.30, 0.88), radius, true)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("hover_pressed", pressed)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+	b.add_theme_color_override("font_hover_color", Color(0.85, 0.96, 1.0))
+	b.add_theme_color_override("font_pressed_color", Color(0.24, 0.90, 0.98))
+	b.add_theme_color_override("font_hover_pressed_color", Color(0.24, 0.90, 0.98))
 	b.add_theme_font_size_override("font_size", font_px)
 	return b
 
@@ -296,17 +322,17 @@ func _build_navigation_controls() -> void:
 	_stick.offset_left = 14; _stick.offset_bottom = -14; _stick.offset_top = -154; _stick.offset_right = 154
 	_controls_root.add_child(_stick)
 
-	var dpad_panel := PanelContainer.new()
-	dpad_panel.add_theme_stylebox_override("panel", _vpad_bezel(22))
-	dpad_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	dpad_panel.offset_left = 166; dpad_panel.offset_bottom = -14; dpad_panel.offset_top = -168; dpad_panel.offset_right = 322
-	_controls_root.add_child(dpad_panel)
+	_dpad_panel = PanelContainer.new()
+	_dpad_panel.add_theme_stylebox_override("panel", _vpad_bezel(22))
+	_dpad_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_dpad_panel.offset_left = 166; _dpad_panel.offset_bottom = -14; _dpad_panel.offset_top = -168; _dpad_panel.offset_right = 322
+	_controls_root.add_child(_dpad_panel)
 
 	var dpad := GridContainer.new()
 	dpad.columns = 3
 	dpad.add_theme_constant_override("h_separation", 4)
 	dpad.add_theme_constant_override("v_separation", 4)
-	dpad_panel.add_child(dpad)
+	_dpad_panel.add_child(dpad)
 
 	dpad.add_child(Control.new())
 	dpad.add_child(_style_vpad_btn(_hold_button("▲", 44, 44, func(): _dpad_vec.y = 1.0, func(): if _dpad_vec.y > 0.0: _dpad_vec.y = 0.0), 10, 15))
@@ -314,6 +340,62 @@ func _build_navigation_controls() -> void:
 	dpad.add_child(_style_vpad_btn(_hold_button("◀", 44, 44, func(): _dpad_vec.x = -1.0, func(): if _dpad_vec.x < 0.0: _dpad_vec.x = 0.0), 10, 15))
 	dpad.add_child(_style_vpad_btn(_hold_button("▼", 44, 44, func(): _dpad_vec.y = -1.0, func(): if _dpad_vec.y < 0.0: _dpad_vec.y = 0.0), 10, 15))
 	dpad.add_child(_style_vpad_btn(_hold_button("▶", 44, 44, func(): _dpad_vec.x = 1.0, func(): if _dpad_vec.x > 0.0: _dpad_vec.x = 0.0), 10, 15))
+
+	# Car Control: Bottom-Left Interactive Steering Wheel
+	_car_wheel = SteeringWheel.new()
+	_car_wheel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_car_wheel.offset_left = 18; _car_wheel.offset_bottom = -14; _car_wheel.offset_top = -186; _car_wheel.offset_right = 190
+	_car_wheel.visible = false
+	_car_wheel.horn_pressed.connect(func():
+		show_toast("Beep! Beep!")
+		if AudioManager != null and AudioManager.has_method("play_horn"):
+			AudioManager.call("play_horn")
+	)
+	_controls_root.add_child(_car_wheel)
+
+	# Car Control: Top-Left Utility Cluster (Lights & Indicators)
+	_car_util_box = VBoxContainer.new()
+	_car_util_box.add_theme_constant_override("separation", 6)
+	_car_util_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_car_util_box.offset_left = 14; _car_util_box.offset_top = 74; _car_util_box.offset_right = 200; _car_util_box.offset_bottom = 166
+	_car_util_box.visible = false
+	_controls_root.add_child(_car_util_box)
+	var util_top := HBoxContainer.new()
+	util_top.add_theme_constant_override("separation", 6)
+	_car_util_box.add_child(util_top)
+	_lights_btn = _style_car_btn(_button("Lights", 56, 36, func():
+		if _vehicle:
+			_vehicle.headlights_on = not _vehicle.headlights_on
+			_lights_btn.text = "Lights ON" if _vehicle.headlights_on else "Lights"
+	), 18, 10)
+	util_top.add_child(_lights_btn)
+	util_top.add_child(_style_car_btn(_button("Cam", 48, 36, func(): emit_signal("camera_pressed")), 18, 11))
+	var ind_row := HBoxContainer.new()
+	ind_row.add_theme_constant_override("separation", 6)
+	_car_util_box.add_child(ind_row)
+	ind_row.add_child(_style_car_btn(_button("◀ Ind", 48, 34, func():
+		if _vehicle:
+			_vehicle.indicator_left_on = not _vehicle.indicator_left_on
+			_vehicle.indicator_right_on = false
+	), 17, 10))
+	ind_row.add_child(_style_car_btn(_button("⚠", 38, 34, func():
+		if _vehicle:
+			var both: bool = not (_vehicle.indicator_left_on and _vehicle.indicator_right_on)
+			_vehicle.indicator_left_on = both
+			_vehicle.indicator_right_on = both
+	), 17, 13))
+	ind_row.add_child(_style_car_btn(_button("Ind ▶", 48, 34, func():
+		if _vehicle:
+			_vehicle.indicator_right_on = not _vehicle.indicator_right_on
+			_vehicle.indicator_left_on = false
+	), 17, 10))
+
+	# Car Control: Top-Right Tachometer & Digital Speedometer Gauge
+	_car_gauge = CarSpeedometer.new()
+	_car_gauge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_car_gauge.offset_left = -152; _car_gauge.offset_right = -14; _car_gauge.offset_top = 64; _car_gauge.offset_bottom = 202
+	_car_gauge.visible = false
+	_controls_root.add_child(_car_gauge)
 
 	# Bottom-Center: General Control BACK & START pills
 	var sys_row := HBoxContainer.new()
@@ -355,17 +437,57 @@ func _build_navigation_controls() -> void:
 	_place_diamond_btn(_foot_box, _button("Sit", 54, 54, func(): if _avatar: _avatar.toggle_sit()), 148.0, 90.0, 56.0, 12)
 	_place_diamond_btn(_foot_box, _hold_button("Sprint", 54, 54, func(): if _avatar: _avatar.touch_sprint = true, func(): if _avatar: _avatar.touch_sprint = false), 90.0, 148.0, 56.0, 11)
 
-	# Vehicle diamond circular cluster (Car / Motorcycle)
-	_car_box = Panel.new()
-	_car_box.add_theme_stylebox_override("panel", _vpad_bezel(90))
+	# Car Control Cluster (Gas Pedal, Brake/Rev Pedal, Handbrake, DRIFT, Gear Shifter, Exit)
+	_car_box = Control.new()
+	_car_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_car_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_car_box.offset_left = -194; _car_box.offset_right = -14; _car_box.offset_top = -188; _car_box.offset_bottom = -8
+	_car_box.offset_left = -268; _car_box.offset_right = -12; _car_box.offset_top = -194; _car_box.offset_bottom = -10
 	_car_box.visible = false
 	_controls_root.add_child(_car_box)
-	_place_diamond_btn(_car_box, _hold_button("Gas", 54, 54, func(): _gas = 1.0, func(): _gas = 0.0), 90.0, 32.0, 56.0, 12)
-	_place_diamond_btn(_car_box, _hold_button("Handbrake", 54, 54, func(): if _vehicle: _vehicle.touch_handbrake = true, func(): if _vehicle: _vehicle.touch_handbrake = false), 32.0, 90.0, 56.0, 9)
-	_place_diamond_btn(_car_box, _button("Exit", 54, 54, func(): emit_signal("enter_vehicle_pressed")), 148.0, 90.0, 56.0, 12)
-	_place_diamond_btn(_car_box, _hold_button("Brake/Rev", 54, 54, func(): _brake = 1.0, func(): _brake = 0.0), 90.0, 148.0, 56.0, 10)
+
+	var gas_btn := _style_car_btn(_hold_button("▲\n▲\n▲\nGas", 74, 116, func(): _gas = 1.0, func(): _gas = 0.0), 12, 14)
+	gas_btn.position = Vector2(180, 66); gas_btn.size = Vector2(74, 116)
+	_car_box.add_child(gas_btn)
+
+	var brk_btn := _style_car_btn(_hold_button("▼\n▼\nBrake/Rev", 66, 86, func(): _brake = 1.0, func(): _brake = 0.0), 12, 11)
+	brk_btn.position = Vector2(104, 96); brk_btn.size = Vector2(66, 86)
+	_car_box.add_child(brk_btn)
+
+	var hb_btn := _style_car_btn(_hold_button("Handbrake", 66, 36, func(): if _vehicle: _vehicle.touch_handbrake = true, func(): if _vehicle: _vehicle.touch_handbrake = false), 14, 10)
+	hb_btn.position = Vector2(104, 54); hb_btn.size = Vector2(66, 36)
+	_car_box.add_child(hb_btn)
+
+	var exit_car_btn := _style_car_btn(_button("Exit", 46, 46, func(): emit_signal("enter_vehicle_pressed")), 999, 12)
+	exit_car_btn.position = Vector2(46, 134); exit_car_btn.size = Vector2(46, 46)
+	_car_box.add_child(exit_car_btn)
+
+	_drift_btn = _style_car_btn(_button("DRIFT", 62, 32, func():
+		_drift_on = not _drift_on
+		_drift_btn.text = "DRIFT ON" if _drift_on else "DRIFT"
+		if _vehicle != null:
+			_vehicle.surface_grip_multiplier = 0.72 if _drift_on else 1.0
+	), 16, 11)
+	_drift_btn.position = Vector2(106, 10); _drift_btn.size = Vector2(66, 32)
+	_car_box.add_child(_drift_btn)
+
+	var gear_up := _style_car_btn(_button("▲", 34, 24, func():
+		if _vehicle != null:
+			_vehicle.gear = mini(5, _vehicle.gear + 1)
+	), 10, 11)
+	gear_up.position = Vector2(200, 0); gear_up.size = Vector2(34, 24)
+	_car_box.add_child(gear_up)
+
+	_gear_lbl = _label("1", 13, Color(0.24, 0.92, 0.56))
+	_gear_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gear_lbl.position = Vector2(200, 22); _gear_lbl.size = Vector2(34, 18)
+	_car_box.add_child(_gear_lbl)
+
+	var gear_dn := _style_car_btn(_button("▼", 34, 24, func():
+		if _vehicle != null:
+			_vehicle.gear = maxi(-1, _vehicle.gear - 1)
+	), 10, 11)
+	gear_dn.position = Vector2(200, 38); gear_dn.size = Vector2(34, 24)
+	_car_box.add_child(gear_dn)
 
 	# Complete Eagle Flight Controls (Take off, Land, Ascend, Descend, Flap, Glide, Speed)
 	_eagle_box = GridContainer.new()
@@ -419,6 +541,11 @@ func set_active_mode(is_car: bool, is_eagle: bool, veh_label: String = "Car") ->
 	_is_car_mode = is_car
 	_let_go()
 	_is_eagle_mode = is_eagle
+	if _stick != null: _stick.visible = not is_car
+	if _dpad_panel != null: _dpad_panel.visible = not is_car
+	if _car_wheel != null: _car_wheel.visible = is_car
+	if _car_util_box != null: _car_util_box.visible = is_car
+	if _car_gauge != null: _car_gauge.visible = is_car
 	if _foot_box != null: _foot_box.visible = not is_car and not is_eagle
 	if _car_box != null: _car_box.visible = is_car
 	if _eagle_box != null: _eagle_box.visible = is_eagle
@@ -443,6 +570,8 @@ func _let_go() -> void:
 	_brake = 0.0
 	_cam_rot_dir = 0.0
 	_dpad_vec = Vector2.ZERO
+	if _car_wheel != null:
+		_car_wheel.release()
 	if _vehicle != null:
 		_vehicle.touch_throttle = 0.0
 		_vehicle.touch_brake = 0.0
@@ -468,9 +597,14 @@ func _process(delta: float) -> void:
 	var combined := Vector2(clampf(stick_val.x + _dpad_vec.x, -1.0, 1.0), clampf(stick_val.y + _dpad_vec.y, -1.0, 1.0))
 
 	if _is_car_mode and _vehicle != null:
-		_vehicle.touch_steer = -combined.x
+		var wheel_val := _car_wheel.value if _car_wheel != null else 0.0
+		_vehicle.touch_steer = -clampf(combined.x + wheel_val, -1.0, 1.0)
 		_vehicle.touch_throttle = maxf(_gas, combined.y)
 		_vehicle.touch_brake = maxf(_brake, -combined.y)
+		if _car_gauge != null:
+			_car_gauge.set_telemetry(_vehicle.speed_kmh, _vehicle.gear_label, _vehicle.rpm_norm)
+		if _gear_lbl != null:
+			_gear_lbl.text = _vehicle.gear_label
 	elif _avatar != null:
 		_avatar.touch_stick = combined
 
