@@ -2,9 +2,9 @@
 // 1 Three.js world unit = 1 metre, anchored at Darjeeling Town (EPSG:4326 & EPSG:32645).
 
 export const ORIGIN = {
-  lat: 27.0410,
-  lon: 88.2663,
-  eleM: 2042.0,
+  lat: 27.037758,
+  lon: 88.263172,
+  eleM: 2080.66,
   mPerDegLat: 110802.0,
   mPerDegLon: 99130.0,
 };

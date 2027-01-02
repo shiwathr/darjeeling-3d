@@ -23,12 +23,14 @@ export class Studio3DEngine {
     this.scene.background = new THREE.Color(0x0d1b2a);
     this.scene.fog = new THREE.FogExp2(0x16273b, 0.00075);
 
-    this.camera = new THREE.PerspectiveCamera(52, canvas.clientWidth / Math.max(1, canvas.clientHeight), 0.5, 4500);
-    this.camera.position.set(140, 120, 210);
+    const initW = Math.max(300, canvas.clientWidth || canvas.parentElement?.clientWidth || window.innerWidth);
+    const initH = Math.max(240, canvas.clientHeight || canvas.parentElement?.clientHeight || window.innerHeight - 52);
+    this.camera = new THREE.PerspectiveCamera(50, initW / initH, 1.0, 9000);
+    this.camera.position.set(180, 460, 380);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    this.renderer.setSize(initW, initH, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
@@ -36,6 +38,8 @@ export class Studio3DEngine {
     this.orbit.enableDamping = true;
     this.orbit.dampingFactor = 0.08;
     this.orbit.maxPolarAngle = Math.PI * 0.48;
+    this.orbit.target.set(160, 10, -320);
+    this.orbit.update();
 
     this.transform = new TransformControls(this.camera, canvas);
     this.transform.setSize(1.15); // Larger for tablet touch
@@ -64,44 +68,63 @@ export class Studio3DEngine {
 
     this._setupLighting();
     this._setupTerrain();
-    this._setupRoadsAndRivers();
+    this._setupOsmBasemap();
+    this._loadRealDarjeelingMap();
     this._bindPointer();
+    this._setupResizeObserver();
     this._animate();
   }
 
+  _setupResizeObserver() {
+    const resize = () => {
+      const parent = this.canvas.parentElement;
+      const w = Math.max(1, parent?.clientWidth || this.canvas.clientWidth || window.innerWidth);
+      const h = Math.max(1, parent?.clientHeight || this.canvas.clientHeight || window.innerHeight - 52);
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h, false);
+    };
+    if (typeof ResizeObserver !== 'undefined' && this.canvas.parentElement) {
+      new ResizeObserver(resize).observe(this.canvas.parentElement);
+    }
+    window.addEventListener('resize', resize);
+    requestAnimationFrame(resize);
+  }
+
   _setupLighting() {
-    this.scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.9));
+    this.scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.0));
     const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
-    sun.position.set(180, 260, -140);
+    sun.position.set(280, 420, -240);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 20;
-    sun.shadow.camera.far = 900;
-    const d = 320;
+    sun.shadow.camera.far = 1600;
+    const d = 600;
     sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
     sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
   }
 
   getBaseTerrainY(x, z) {
-    const ridge = Math.exp(-(((z - 10) / 260) ** 2)) * (24 - Math.abs(x) * 0.025);
-    const valley = -38 * Math.exp(-(((z + 320) / 210) ** 2));
-    const detail = Math.sin(x * 0.008) * Math.cos(z * 0.009) * 14 + Math.sin(x * 0.021 + z * 0.017) * 5;
+    const ridge = Math.exp(-(((z + 300) / 520) ** 2)) * (26 - Math.abs(x) * 0.012);
+    const valley = -42 * Math.exp(-(((z + 1200) / 420) ** 2));
+    const detail = Math.sin(x * 0.004) * Math.cos(z * 0.004) * 18 + Math.sin(x * 0.012 + z * 0.011) * 6;
     return ridge + valley + detail;
   }
 
   _setupTerrain() {
-    const geo = new THREE.PlaneGeometry(1600, 1600, 96, 96);
+    const geo = new THREE.PlaneGeometry(5200, 6800, 96, 112);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const cols = new Float32Array(pos.count * 3);
-    const cLow = new THREE.Color(0x213d26);
-    const cHigh = new THREE.Color(0x4b5e43);
+    const cLow = new THREE.Color(0x1f3a24);
+    const cHigh = new THREE.Color(0x4a5e44);
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
-      const z = pos.getZ(i);
+      const z = pos.getZ(i) + 300;
+      pos.setZ(i, z);
       const y = this.getBaseTerrainY(x, z);
       pos.setY(i, y);
       tmp.copy(cLow).lerp(cHigh, Math.max(0, Math.min(1, (y + 30) / 70)));
@@ -117,11 +140,64 @@ export class Studio3DEngine {
     this.terrainMesh.receiveShadow = true;
     this.scene.add(this.terrainMesh);
 
-    const grid = new THREE.GridHelper(1600, 64, 0xe8c468, 0x334155);
-    grid.position.y = 0.2;
-    grid.material.opacity = 0.16;
+    const grid = new THREE.GridHelper(5200, 80, 0xe8c468, 0x334155);
+    grid.position.set(0, 0.3, 300);
+    grid.material.opacity = 0.14;
     grid.material.transparent = true;
     this.scene.add(grid);
+  }
+
+  _setupOsmBasemap() {
+    // Slippy map zoom 15 tiles centered on Darjeeling Town (27.0378°N, 88.2632°E)
+    const z = 15;
+    const n = 2 ** z;
+    const lon2x = (lon) => ((lon + 180) / 360) * n;
+    const lat2y = (lat) => {
+      const r = (lat * Math.PI) / 180;
+      return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
+    };
+    const x2lon = (xt) => (xt / n) * 360 - 180;
+    const y2lat = (yt) => {
+      const t = Math.PI - (2 * Math.PI * yt) / n;
+      return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(t) - Math.exp(-t)));
+    };
+
+    const cx = Math.floor(lon2x(ORIGIN.lon));
+    const cy = Math.floor(lat2y(ORIGIN.lat));
+    const terrainGrp = this._getLayerGroup('terrain');
+
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -2; dy <= 2; dy++) {
+        const tx = cx + dx;
+        const ty = cy + dy;
+        const nw = wgs84ToWorld(y2lat(ty), x2lon(tx), ORIGIN.eleM);
+        const se = wgs84ToWorld(y2lat(ty + 1), x2lon(tx + 1), ORIGIN.eleM);
+        const tileW = Math.abs(se.x - nw.x);
+        const tileH = Math.abs(se.z - nw.z);
+        const midX = (nw.x + se.x) * 0.5;
+        const midZ = (nw.z + se.z) * 0.5;
+
+        const loader = new THREE.TextureLoader();
+        loader.setCrossOrigin('anonymous');
+        loader.load(`https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`, (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          const plane = new THREE.Mesh(
+            new THREE.PlaneGeometry(tileW, tileH),
+            new THREE.MeshBasicMaterial({
+              map: tex,
+              transparent: true,
+              opacity: 0.72,
+              depthWrite: false,
+              polygonOffset: true,
+              polygonOffsetFactor: -1,
+            })
+          );
+          plane.rotation.x = -Math.PI / 2;
+          plane.position.set(midX, this.getTerrainHeightAt(midX, midZ) + 0.6, midZ);
+          terrainGrp.add(plane);
+        });
+      }
+    }
   }
 
   getTerrainHeightAt(x, z) {
@@ -131,24 +207,73 @@ export class Studio3DEngine {
     return this.getBaseTerrainY(x, z);
   }
 
-  _setupRoadsAndRivers() {
-    // Representative Darjeeling road network (Hill Cart Rd, Mall Rd, Observatory Loop)
-    const roads = [
-      [[-320, 240], [-140, 120], [0, 30], [160, -90], [280, -240]],
-      [[0, 30], [120, 60], [210, -40], [160, -210], [40, -260], [0, 30]],
-      [[-240, -80], [-80, -40], [0, 30]],
-    ];
+  async _loadRealDarjeelingMap() {
     const roadGrp = this._getLayerGroup('roads');
-    for (const line of roads) {
-      const pts = line.map(([rx, rz]) => new THREE.Vector3(rx, this.getTerrainHeightAt(rx, rz) + 0.45, rz));
-      this.roadPolylines.push(pts);
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      roadGrp.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xf59e0b })));
+    const lmGrp = this._getLayerGroup('landmarks');
+    const riverGrp = this._getLayerGroup('rivers');
+
+    try {
+      const res = await fetch('./admin/data/minimap_roads.json?v=3');
+      if (res.ok) {
+        const data = await res.json();
+        const roads = data.roads || [];
+        const matMain = new THREE.LineBasicMaterial({ color: 0xf59e0b });
+        const matSec = new THREE.LineBasicMaterial({ color: 0xe2e8f0 });
+        const matPed = new THREE.LineBasicMaterial({ color: 0x34d399 });
+        const matRes = new THREE.LineBasicMaterial({ color: 0x94a3b8 });
+
+        for (const r of roads) {
+          if (!Array.isArray(r.pts) || r.pts.length < 2) continue;
+          const pts = r.pts.map(([rx, rz]) => new THREE.Vector3(rx, this.getBaseTerrainY(rx, rz) + 1.2, rz));
+          this.roadPolylines.push(pts);
+          const geo = new THREE.BufferGeometry().setFromPoints(pts);
+          const mat = r.cat === 'main' ? matMain : r.cat === 'secondary' ? matSec : r.cat === 'pedestrian_only' ? matPed : matRes;
+          roadGrp.add(new THREE.Line(geo, mat));
+        }
+      }
+    } catch (e) {
+      console.warn('[Studio3D] minimap_roads load fallback:', e);
     }
 
-    const riverGrp = this._getLayerGroup('rivers');
-    const rPts = [[-450, -320], [-200, -340], [50, -310], [320, -350], [560, -390]].map(
-      ([rx, rz]) => new THREE.Vector3(rx, this.getTerrainHeightAt(rx, rz) + 0.5, rz)
+    try {
+      const res = await fetch('./admin/data/landmarks.json?v=3');
+      if (res.ok) {
+        const data = await res.json();
+        const pinMat = new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.6 });
+        for (const lm of data.landmarks || []) {
+          const lp = lm.local_pos || [0, 0, 0];
+          const lx = Number(lp[0]), lz = Number(lp[2]);
+          const ly = this.getBaseTerrainY(lx, lz) + 2.0;
+
+          const pin = new THREE.Mesh(new THREE.OctahedronGeometry(4.5, 0), pinMat);
+          pin.position.set(lx, ly + 6, lz);
+          lmGrp.add(pin);
+
+          const c = document.createElement('canvas');
+          c.width = 256; c.height = 48;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = 'rgba(10, 16, 26, 0.85)';
+          ctx.fillRect(0, 0, 256, 48);
+          ctx.strokeStyle = '#e8c468';
+          ctx.strokeRect(1, 1, 254, 46);
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 18px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(lm.name || '').slice(0, 24), 128, 24);
+
+          const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
+          sprite.position.set(lx, ly + 17, lz);
+          sprite.scale.set(42, 8, 1);
+          lmGrp.add(sprite);
+        }
+      }
+    } catch (e) {
+      console.warn('[Studio3D] landmarks load fallback:', e);
+    }
+
+    const rPts = [[-650, -920], [-200, -1040], [150, -1110], [520, -1150], [960, -1290]].map(
+      ([rx, rz]) => new THREE.Vector3(rx, this.getBaseTerrainY(rx, rz) + 1.4, rz)
     );
     riverGrp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rPts), new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
   }

@@ -107,8 +107,10 @@ PY
 
 echo "[Vercel] Installing Super Owner 3D Studio (/admin.html)..."
 cp tools/web/admin.html builds/web/admin.html
-mkdir -p builds/web/admin
+mkdir -p builds/web/admin/data
 cp -r tools/web/admin/. builds/web/admin/
+cp game/data/minimap_roads.json builds/web/admin/data/minimap_roads.json
+cp game/data/landmarks.json builds/web/admin/data/landmarks.json
 
 echo "[Vercel] Build complete:"
 ls -lh builds/web/
