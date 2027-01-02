@@ -19,11 +19,11 @@ const HALL_GATE := Vector2(290.2, -309.0)  # Where the road's rail is open
 ## Models that stand beside the landmark's point on the map, with the plain house they replace. "half" is half
 ## the width of the ground they take up.
 const PLACED := {
-	"st_andrews_church": {"at": Vector3(361.0, 66.25, -1135.5), "yaw": -90.0, "half": 14.0, "label": 17.5, "house": Vector2(364.0, -1134.0)},
+	"st_andrews_church": {"at": Vector3(361.0, 66.50, -1135.5), "yaw": 13.0, "half": 14.0, "label": 17.5, "house": Vector2(364.0, -1134.0)},
 	"st_pauls_school": {"at": Vector3(112.0, 182.6, 573.0), "yaw": 0.0, "half": 30.0, "label": 15.5, "house": Vector2(100.0, 585.0)},
 }
 ## The steps from the road up to the church: the middle of the bottom and of the top edge
-const CHURCH_STEPS: Array[Vector3] = [Vector3(322.0, 52.2, -1134.5), Vector3(349.1, 66.0, -1134.5)]
+const CHURCH_STEPS: Array[Vector3] = [Vector3(322.0, 52.2, -1134.5), Vector3(349.1, 66.20, -1134.5)]
 const CHURCH_STEPS_WIDTH := 4.0
 const CHURCH_GATE := Vector2(318.4, -1134.5)
 ## The photo for each material name in a landmark model, and how many metres of wall it covers
@@ -87,6 +87,16 @@ static func build_all(landmarks: Array, mats: MaterialLibrary) -> Node3D:
 
 		if is_model and lid == "st_andrews_church":
 			_build_steps(marker, CHURCH_STEPS[0] - pos, CHURCH_STEPS[1] - pos, CHURCH_STEPS_WIDTH, mats)
+			var land := MeshInstance3D.new()
+			land.mesh = _box_with_picture(Vector3(5.0, 1.0, CHURCH_STEPS_WIDTH), Vector2.ONE * BuildingBuilder.STONE_M)
+			land.position = CHURCH_STEPS[1] - pos + Vector3(2.4, -0.5, 0.0)
+			land.material_override = mats.pedestrian_mat
+			var lbody := StaticBody3D.new()
+			lbody.collision_layer = 4; lbody.collision_mask = 0; lbody.physics_material_override = mats.phys_building
+			var lshape := CollisionShape3D.new()
+			var lbox := BoxShape3D.new(); lbox.size = Vector3(5.0, 1.0, CHURCH_STEPS_WIDTH)
+			lshape.shape = lbox; lbody.add_child(lshape); land.add_child(lbody)
+			marker.add_child(land)
 
 		# Readable floating label above landmark
 		var lbl_y: float = 29.5 if lid == "darjeeling_municipality" else (17.5 if lid == "peace_pagoda" else float(placed.get("label", 13.5)))
