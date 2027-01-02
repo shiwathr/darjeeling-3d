@@ -2,7 +2,15 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<meta name="theme-color" content="#0d1b2a">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+		<meta name="apple-mobile-web-app-title" content="Darjeeling 3D">
+		<meta name="mobile-web-app-capable" content="yes">
+		<link rel="manifest" href="/manifest.webmanifest">
+		<link rel="icon" type="image/png" href="/icon-192.png">
+		<link rel="apple-touch-icon" href="/icon-192.png">
 		<title>$GODOT_PROJECT_NAME</title>
 		<style>
 html, body, #canvas {
@@ -24,6 +32,106 @@ body {
 
 #canvas:focus {
 	outline: none;
+}
+
+/* Compact Web Fullscreen & Download PWA Bar (sits cleanly left of the Godot Menu button) */
+#web-quick-bar {
+	position: fixed;
+	top: max(10px, env(safe-area-inset-top));
+	right: max(112px, calc(104px + env(safe-area-inset-right)));
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.web-pill-btn {
+	appearance: none;
+	-webkit-appearance: none;
+	background: rgba(12, 20, 32, 0.84);
+	color: #f4f7fb;
+	border: 1px solid rgba(250, 214, 107, 0.52);
+	border-radius: 999px;
+	padding: 7px 12px;
+	font: 600 12px/1.2 'Noto Sans', Arial, sans-serif;
+	letter-spacing: 0.03em;
+	cursor: pointer;
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+	transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.web-pill-btn:hover {
+	border-color: #fad66b;
+	background: rgba(20, 32, 48, 0.94);
+}
+
+.web-pill-btn:active {
+	transform: scale(0.96);
+}
+
+.web-pill-btn.pwa-accent {
+	background: linear-gradient(135deg, rgba(250, 214, 107, 0.94), rgba(212, 162, 56, 0.94));
+	color: #0b131e;
+	border-color: rgba(255, 232, 160, 0.9);
+}
+
+@media (max-width: 480px) {
+	#web-quick-bar {
+		right: max(100px, calc(96px + env(safe-area-inset-right)));
+		gap: 5px;
+	}
+	.web-pill-btn {
+		padding: 6px 9px;
+		font-size: 11px;
+	}
+}
+
+/* Cross-device PWA Install Modal */
+#pwa-install-modal {
+	position: fixed;
+	inset: 0;
+	z-index: 20;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	background: rgba(5, 10, 18, 0.78);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	font-family: 'Noto Sans', Arial, sans-serif;
+}
+
+#pwa-install-modal.open {
+	display: flex;
+}
+
+.pwa-modal-card {
+	width: min(400px, 100%);
+	background: rgba(12, 20, 32, 0.96);
+	border: 1px solid rgba(250, 214, 107, 0.55);
+	border-radius: 14px;
+	padding: 18px;
+	color: #e6edf5;
+	box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+
+.pwa-modal-card h2 {
+	margin: 0 0 8px;
+	font-size: 17px;
+	color: #fad66b;
+}
+
+.pwa-modal-card p, .pwa-modal-card li {
+	font-size: 13px;
+	line-height: 1.5;
+	color: #cfd9e4;
+}
+
+.pwa-modal-card ol {
+	margin: 8px 0 14px;
+	padding-left: 18px;
 }
 
 /* Loading screen: above the rotate hint, so it shows whichever way the phone is held */
@@ -146,6 +254,22 @@ body {
 		<canvas id="canvas">
 			Your browser does not support the canvas tag.
 		</canvas>
+
+		<div id="web-quick-bar">
+			<button type="button" class="web-pill-btn pwa-accent" id="btn-download-pwa" title="Install DARJEELING 3D App">⬇ Install App</button>
+			<button type="button" class="web-pill-btn" id="btn-fullscreen" title="Toggle Fullscreen">⛶ Fullscreen</button>
+		</div>
+
+		<div id="pwa-install-modal" role="dialog" aria-label="Install DARJEELING 3D App">
+			<div class="pwa-modal-card">
+				<h2>Install DARJEELING 3D (PWA)</h2>
+				<p id="pwa-device-intro">Install DARJEELING 3D for a full-screen app experience on your device:</p>
+				<ol id="pwa-device-steps"></ol>
+				<div style="display:flex;justify-content:flex-end;gap:8px;">
+					<button type="button" class="web-pill-btn" id="pwa-modal-close">Close</button>
+				</div>
+			</div>
+		</div>
 
 		<div id="rotate-hint"><div>Ready! Turn your phone sideways to play<br>तयार छ! फोन तेर्सो पारेर खेल्नुहोस्<small>Nothing happens? Turn off the rotation lock in your phone's quick settings.</small></div></div>
 
@@ -1164,6 +1288,159 @@ window.DarjeelingBridge = {
     isSpeaking() {
       return active;
     }
+  };
+})();
+</script>
+
+<script>
+// Fullscreen Mode & Cross-Device PWA Installer for DARJEELING 3D
+(function () {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
+
+  let deferredPrompt = null;
+  const btnFs = document.getElementById('btn-fullscreen');
+  const btnPwa = document.getElementById('btn-download-pwa');
+  const pwaModal = document.getElementById('pwa-install-modal');
+  const pwaIntro = document.getElementById('pwa-device-intro');
+  const pwaSteps = document.getElementById('pwa-device-steps');
+  const pwaClose = document.getElementById('pwa-modal-close');
+
+  function isStandalone() {
+    return window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches ||
+      window.navigator.standalone === true;
+  }
+
+  function isFullscreen() {
+    return Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      document.msFullscreenElement
+    );
+  }
+
+  function updateFullscreenUI() {
+    if (!btnFs) return;
+    btnFs.textContent = isFullscreen() ? '⛶ Exit Full' : '⛶ Fullscreen';
+  }
+
+  function updatePwaUI() {
+    if (!btnPwa) return;
+    btnPwa.style.display = isStandalone() ? 'none' : 'inline-block';
+  }
+
+  async function enterFullscreen() {
+    const el = document.documentElement;
+    try {
+      if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else if (el.mozRequestFullScreen) el.mozRequestFullScreen();
+      else if (el.msRequestFullscreen) el.msRequestFullscreen();
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch (_) {}
+    updateFullscreenUI();
+  }
+
+  async function exitFullscreen() {
+    try {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      else if (document.mozCancelFullScreen) document.mozCancelFullScreen();
+      else if (document.msExitFullscreen) document.msExitFullscreen();
+    } catch (_) {}
+    updateFullscreenUI();
+  }
+
+  function toggleFullscreen() {
+    if (isFullscreen()) return exitFullscreen();
+    return enterFullscreen();
+  }
+
+  function showManualInstallModal() {
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    let steps = [];
+    if (isIOS) {
+      pwaIntro.textContent = 'Install DARJEELING 3D on iPhone / iPad (Safari):';
+      steps = [
+        'Tap the Share button (square with up arrow) in Safari.',
+        'Scroll down and tap "Add to Home Screen".',
+        'Tap "Add" — DARJEELING 3D launches in fullscreen app mode.'
+      ];
+    } else if (isAndroid) {
+      pwaIntro.textContent = 'Install DARJEELING 3D on Android:';
+      steps = [
+        'Tap the browser menu (⋮) in the top-right corner.',
+        'Tap "Install app" or "Add to Home screen".',
+        'Confirm "Install" to launch DARJEELING 3D from your home screen.'
+      ];
+    } else {
+      pwaIntro.textContent = 'Install DARJEELING 3D on Windows / macOS / Linux:';
+      steps = [
+        'Click the Install icon (⊕) on the right side of your browser address bar, or open the browser menu.',
+        'Select "Install DARJEELING 3D".',
+        'Launch it anytime as a standalone desktop app.'
+      ];
+    }
+    pwaSteps.innerHTML = steps.map((s) => `<li>${s}</li>`).join('');
+    pwaModal.classList.add('open');
+  }
+
+  async function installPWA() {
+    if (deferredPrompt) {
+      try {
+        deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          deferredPrompt = null;
+          if (btnPwa) btnPwa.style.display = 'none';
+          return true;
+        }
+      } catch (_) {}
+    }
+    showManualInstallModal();
+    return false;
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    updatePwaUI();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    if (btnPwa) btnPwa.style.display = 'none';
+  });
+
+  document.addEventListener('fullscreenchange', updateFullscreenUI);
+  document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
+
+  if (btnFs) btnFs.addEventListener('click', toggleFullscreen);
+  if (btnPwa) btnPwa.addEventListener('click', installPWA);
+  if (pwaClose) pwaClose.addEventListener('click', () => pwaModal.classList.remove('open'));
+  if (pwaModal) pwaModal.addEventListener('click', (e) => {
+    if (e.target === pwaModal) pwaModal.classList.remove('open');
+  });
+
+  updateFullscreenUI();
+  updatePwaUI();
+
+  window.DarjeelingWeb = {
+    isFullscreen,
+    enterFullscreen,
+    exitFullscreen,
+    toggleFullscreen,
+    installPWA,
+    isStandalone,
   };
 })();
 </script>

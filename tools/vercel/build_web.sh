@@ -88,5 +88,22 @@ echo "[Vercel] Importing Godot project metadata..."
 echo "[Vercel] Exporting WebGL2 build to builds/web/ ..."
 "${GODOT_BIN}" --headless --path game --export-release "Web" ../builds/web/index.html
 
+echo "[Vercel] Installing PWA manifest, service worker, and icons..."
+cp game/web/manifest.webmanifest builds/web/manifest.webmanifest
+cp game/web/sw.js builds/web/sw.js
+cp game/assets/icon.png builds/web/icon-192.png
+python3 - <<'PY'
+from pathlib import Path
+import shutil
+src = Path("game/assets/icon.png")
+dst = Path("builds/web/icon-512.png")
+try:
+    from PIL import Image
+    with Image.open(src) as im:
+        im.resize((512, 512), Image.LANCZOS).save(dst, format="PNG")
+except Exception:
+    shutil.copyfile(src, dst)
+PY
+
 echo "[Vercel] Build complete:"
 ls -lh builds/web/

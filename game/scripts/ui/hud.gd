@@ -222,6 +222,15 @@ func _build_collapsible_menu() -> void:
 		if _gfx_panel != null:
 			_gfx_panel.call("open_panel")
 	))
+	if OS.has_feature("web"):
+		v.add_child(_button("⛶ Fullscreen", 240, 40, func():
+			_menu_drawer.visible = false
+			JavaScriptBridge.eval("window.DarjeelingWeb && window.DarjeelingWeb.toggleFullscreen()")
+		))
+		v.add_child(_button("⬇ Download App (PWA)", 240, 40, func():
+			_menu_drawer.visible = false
+			JavaScriptBridge.eval("window.DarjeelingWeb && window.DarjeelingWeb.installPWA()")
+		))
 	v.add_child(_button("Main Screen", 240, 40, func(): _menu_drawer.visible = false; emit_signal("main_menu_pressed")))
 	UiTheme.let_drag(scroll)
 

@@ -123,7 +123,17 @@ func _build_ui() -> void:
 		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nav_row.add_child(nb)
 
-	if not OS.has_feature("web"):
+	if OS.has_feature("web"):
+		var web_row := HBoxContainer.new()
+		web_row.add_theme_constant_override("separation", 8)
+		v.add_child(web_row)
+		var fs_btn := _button("⛶ Fullscreen", 36, func(): JavaScriptBridge.eval("window.DarjeelingWeb && window.DarjeelingWeb.toggleFullscreen()"))
+		fs_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pwa_btn := _button("⬇ Download App (PWA)", 36, func(): JavaScriptBridge.eval("window.DarjeelingWeb && window.DarjeelingWeb.installPWA()"))
+		pwa_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		web_row.add_child(fs_btn)
+		web_row.add_child(pwa_btn)
+	else:
 		v.add_child(_button("Exit", 36, func(): get_tree().quit()))
 	enter_btn.grab_focus()
 
