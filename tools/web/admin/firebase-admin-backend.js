@@ -6,6 +6,8 @@ import {
   getAuth,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -52,6 +54,8 @@ export class AdminBackend {
     this.user = null;
     this.role = 'VIEWER'; // 'SUPER_OWNER' | 'ADMIN' | 'EDITOR' | 'VIEWER'
     this.listeners = new Set();
+
+    getRedirectResult(auth).catch(() => {});
 
     onAuthStateChanged(auth, async (u) => {
       this.user = u;
@@ -137,11 +141,19 @@ export class AdminBackend {
   }
 
   async loginWithGoogle() {
-    const cred = await signInWithPopup(auth, googleProvider);
-    this.user = cred.user;
-    await this.resolveRole();
-    this.emit();
-    return this.getState();
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      this.user = cred.user;
+      await this.resolveRole();
+      this.emit();
+      return this.getState();
+    } catch (err) {
+      if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
+        await signInWithRedirect(auth, googleProvider);
+        return this.getState();
+      }
+      throw err;
+    }
   }
 
   async loginWithEmail(email, password) {
