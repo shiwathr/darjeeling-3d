@@ -3,7 +3,7 @@ extends RefCounted
 ## Constructs recognizable architectural 3D models at real OSM-verified Darjeeling landmark coordinates.
 ## A model in assets/models/landmarks/ is used instead. Its file has the landmark's id, except for these:
 
-const MODEL_NAMES := {"observatory_hill": "observatory_hill_gate", "ghoom": "ghum_station"}
+const MODEL_NAMES := {"observatory_hill": "observatory_hill_gate", "ghoom": "ghum_station", "darjeeling_municipality": "capital_clock_tower"}
 const MODEL_SEEN_M := 1500.0
 
 ## Landmarks with a building of their own. The plain house that the map has there is left out.
@@ -123,6 +123,9 @@ static func _use_model(marker: Node3D, lid: String, mats: MaterialLibrary) -> bo
 	if PLACED.has(lid):
 		model.position = PLACED[lid]["at"] - marker.position
 		model.rotation.y = deg_to_rad(PLACED[lid]["yaw"])
+	elif lid == "darjeeling_municipality":
+		model.position = HALL_AT - marker.position
+		model.rotation.y = deg_to_rad(HALL_YAW_DEG)
 	var solid := model.find_children("*", "StaticBody3D", true, false)
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		part.visibility_range_end = MODEL_SEEN_M
