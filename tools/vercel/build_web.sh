@@ -105,5 +105,10 @@ except Exception:
     shutil.copyfile(src, dst)
 PY
 
+echo "[Vercel] Installing Super Owner 3D Studio (/admin.html)..."
+cp tools/web/admin.html builds/web/admin.html
+mkdir -p builds/web/admin
+cp -r tools/web/admin/. builds/web/admin/
+
 echo "[Vercel] Build complete:"
 ls -lh builds/web/

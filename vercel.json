@@ -4,6 +4,9 @@
   "installCommand": "echo 'No npm install required for Godot 4 Web export'",
   "buildCommand": "bash tools/vercel/build_web.sh",
   "outputDirectory": "builds/web",
+  "rewrites": [
+    { "source": "/admin", "destination": "/admin.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)\\.wasm",
