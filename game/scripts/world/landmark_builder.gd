@@ -261,23 +261,110 @@ static func _build_station(parent: Node3D, mats: MaterialLibrary, board_txt: Str
 
 
 static func _build_chowrasta(parent: Node3D, mats: MaterialLibrary) -> void:
-	# Flagstone promenade terrace
-	_cyl(parent, 12.5, 13.0, 4.0, Vector3(0.0, -1.7, 0.0), mats.pedestrian_mat, 16)
-	# Octagonal Victorian bandstand pavilion
-	_cyl(parent, 4.6, 4.8, 0.9, Vector3(0.0, 0.7, 0.0), mats.landmark_white_mat, 8)
-	for i in range(8):
-		var a := float(i) * TAU / 8.0
-		_cyl(parent, 0.14, 0.16, 3.6, Vector3(cos(a) * 3.8, 2.9, sin(a) * 3.8), mats.landmark_green_mat, 6)
-	var dome := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.2; cm.bottom_radius = 5.4; cm.height = 2.6; cm.radial_segments = 8
-	dome.mesh = cm
-	dome.position = Vector3(0.0, 5.9, 0.0)
-	dome.material_override = mats.landmark_green_mat
-	parent.add_child(dome)
-	_cyl(parent, 0.08, 0.12, 1.4, Vector3(0.0, 7.6, 0.0), mats.landmark_gold_mat, 6)
-	# Prayer flag strings leading away
-	_add_prayer_flag_line(parent, Vector3(-11.0, 5.0, 4.0), Vector3(11.0, 5.0, 4.0), mats)
+	# 1. Wide grey cobblestone promenade plaza (32 m x 42 m, anchored into hillside)
+	_box(parent, Vector3(32.0, 4.2, 42.0), Vector3(0.0, -1.9, 0.0), mats.pedestrian_mat, true, mats.phys_building, Vector3.ZERO, Vector2(16.0, 21.0))
+
+	var cream_mat := StandardMaterial3D.new()
+	cream_mat.albedo_color = Color(0.90, 0.87, 0.81)
+	cream_mat.roughness = 0.78
+
+	var teal_roof_mat := StandardMaterial3D.new()
+	teal_roof_mat.albedo_color = Color(0.14, 0.44, 0.46)
+	teal_roof_mat.roughness = 0.55
+
+	var blue_roof_mat := StandardMaterial3D.new()
+	blue_roof_mat.albedo_color = Color(0.14, 0.52, 0.78)
+	blue_roof_mat.roughness = 0.50
+
+	var water_mat := StandardMaterial3D.new()
+	water_mat.albedo_color = Color(0.18, 0.52, 0.70)
+	water_mat.roughness = 0.16
+
+	var crimson_mat := StandardMaterial3D.new()
+	crimson_mat.albedo_color = Color(0.76, 0.14, 0.14)
+	crimson_mat.roughness = 0.65
+
+	var pedestal_mat := StandardMaterial3D.new()
+	pedestal_mat.albedo_color = Color(0.45, 0.18, 0.16)
+	pedestal_mat.roughness = 0.78
+
+	var warm_cafe_mat := StandardMaterial3D.new()
+	warm_cafe_mat.albedo_color = Color(0.98, 0.72, 0.34)
+	warm_cafe_mat.emission_enabled = true
+	warm_cafe_mat.emission = Color(0.95, 0.62, 0.22)
+	warm_cafe_mat.emission_energy_multiplier = 0.85
+
+	# 2. South Entrance: Octagonal Stone Tiered Fountain & Seating Wall
+	var f_pos := Vector3(0.0, 0.20, 14.5)
+	_cyl(parent, 5.2, 5.4, 0.65, f_pos + Vector3(0.0, 0.32, 0.0), mats.retaining_wall_mat, 8)
+	_cyl(parent, 4.3, 4.4, 0.72, f_pos + Vector3(0.0, 0.34, 0.0), water_mat, 16)
+	_cyl(parent, 1.5, 1.7, 0.90, f_pos + Vector3(0.0, 0.65, 0.0), mats.landmark_white_mat, 12)
+	_cyl(parent, 0.38, 0.52, 1.65, f_pos + Vector3(0.0, 1.35, 0.0), mats.landmark_white_mat, 10)
+	_cyl(parent, 1.15, 0.55, 0.32, f_pos + Vector3(0.0, 2.05, 0.0), mats.landmark_white_mat, 12)
+	_cyl(parent, 0.18, 0.28, 0.85, f_pos + Vector3(0.0, 2.55, 0.0), mats.landmark_white_mat, 8)
+
+	# 3. North End: Curved Stone Amphitheatre Steps, Colorful Stage Arch & LED Screen
+	for s in range(6):
+		var step_w := 24.0 - float(s) * 0.6
+		var step_z := -13.5 - float(s) * 1.1
+		var step_h := 0.35 * float(s + 1)
+		_box(parent, Vector3(step_w, step_h, 1.2), Vector3(0.0, step_h * 0.5 + 0.15, step_z), mats.retaining_wall_mat, true, mats.phys_building)
+
+	# Retaining wall & colorful Tibetan/Himalayan stage arch above the steps
+	_box(parent, Vector3(26.0, 3.8, 2.0), Vector3(0.0, 2.4, -21.2), mats.retaining_wall_mat, true, mats.phys_building)
+	_box(parent, Vector3(6.8, 4.6, 1.4), Vector3(-1.8, 4.2, -19.8), crimson_mat, true, mats.phys_building)
+	_box(parent, Vector3(5.2, 3.6, 0.4), Vector3(-1.8, 4.0, -19.0), water_mat)
+	_box(parent, Vector3(7.4, 0.55, 1.6), Vector3(-1.8, 6.6, -19.8), mats.landmark_gold_mat)
+	# Outdoor LED display screen beside the stage
+	_box(parent, Vector3(4.8, 3.1, 0.4), Vector3(5.4, 4.3, -19.6), mats.guardrail_post_mat, true, mats.phys_building)
+	_box(parent, Vector3(4.4, 2.6, 0.15), Vector3(5.4, 4.3, -19.35), warm_cafe_mat)
+
+	# Windamere Hotel above the retaining wall behind the stage
+	_box(parent, Vector3(11.5, 5.8, 6.8), Vector3(-2.5, 6.9, -24.8), mats.retaining_wall_mat, true, mats.phys_building)
+	_prism_roof(parent, 12.2, 7.6, 2.6, Vector3(-2.5, 9.8, -24.8), teal_roof_mat)
+	for bx in [-5.2, 0.2]:
+		_box(parent, Vector3(2.4, 4.2, 1.2), Vector3(bx, 6.8, -21.1), mats.landmark_green_mat)
+		_box(parent, Vector3(1.8, 1.4, 0.2), Vector3(bx, 7.6, -20.45), mats.window_mat)
+
+	# 4. Golden Statue of Bhanubhakta Acharya on North-East Terrace
+	var st_pos := Vector3(10.2, 0.20, -12.0)
+	_box(parent, Vector3(2.4, 1.9, 2.4), st_pos + Vector3(0.0, 0.95, 0.0), pedestal_mat, true, mats.phys_building)
+	_cyl(parent, 0.38, 0.45, 2.1, st_pos + Vector3(0.0, 2.95, 0.0), mats.landmark_gold_mat, 10)
+	_cyl(parent, 0.24, 0.24, 0.45, st_pos + Vector3(0.0, 4.25, 0.0), mats.landmark_gold_mat, 10)
+
+	# 5. West Edge: Curved Fiesta Cream Heritage Cafe & Shopfront Building
+	for seg in range(3):
+		var seg_z := 7.0 - float(seg) * 5.8
+		var seg_x := -15.6 - (0.9 if seg == 1 else 0.0)
+		var rot := Vector3(0.0, deg_to_rad(-10.0 + float(seg) * 10.0), 0.0)
+		_box(parent, Vector3(5.4, 8.6, 5.6), Vector3(seg_x, 4.5, seg_z), cream_mat, true, mats.phys_building, rot)
+		_box(parent, Vector3(5.8, 0.35, 5.8), Vector3(seg_x, 8.95, seg_z), mats.landmark_white_mat, false, null, rot)
+		_box(parent, Vector3(0.25, 2.2, 4.4), Vector3(seg_x + 2.75, 1.6, seg_z), warm_cafe_mat, false, null, rot)
+		_box(parent, Vector3(0.20, 1.6, 4.2), Vector3(seg_x + 2.75, 6.2, seg_z), mats.window_mat, false, null, rot)
+		# Lamp posts along the cafe iron railing
+		_cyl(parent, 0.07, 0.11, 2.6, Vector3(seg_x + 3.6, 1.5, seg_z), mats.guardrail_post_mat, 6)
+		_box(parent, Vector3(0.30, 0.36, 0.30), Vector3(seg_x + 3.6, 2.95, seg_z), mats.street_light_bulb_mat)
+
+	# 6. East Edge: Green-Gabled Heritage Shops (Oxford Bookshop), Golden Tips & Blue Kiosk
+	_box(parent, Vector3(5.4, 6.8, 12.0), Vector3(15.6, 3.6, 1.5), mats.landmark_green_mat, true, mats.phys_building)
+	var ox_roof := Node3D.new()
+	ox_roof.position = Vector3(15.6, 7.0, 1.5)
+	ox_roof.rotation.y = PI * 0.5
+	parent.add_child(ox_roof)
+	_prism_roof(ox_roof, 12.4, 6.0, 2.4, Vector3.ZERO, teal_roof_mat)
+	for gz in [-2.8, 1.5, 5.8]:
+		_box(parent, Vector3(0.2, 1.5, 2.4), Vector3(12.85, 5.2, gz), mats.window_mat)
+		_box(parent, Vector3(0.8, 0.2, 2.8), Vector3(12.5, 3.3, gz), mats.landmark_white_mat)
+	# White 3-storey Golden Tips shop building beside Oxford Bookshop
+	_box(parent, Vector3(5.6, 8.2, 7.4), Vector3(15.6, 4.3, 11.8), mats.landmark_white_mat, true, mats.phys_building)
+	_box(parent, Vector3(0.2, 1.3, 6.0), Vector3(12.75, 2.1, 11.8), mats.landmark_gold_mat)
+	_box(parent, Vector3(0.2, 1.5, 5.8), Vector3(12.75, 5.6, 11.8), mats.window_mat)
+	# Blue-roofed viewpoint kiosk on North-East edge
+	_box(parent, Vector3(3.6, 2.8, 4.6), Vector3(14.8, 1.6, -7.2), mats.landmark_white_mat, true, mats.phys_building)
+	_prism_roof(parent, 4.2, 5.2, 1.4, Vector3(14.8, 3.0, -7.2), blue_roof_mat)
+
+	# 7. Prayer flag strings leading across the promenade
+	_add_prayer_flag_line(parent, Vector3(-11.5, 6.2, -14.0), Vector3(11.5, 6.2, -14.0), mats)
 
 
 static func _build_batasia_loop(parent: Node3D, mats: MaterialLibrary) -> void:
