@@ -14,7 +14,7 @@ const GRAB_MARGIN := 26.0  # Thumbs often land just outside the circle
 static var locked: bool = false
 
 var value: Vector2 = Vector2.ZERO
-var accent: Color = Color(0.95, 0.78, 0.30)
+var accent: Color = Color(0.24, 0.84, 0.94)
 var _finger: int = NONE
 
 

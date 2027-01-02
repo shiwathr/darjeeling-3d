@@ -90,6 +90,36 @@ func _label(txt: String, px: int, col: Color = Color.WHITE) -> Label:
 	return l
 
 
+func _vpad_style(bg: Color, radius: int, glow: bool = false, border_col: Color = Color(0.76, 0.80, 0.86, 0.85)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.border_color = Color(0.24, 0.84, 0.94, 0.98) if glow else border_col
+	sb.set_border_width_all(2 if glow else 1)
+	sb.shadow_color = Color(0.20, 0.82, 0.94, 0.78) if glow else Color(0.0, 0.0, 0.0, 0.42)
+	sb.shadow_size = 11 if glow else 4
+	sb.shadow_offset = Vector2.ZERO if glow else Vector2(0, 2)
+	sb.set_content_margin_all(4)
+	return sb
+
+
+func _style_vpad_btn(b: Button, radius: int, font_px: int = 13, start_glow: bool = false) -> Button:
+	var normal := _vpad_style(Color(0.95, 0.96, 0.98, 0.95), radius, start_glow)
+	var hover := _vpad_style(Color(0.99, 0.99, 1.0, 0.98), radius, start_glow, Color(0.45, 0.85, 0.94, 0.9))
+	var pressed := _vpad_style(Color(1.0, 1.0, 1.0, 1.0), radius, true)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("hover_pressed", pressed)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_color_override("font_color", Color(0.22, 0.28, 0.36))
+	b.add_theme_color_override("font_hover_color", Color(0.12, 0.18, 0.26))
+	b.add_theme_color_override("font_pressed_color", Color(0.08, 0.42, 0.52))
+	b.add_theme_color_override("font_hover_pressed_color", Color(0.08, 0.42, 0.52))
+	b.add_theme_font_size_override("font_size", font_px)
+	return b
+
+
 func _button(txt: String, min_w: int, min_h: int, on_press: Callable) -> Button:
 	var b := Button.new()
 	b.text = txt
@@ -235,112 +265,149 @@ func _build_collapsible_menu() -> void:
 	UiTheme.let_drag(scroll)
 
 
+func _vpad_bezel(radius: int = 20) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.10, 0.13, 0.72)
+	sb.border_color = Color(0.03, 0.04, 0.06, 0.90)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(8)
+	return sb
+
+
+func _place_diamond_btn(parent: Control, b: Button, cx: float, cy: float, dia: float = 54.0, font_px: int = 12) -> Button:
+	_style_vpad_btn(b, 999, font_px)
+	b.position = Vector2(cx - dia * 0.5, cy - dia * 0.5)
+	b.size = Vector2(dia, dia)
+	b.custom_minimum_size = Vector2(dia, dia)
+	parent.add_child(b)
+	return b
+
+
 func _build_navigation_controls() -> void:
 	_controls_root = Control.new()
 	_controls_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_controls_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_controls_root)
 
-	# Bottom-Left: Virtual Joystick + Up/Down/Left/Right Directional Pad
+	# Bottom-Left: Virtual Joystick + Sculpted 4-Way D-Pad (General Control)
 	_stick = TouchStick.new()
 	_stick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_stick.offset_left = 14; _stick.offset_bottom = -14; _stick.offset_top = -154; _stick.offset_right = 154
 	_controls_root.add_child(_stick)
 
+	var dpad_panel := PanelContainer.new()
+	dpad_panel.add_theme_stylebox_override("panel", _vpad_bezel(22))
+	dpad_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	dpad_panel.offset_left = 166; dpad_panel.offset_bottom = -14; dpad_panel.offset_top = -168; dpad_panel.offset_right = 322
+	_controls_root.add_child(dpad_panel)
+
 	var dpad := GridContainer.new()
 	dpad.columns = 3
 	dpad.add_theme_constant_override("h_separation", 4)
 	dpad.add_theme_constant_override("v_separation", 4)
-	dpad.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	dpad.offset_left = 166; dpad.offset_bottom = -14; dpad.offset_top = -152; dpad.offset_right = 316
-	_controls_root.add_child(dpad)
+	dpad_panel.add_child(dpad)
 
 	dpad.add_child(Control.new())
-	dpad.add_child(_hold_button("▲", 46, 42, func(): _dpad_vec.y = 1.0, func(): if _dpad_vec.y > 0.0: _dpad_vec.y = 0.0))
+	dpad.add_child(_style_vpad_btn(_hold_button("▲", 44, 44, func(): _dpad_vec.y = 1.0, func(): if _dpad_vec.y > 0.0: _dpad_vec.y = 0.0), 10, 15))
 	dpad.add_child(Control.new())
-	dpad.add_child(_hold_button("◀", 46, 42, func(): _dpad_vec.x = -1.0, func(): if _dpad_vec.x < 0.0: _dpad_vec.x = 0.0))
-	dpad.add_child(_hold_button("▼", 46, 42, func(): _dpad_vec.y = -1.0, func(): if _dpad_vec.y < 0.0: _dpad_vec.y = 0.0))
-	dpad.add_child(_hold_button("▶", 46, 42, func(): _dpad_vec.x = 1.0, func(): if _dpad_vec.x > 0.0: _dpad_vec.x = 0.0))
+	dpad.add_child(_style_vpad_btn(_hold_button("◀", 44, 44, func(): _dpad_vec.x = -1.0, func(): if _dpad_vec.x < 0.0: _dpad_vec.x = 0.0), 10, 15))
+	dpad.add_child(_style_vpad_btn(_hold_button("▼", 44, 44, func(): _dpad_vec.y = -1.0, func(): if _dpad_vec.y < 0.0: _dpad_vec.y = 0.0), 10, 15))
+	dpad.add_child(_style_vpad_btn(_hold_button("▶", 44, 44, func(): _dpad_vec.x = 1.0, func(): if _dpad_vec.x > 0.0: _dpad_vec.x = 0.0), 10, 15))
 
-	# Bottom-Right: Camera Rotation + Context Action Controls (NO Map in lower-right corner!)
+	# Bottom-Center: General Control BACK & START pills
+	var sys_row := HBoxContainer.new()
+	sys_row.add_theme_constant_override("separation", 18)
+	sys_row.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	sys_row.offset_left = -88; sys_row.offset_right = 88; sys_row.offset_top = -48; sys_row.offset_bottom = -14
+	_controls_root.add_child(sys_row)
+	var back_btn := _style_vpad_btn(_button("BACK", 78, 32, func():
+		if _menu_drawer != null and _menu_drawer.visible:
+			_menu_drawer.visible = false
+		else:
+			emit_signal("main_menu_pressed")
+	), 8, 12, false)
+	var start_btn := _style_vpad_btn(_button("START", 78, 32, func():
+		if _menu_drawer != null:
+			_menu_drawer.visible = not _menu_drawer.visible
+	), 8, 12, true)
+	sys_row.add_child(back_btn)
+	sys_row.add_child(start_btn)
+
+	# Bottom-Right: Camera Rotation + Diamond Circular Action Buttons (NO Map in lower-right corner!)
 	var cam_row := HBoxContainer.new()
 	cam_row.add_theme_constant_override("separation", 6)
 	cam_row.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	cam_row.offset_left = -216; cam_row.offset_right = -12; cam_row.offset_top = -234; cam_row.offset_bottom = -190
+	cam_row.offset_left = -212; cam_row.offset_right = -14; cam_row.offset_top = -236; cam_row.offset_bottom = -196
 	_controls_root.add_child(cam_row)
-	cam_row.add_child(_hold_button("◀ Cam", 64, 44, func(): _cam_rot_dir = -1.0, func(): _cam_rot_dir = 0.0))
-	cam_row.add_child(_button("View", 58, 44, func(): emit_signal("camera_pressed")))
-	cam_row.add_child(_hold_button("Cam ▶", 64, 44, func(): _cam_rot_dir = 1.0, func(): _cam_rot_dir = 0.0))
+	cam_row.add_child(_style_vpad_btn(_hold_button("◀ Cam", 62, 38, func(): _cam_rot_dir = -1.0, func(): _cam_rot_dir = 0.0), 10, 12))
+	cam_row.add_child(_style_vpad_btn(_button("View", 56, 38, func(): emit_signal("camera_pressed")), 10, 12))
+	cam_row.add_child(_style_vpad_btn(_hold_button("Cam ▶", 62, 38, func(): _cam_rot_dir = 1.0, func(): _cam_rot_dir = 0.0), 10, 12))
 
-	# On-foot controls (Human / Dog / Cat)
-	_foot_box = GridContainer.new()
-	_foot_box.columns = 2
-	_foot_box.add_theme_constant_override("h_separation", 8)
-	_foot_box.add_theme_constant_override("v_separation", 8)
+	# On-foot diamond circular cluster (Human / Dog / Cat)
+	_foot_box = Panel.new()
+	_foot_box.add_theme_stylebox_override("panel", _vpad_bezel(90))
 	_foot_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_foot_box.offset_left = -226; _foot_box.offset_right = -12; _foot_box.offset_top = -176; _foot_box.offset_bottom = -14
+	_foot_box.offset_left = -194; _foot_box.offset_right = -14; _foot_box.offset_top = -188; _foot_box.offset_bottom = -8
 	_controls_root.add_child(_foot_box)
-	_foot_box.add_child(_button("Jump", 100, 68, func(): if _avatar: _avatar.trigger_jump()))
-	_foot_box.add_child(_hold_button("Sprint", 100, 68, func(): if _avatar: _avatar.touch_sprint = true, func(): if _avatar: _avatar.touch_sprint = false))
-	_enter_veh_btn = _button("Enter Car", 100, 56, func(): emit_signal("enter_vehicle_pressed"))
-	_foot_box.add_child(_enter_veh_btn)
-	_foot_box.add_child(_button("Sit", 100, 56, func(): if _avatar: _avatar.toggle_sit()))
+	_place_diamond_btn(_foot_box, _button("Jump", 54, 54, func(): if _avatar: _avatar.trigger_jump()), 90.0, 32.0, 56.0, 12)
+	_enter_veh_btn = _place_diamond_btn(_foot_box, _button("Enter Car", 54, 54, func(): emit_signal("enter_vehicle_pressed")), 32.0, 90.0, 56.0, 10)
+	_place_diamond_btn(_foot_box, _button("Sit", 54, 54, func(): if _avatar: _avatar.toggle_sit()), 148.0, 90.0, 56.0, 12)
+	_place_diamond_btn(_foot_box, _hold_button("Sprint", 54, 54, func(): if _avatar: _avatar.touch_sprint = true, func(): if _avatar: _avatar.touch_sprint = false), 90.0, 148.0, 56.0, 11)
 
-	# Vehicle controls (Car / Motorcycle)
-	_car_box = GridContainer.new()
-	_car_box.columns = 2
-	_car_box.add_theme_constant_override("h_separation", 8)
-	_car_box.add_theme_constant_override("v_separation", 8)
+	# Vehicle diamond circular cluster (Car / Motorcycle)
+	_car_box = Panel.new()
+	_car_box.add_theme_stylebox_override("panel", _vpad_bezel(90))
 	_car_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_car_box.offset_left = -226; _car_box.offset_right = -12; _car_box.offset_top = -176; _car_box.offset_bottom = -14
+	_car_box.offset_left = -194; _car_box.offset_right = -14; _car_box.offset_top = -188; _car_box.offset_bottom = -8
 	_car_box.visible = false
 	_controls_root.add_child(_car_box)
-	_car_box.add_child(_hold_button("Gas", 100, 68, func(): _gas = 1.0, func(): _gas = 0.0))
-	_car_box.add_child(_hold_button("Brake/Rev", 100, 68, func(): _brake = 1.0, func(): _brake = 0.0))
-	_car_box.add_child(_hold_button("Handbrake", 100, 56, func(): if _vehicle: _vehicle.touch_handbrake = true, func(): if _vehicle: _vehicle.touch_handbrake = false))
-	_car_box.add_child(_button("Exit", 100, 56, func(): emit_signal("enter_vehicle_pressed")))
+	_place_diamond_btn(_car_box, _hold_button("Gas", 54, 54, func(): _gas = 1.0, func(): _gas = 0.0), 90.0, 32.0, 56.0, 12)
+	_place_diamond_btn(_car_box, _hold_button("Handbrake", 54, 54, func(): if _vehicle: _vehicle.touch_handbrake = true, func(): if _vehicle: _vehicle.touch_handbrake = false), 32.0, 90.0, 56.0, 9)
+	_place_diamond_btn(_car_box, _button("Exit", 54, 54, func(): emit_signal("enter_vehicle_pressed")), 148.0, 90.0, 56.0, 12)
+	_place_diamond_btn(_car_box, _hold_button("Brake/Rev", 54, 54, func(): _brake = 1.0, func(): _brake = 0.0), 90.0, 148.0, 56.0, 10)
 
 	# Complete Eagle Flight Controls (Take off, Land, Ascend, Descend, Flap, Glide, Speed)
 	_eagle_box = GridContainer.new()
 	_eagle_box.columns = 3
-	_eagle_box.add_theme_constant_override("h_separation", 6)
-	_eagle_box.add_theme_constant_override("v_separation", 6)
+	_eagle_box.add_theme_constant_override("h_separation", 8)
+	_eagle_box.add_theme_constant_override("v_separation", 8)
 	_eagle_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_eagle_box.offset_left = -304; _eagle_box.offset_right = -12; _eagle_box.offset_top = -180; _eagle_box.offset_bottom = -14
+	_eagle_box.offset_left = -224; _eagle_box.offset_right = -14; _eagle_box.offset_top = -186; _eagle_box.offset_bottom = -12
 	_eagle_box.visible = false
 	_controls_root.add_child(_eagle_box)
 
-	_eagle_box.add_child(_button("Take Off", 92, 48, func():
+	_eagle_box.add_child(_style_vpad_btn(_button("Take Off", 64, 52, func():
 		if _avatar:
 			_avatar.touch_land = false
 			_avatar.is_sitting = false
 			_avatar.trigger_jump()
-	))
-	_eagle_box.add_child(_hold_button("Ascend", 92, 48, func(): if _avatar: _avatar.touch_ascend = 1.0; _avatar.touch_land = false, func(): if _avatar: _avatar.touch_ascend = 0.0))
-	_eagle_box.add_child(_hold_button("Flap", 92, 48, func(): if _avatar: _avatar.touch_flap = true; _avatar.touch_land = false, func(): if _avatar: _avatar.touch_flap = false))
+	), 999, 11))
+	_eagle_box.add_child(_style_vpad_btn(_hold_button("Ascend", 64, 52, func(): if _avatar: _avatar.touch_ascend = 1.0; _avatar.touch_land = false, func(): if _avatar: _avatar.touch_ascend = 0.0), 999, 11))
+	_eagle_box.add_child(_style_vpad_btn(_hold_button("Flap", 64, 52, func(): if _avatar: _avatar.touch_flap = true; _avatar.touch_land = false, func(): if _avatar: _avatar.touch_flap = false), 999, 12))
 
-	_eagle_box.add_child(_button("Land", 92, 48, func():
+	_eagle_box.add_child(_style_vpad_btn(_button("Land", 64, 52, func():
 		if _avatar:
 			_avatar.touch_land = true
 			_avatar.is_sitting = true
-	))
-	_eagle_box.add_child(_hold_button("Descend", 92, 48, func(): if _avatar: _avatar.touch_ascend = -1.0, func(): if _avatar: _avatar.touch_ascend = 0.0))
-	_eagle_box.add_child(_hold_button("Glide", 92, 48, func(): if _avatar: _avatar.touch_glide = true, func(): if _avatar: _avatar.touch_glide = false))
+	), 999, 12))
+	_eagle_box.add_child(_style_vpad_btn(_hold_button("Descend", 64, 52, func(): if _avatar: _avatar.touch_ascend = -1.0, func(): if _avatar: _avatar.touch_ascend = 0.0), 999, 11))
+	_eagle_box.add_child(_style_vpad_btn(_hold_button("Glide", 64, 52, func(): if _avatar: _avatar.touch_glide = true, func(): if _avatar: _avatar.touch_glide = false), 999, 12))
 
-	_eagle_box.add_child(_button("Speed -", 92, 44, func():
+	_eagle_box.add_child(_style_vpad_btn(_button("Speed -", 64, 44, func():
 		if _avatar:
 			_avatar.eagle_speed_scale = maxf(0.5, _avatar.eagle_speed_scale - 0.25)
 			_refresh_eagle_speed()
-	))
+	), 14, 11))
 	_eagle_spd_lbl = _label("1.0x", 14, Color(0.98, 0.88, 0.56))
 	_eagle_spd_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_eagle_spd_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_eagle_box.add_child(_eagle_spd_lbl)
-	_eagle_box.add_child(_button("Speed +", 92, 44, func():
+	_eagle_box.add_child(_style_vpad_btn(_button("Speed +", 64, 44, func():
 		if _avatar:
 			_avatar.eagle_speed_scale = minf(2.0, _avatar.eagle_speed_scale + 0.25)
 			_refresh_eagle_speed()
-	))
+	), 14, 11))
 
 
 func _refresh_eagle_speed() -> void:
