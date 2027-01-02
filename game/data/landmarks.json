@@ -607,6 +607,25 @@
       "source": "osm_way_348882942",
       "verification_status": "verified_osm_feature",
       "boundary_status": "inside_provisional_boundary"
+    },
+    {
+      "id": "st_josephs_school",
+      "name": "St. Joseph's School (North Point)",
+      "osm_name": "St. Joseph's College (University)",
+      "type": "educational",
+      "lat": 27.0597,
+      "lon": 88.2509,
+      "utm_e": 624035.5,
+      "utm_n": 2993627.8,
+      "elevation_m": 1998.0,
+      "local_pos": [
+        -1255.0,
+        -82.4,
+        -2383.0
+      ],
+      "source": "osm_way_349458082",
+      "verification_status": "verified_osm_feature",
+      "boundary_status": "inside_provisional_boundary"
     }
   ]
 }
